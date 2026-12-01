@@ -1536,3 +1536,26 @@ li.item--termo { box-shadow: inset 3px 0 0 #facc15; border-radius: 8px; }
 .robo-res__janela { min-width: 0; grid-template-columns: minmax(0, 1fr); }
 .robo-res__janela .tabela-rolagem { overflow-x: auto; max-width: 100%; }
 .robo-res__janela .robo-abas { display: grid; grid-template-columns: 1fr 1fr; }
+
+/* =============================================================================
+   Busca (Parte 4): filtros em uso, filtros salvos e "termo só nos itens"
+   ============================================================================= */
+.filtros-ativos { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 10px; }
+.filtros-ativos[hidden] { display: none; }
+.filtros-ativos__rotulo { font-size: 0.78rem; color: var(--texto-2); margin-right: 2px; }
+.chip-filtro {
+  display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; cursor: pointer;
+  font-size: 0.78rem; color: var(--texto); background: rgba(56, 189, 248, 0.1); border: 1px solid rgba(56, 189, 248, 0.35);
+}
+.chip-filtro span { color: var(--texto-2); font-size: 0.7rem; }
+.chip-filtro:hover, .chip-filtro:focus-visible { border-color: rgba(248, 113, 113, 0.6); }
+.chip-filtro:hover span, .chip-filtro:focus-visible span { color: #fecaca; }
+.busca-salvos { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-right: auto; }
+.busca-salvos[hidden] { display: none; }
+.busca-salvos__lista select { min-width: 190px; padding: 6px 10px; font-size: 0.82rem; }
+.licitacao__so-itens {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; padding: 6px 10px; border-radius: 10px;
+  font-size: 0.8rem; color: var(--texto-2); background: rgba(251, 191, 36, 0.08); border: 1px dashed rgba(251, 191, 36, 0.4);
+}
+.licitacao__so-itens svg { width: 14px; height: 14px; flex: none; }
+.licitacao__so-itens .link-botao { margin-left: auto; }

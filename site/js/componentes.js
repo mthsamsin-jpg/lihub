@@ -265,6 +265,8 @@ window.LH = window.LH || {};
           </div>
           <div class="chips licitacao__perfil">${selosPerfil(l)}</div>
           <h3 class="licitacao__objeto" style="margin-top:10px">${LH.termos.destacar(l.objeto, LH.termosBusca)}</h3>
+          ${pos?.soNosItens && LH.termosBusca?.length ? `<p class="licitacao__so-itens">${icone('busca')} <span><mark class="marca-termo">${esc(LH.termosBusca.map((g) => g.join(' ')).join(', '))}</mark> aparece só nos itens do edital, não no objeto.</span>
+            <button type="button" class="link-botao" data-acao="itens" data-id="${l.id}" data-so-termo="1">Ver o item</button></p>` : ''}
           <p class="licitacao__orgao">${esc(l.orgao)}</p>
         </div>
         <div class="licitacao__acoes-topo">
@@ -400,7 +402,8 @@ window.LH = window.LH || {};
     });
   };
 
-  LH.itensLicitacao = (id) => {
+  /** opcoes.soTermo: abre já mostrando só os itens com a palavra buscada (selo "só nos itens"). */
+  LH.itensLicitacao = (id, opcoes = {}) => {
     const l = LH.licitacaoEmCache(id);
     modalCarregando(`Itens · ${l?.numero ?? ''}`, l, async () => {
       if (LH.repo.modo === 'demo') return soNoReal('ver os itens, quantidades e valores publicados no PNCP');
@@ -419,11 +422,12 @@ window.LH = window.LH || {};
       // Palavras da busca: marca-texto na descrição e atalho para ver só esses itens.
       const grupos = LH.termosBusca || [];
       const comTermo = grupos.length ? itens.filter((i) => LH.termos.casa(i.descricao, grupos)).length : 0;
+      const soTermo = !!opcoes.soTermo && comTermo > 0;
       const html = `
         <p class="fraco"><strong>${fmt.numero(n)}</strong> item(ns) no edital${maior ? ` · Item 1 a Item ${fmt.numero(maior)}` : ''}${total ? ` · ${fmt.moeda(total)} estimados` : ''}</p>
         ${grupos.length ? `<p class="itens-termo">${comTermo
           ? `${icone('busca')} <strong>${fmt.numero(comTermo)}</strong> item(ns) com <mark class="marca-termo">${esc(grupos.map((g) => g.join(' ')).join(', '))}</mark>
-             <label class="itens-termo__so"><input type="checkbox" data-itens-so-termo> Mostrar só esses</label>`
+             <label class="itens-termo__so"><input type="checkbox" data-itens-so-termo${soTermo ? ' checked' : ''}> Mostrar só esses</label>`
           : `${icone('info')} Nenhum item com "${esc(grupos.map((g) => g.join(' ')).join(', '))}": a palavra está só no objeto.`}</p>` : ''}
         ${faltam.length ? `<p class="selo selo--alerta">O PNCP não publicou: ${faltam.map((x) => `Item ${x}`).join(', ')}${faltam.length >= 30 ? '...' : ''}</p>` : ''}
         ${n > 5 ? `<input type="search" class="campo" data-itens-filtro placeholder="Filtrar por número ou descrição (a numeração oficial é mantida)" style="margin:8px 0;width:100%">
@@ -432,7 +436,7 @@ window.LH = window.LH || {};
           <table class="tabela">
             <thead><tr><th>Nº oficial</th><th>Descrição</th><th>Qtd.</th><th>Valor unit.</th><th>Total</th></tr></thead>
             <tbody>${itens.map((i, k) => `
-              <tr data-item-busca="${esc(`${i.numero ?? ''} ${i.descricao}`.toLowerCase())}" data-item-num="${i.numero ?? ''}"${grupos.length && LH.termos.casa(i.descricao, grupos) ? ' data-item-termo class="item--termo"' : ''}>
+              <tr data-item-busca="${esc(`${i.numero ?? ''} ${i.descricao}`.toLowerCase())}" data-item-num="${i.numero ?? ''}"${grupos.length && LH.termos.casa(i.descricao, grupos) ? ' data-item-termo class="item--termo"' : soTermo ? ' hidden' : ''}>
                 <td style="white-space:nowrap"><strong>${rotulo(i, k)}</strong><br><span class="fraco">${k + 1} de ${n}</span></td>
                 <td>${LH.termos.destacar(i.descricao, grupos)}${i.beneficio && !/sem benef/i.test(i.beneficio) ? `<br><span class="selo selo--sucesso">${esc(i.beneficio)}</span>` : ''}</td>
                 <td>${i.quantidade == null ? '—' : fmt.numero(i.quantidade)} ${esc(i.unidade)}</td>
@@ -546,7 +550,7 @@ window.LH = window.LH || {};
         }
         case 'detalhes': LH.detalhesLicitacao(id); break;
         case 'baixar': LH.documentosLicitacao(id); break;
-        case 'itens': LH.itensLicitacao(id); break;
+        case 'itens': LH.itensLicitacao(id, { soTermo: botao.dataset.soTermo === '1' }); break;
         case 'ler-ia': LH.ir(`ia/leitor?id=${id}`); break;
         case 'crm': LH.enviarParaCrm(id); break;
         case 'proposta': LH.ir(`proposta/criar?licitacao=${id}`); break;

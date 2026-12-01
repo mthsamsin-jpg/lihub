@@ -7,8 +7,8 @@
 | 1. Leitura, plano e base compartilhada | **Concluída** (01/12/2026) |
 | 2. Priorização de mensagens e alerta sonoro | **Concluída** (01/12/2026) |
 | 3. Ganhos, margem e histórico | **Concluída** (01/12/2026) |
-| 4. Busca, filtros salvos e destaque | Próxima |
-| 5. Revisão final | — |
+| 4. Busca, filtros salvos e destaque | **Concluída** (01/12/2026) |
+| 5. Revisão final | Próxima |
 
 ## Mapeamento do projeto
 
@@ -73,7 +73,7 @@ Observação sobre `paraCentavos`: um texto **com vírgula** é lido no formato 
 ## Saúde
 | Verificação | Antes | Depois da Parte 1 |
 |---|---|---|
-| Testes | 227/227 | 235/235 (Parte 1) · 253/253 (Parte 2) · 265/265 (Parte 3) · 266/266 (tabela robo_acoes) |
+| Testes | 227/227 | 235/235 (Parte 1) · 253/253 (Parte 2) · 265/265 (Parte 3) · 266/266 (tabela robo_acoes) · 272/272 (Parte 4) |
 | Lint / typecheck / build | não existem | não existem |
 | `node --check` (domínio) | — | ok |
 
@@ -143,9 +143,29 @@ LH.dominio.mensagens.classificarEvento(eventoDisputa, identidadeEmpresa);  // pu
 - ~~Histórico só no navegador~~ → tabela `public.robo_acoes` criada em `supabase/atualizar-robo-acoes.sql` (também no `schema.sql` e no `limpar-projeto-agendamentos.sql`). É append-only, com RLS por organização e `user_id = auth.uid()`. No modo real, o site grava nela (`repo.registrarAcaoRobo`) e a aba Histórico lê dela (`repo.roboAcoes`). Sem a tabela, cai no histórico local. **Pendente:** rodar o SQL no projeto Supabase `licitahub` (a aplicação automática foi recusada na permissão).
 - O fechamento da sala simulada fica só no navegador (`licitahub:<usuário>:robo:fechamentos-simulados`).
 
-## Próxima parte: Parte 4 (busca, filtros salvos e destaque)
-- **Arquivos-alvo:** `site/js/modulos/licitacoes.js` (tela "Buscar Licitações": filtros, resumo dos filtros com `<mark>` na linha ~34) e `site/js/repo.js` (busca real, `atualizar-busca-camadas.sql` busca também nos itens). **Criar** `site/js/dominio/filtros.js` (salvar, listar, aplicar, renomear, excluir, normalizar).
-- **Tipos:** `FiltroBusca` e `FiltroSalvo` (`dominio/tipos.js`). Persistência: `util.persistenciaLocal`, chave `filtros-salvos`, com `TODO(integração)` para a tabela `filtros_salvos`.
-- **Destaque:** reaproveitar `LH.termos.grupos/casa/destacar` (`componentes.js`). A tabela de itens do edital já destaca o termo (`componentes.js`, linhas ~425-437). Falta o aviso "termo encontrado só nos itens" no card da licitação.
-- **Utilitários:** `util.normalizarTexto` (o `licitacoes.js` tem um `normalizar` local equivalente).
-- **Cuidados:** a Home usa componentes de `componentes.js` (cartão da licitação). Não mudar a assinatura dos componentes, só acrescentar parâmetros opcionais.
+## Parte 4: concluída
+
+**Arquivos**
+| Arquivo | O que faz |
+|---|---|
+| `site/js/dominio/filtros.js` | `filtroDoFormulario` (canônico, centavos, valor 0 = sem filtro), `formularioDoFiltro`, `mesmoFiltro`/`assinatura`, `filtrosAtivos` (chips), `removerFiltro`, `ondeCasou`, `criarFiltrosSalvos` (salvar, renomear, excluir, obter; até 20 e nome único) |
+| `site/js/modulos/licitacoes.js` | Faixa "Filtrando por:" com chips removíveis, "Meus filtros" (aplicar, salvar, renomear, excluir) no rodapé do formulário e `soNosItens` passado ao card |
+| `site/js/componentes.js` | `cartaoLicitacao(l, favs, pos)`: opcional `pos.soNosItens` mostra "'termo' aparece só nos itens do edital" e o botão **Ver o item**. `LH.itensLicitacao(id, { soTermo })` abre a janela de itens já filtrada |
+| `site/app.html` | Scripts do domínio movidos para **antes** dos módulos (`home.js`), mais `dominio/filtros.js` |
+| `site/css/modulos.css` | Bloco "Busca (Parte 4)" |
+| `testes/dominio-filtros.test.js` | 6 testes |
+
+**Decisões**
+- O destaque do termo reaproveita `LH.termos` (sem duplicar). "Só nos itens" = o termo não está no objeto nem no órgão, e a busca do banco classificou o edital nas camadas 1 a 3 (o banco já procura nos itens). O trecho exato aparece ao clicar em "Ver o item".
+- A Home não muda: `soNosItens` só é passado pela tela de busca.
+
+**Ficou com `TODO(integração)`**
+- Filtros salvos só neste navegador (`licitahub:<usuário>:filtros-salvos`). Falta a tabela `filtros_salvos`.
+- Para mostrar o trecho do item direto no card, a função `buscar_licitacoes` teria que devolver o trecho encontrado.
+- **A tabela `robo_acoes` ainda não foi aplicada no Supabase** (a permissão foi recusada duas vezes). Rodar `supabase/atualizar-robo-acoes.sql` no SQL Editor.
+
+## Próxima parte: Parte 5 (revisão final da Fase 1)
+- **Revisar:** `site/js/dominio/*`, `robo-triagem.js`, `som-alerta.js`, `modulos/robo.js` (blocos das Partes 2 e 3), `modulos/robo-resultados.js`, `modulos/licitacoes.js` (bloco da Parte 4) e `repo.js` (`roboFechamentos`, `registrarAcaoRobo`, `roboAcoes`).
+- **Segurança:** todo texto vindo do portal ou do usuário passa por `LH.esc` / `destacarHtml`. CSV com proteção contra fórmula. RLS de `robo_acoes`.
+- **Acessibilidade:** `aria-live` da sala, `aria-pressed` do som e dos filtros, contraste dos selos, foco nos modais de nome de filtro.
+- **Lacunas de teste conhecidas:** não há testes automáticos de tela (só a verificação manual com Playwright + Edge, no scratchpad).

@@ -26,6 +26,7 @@ LH.vistas = LH.vistas || {};
   // Painel de filtros avançados em cima (objeto, estado, cidade, modalidade,
   // plataformas e período de abertura) e os cards dos editais embaixo.
   const plataformasTodas = () => [...LH.PLATAFORMAS, LH.PLATAFORMA_OUTROS];
+  const DF = LH.dominio?.filtros || null; // Parte 4: chips, filtros salvos e "termo só nos itens"
   /** " · em SP / Campinas · materiais · com "copo"": o que está filtrando a contagem. */
   const resumoFiltros = (f) => {
     const partes = [];
@@ -88,6 +89,13 @@ LH.vistas = LH.vistas || {};
           </details>
         </div>
         <div class="busca-avancada__rodape">
+          <div class="busca-salvos" role="group" aria-label="Meus filtros salvos">
+            <label class="campo busca-salvos__lista"><span class="sr-only">Meus filtros</span>
+              <select id="filtros-salvos" aria-label="Aplicar um filtro salvo"></select></label>
+            <button class="btn btn--pequeno btn--fantasma" type="button" data-salvo="salvar">${icone('estrela')} Salvar filtro</button>
+            <button class="btn btn--pequeno btn--fantasma" type="button" data-salvo="renomear" hidden>${icone('lapis')} Renomear</button>
+            <button class="btn btn--pequeno btn--fantasma" type="button" data-salvo="excluir" hidden aria-label="Excluir filtro salvo">${icone('lixeira')}</button>
+          </div>
           <button class="btn btn--fantasma" type="reset">Limpar filtros</button>
           <button class="btn btn--primario btn--grande" type="submit">${icone('busca')} Pesquisar</button>
         </div>
@@ -96,6 +104,7 @@ LH.vistas = LH.vistas || {};
       <section class="card pncp-vivo" id="pncp-vivo" aria-live="polite"></section>
 
       <section aria-live="polite" class="busca-resultados">
+        <div class="filtros-ativos" id="filtros-ativos" role="group" aria-label="Filtros em uso" hidden></div>
         <div class="resultados__barra">
           <span id="contagem"></span>
           <label class="campo" style="grid-auto-flow:column;align-items:center;gap:8px">
@@ -138,6 +147,7 @@ LH.vistas = LH.vistas || {};
         const meu = ++pedido;
         const f = ler();
         LH.termosBusca = LH.termos.grupos(f.termo);
+        if (!continuar) desenharChips(f);
         if (!continuar) {
           offset = 0;
           ultimaCamada = null;
@@ -167,7 +177,9 @@ LH.vistas = LH.vistas || {};
               ultimaCamada = l.camada;
               faixa = `<div class="camada-faixa camada-faixa--${l.camada}" role="separator">${esc(LH.termos.ROTULOS_CAMADA[l.camada])}${l.totalCamada != null ? ` <span>${fmt.numero(l.totalCamada)}</span>` : ''}</div>`;
             }
-            return faixa + LH.cartaoLicitacao(l, favs, { n: offset + k + 1, total: Math.max(total, offset + r.lista.length) });
+            // Termo só nos itens do edital (não no objeto): o card avisa e leva ao item.
+            const soNosItens = DF ? DF.ondeCasou(l, LH.termosBusca, LH.termos.casa) === 'itens' : false;
+            return faixa + LH.cartaoLicitacao(l, favs, { n: offset + k + 1, total: Math.max(total, offset + r.lista.length), soNosItens });
           }).join('');
           if (continuar) caixa.insertAdjacentHTML('beforeend', html);
           else caixa.innerHTML = html || LH.vazio('busca', 'Nada encontrado', 'Tente outras palavras ou tire alguns filtros.');
@@ -221,6 +233,96 @@ LH.vistas = LH.vistas || {};
         try { await buscar(true); } finally { b.disabled = false; }
       });
       LH.ligarAcoesLicitacao(caixa);
+
+      // --- Filtros em uso (chips) e filtros salvos (Parte 4) ---
+      const nomesChips = () => ({
+        modalidades: Object.fromEntries(LH.repo.modalidades.map(([v, n]) => [String(v), n])),
+        portais: Object.fromEntries(plataformasTodas().map(([c, n]) => [c, n])),
+      });
+      const caixaChips = raiz.querySelector('#filtros-ativos');
+      function desenharChips(f) {
+        if (!DF || !caixaChips) return;
+        const chips = DF.filtrosAtivos(DF.filtroDoFormulario(f), nomesChips());
+        caixaChips.hidden = !chips.length;
+        caixaChips.innerHTML = chips.length ? `<span class="filtros-ativos__rotulo">Filtrando por:</span>${chips.map((c) => `
+          <button type="button" class="chip-filtro" data-tirar-filtro="${esc(c.campo)}" aria-label="Tirar o filtro ${esc(c.rotulo)}">${esc(c.rotulo)} <span aria-hidden="true">✕</span></button>`).join('')}` : '';
+      }
+      /** Preenche o formulário com valores (formularioDoFiltro) e pesquisa. */
+      async function aplicarNoFormulario(v) {
+        form.termo.value = v.termo || '';
+        form.orgao.value = v.orgao || '';
+        form.modalidade.value = v.modalidade || '';
+        form.querySelectorAll('[name=tipo]').forEach((r) => { r.checked = r.value === (v.tipo || ''); });
+        const marcar = new Set(v.plataformas || []);
+        form.querySelectorAll('[name=plataformas]').forEach((c) => { c.checked = !marcar.size || marcar.has(c.value); });
+        form.min.value = v.min === '' || v.min == null ? '' : String(v.min).replace('.', ',');
+        form.max.value = v.max === '' || v.max == null ? '' : String(v.max).replace('.', ',');
+        form.de.value = v.de || '';
+        form.ate.value = v.ate || '';
+        if (form.uf.value !== (v.uf || '')) { form.uf.value = v.uf || ''; await atualizarCidades(); }
+        cidade.value = v.municipio || '';
+        if (v.min || v.max || v.orgao) form.querySelector('.busca-avancada__mais').open = true;
+        buscar();
+      }
+      caixaChips?.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-tirar-filtro]');
+        if (!b || !DF) return;
+        aplicarNoFormulario(DF.formularioDoFiltro(DF.removerFiltro(DF.filtroDoFormulario(ler()), b.dataset.tirarFiltro)));
+      });
+
+      // TODO(integração): tabela filtros_salvos no Supabase; hoje ficam neste navegador.
+      const salvos = DF ? DF.criarFiltrosSalvos(LH.dominio.util.persistenciaLocal(LH.nuvem?.usuario?.id || 'local')) : null;
+      const seletor = raiz.querySelector('#filtros-salvos');
+      const desenharSalvos = (escolhido = '') => {
+        if (!salvos || !seletor) { raiz.querySelector('.busca-salvos')?.setAttribute('hidden', ''); return; }
+        const lista = salvos.listar();
+        seletor.innerHTML = `<option value="">${lista.length ? `Meus filtros (${lista.length})` : 'Nenhum filtro salvo'}</option>${lista.map((x) => `<option value="${esc(x.id)}"${x.id === escolhido ? ' selected' : ''}>${esc(x.nome)}</option>`).join('')}`;
+        seletor.disabled = !lista.length;
+        raiz.querySelectorAll('[data-salvo="renomear"], [data-salvo="excluir"]').forEach((b) => { b.hidden = !seletor.value; });
+      };
+      seletor?.addEventListener('change', (e) => {
+        e.stopPropagation(); // não dispara a busca automática do formulário
+        desenharSalvos(seletor.value);
+        const x = seletor.value && salvos.obter(seletor.value);
+        if (x) aplicarNoFormulario(DF.formularioDoFiltro(x.filtros));
+      });
+      const pedirNome = (titulo, atual = '') => new Promise((ok) => {
+        let respondeu = false;
+        const responder = (v) => { if (!respondeu) { respondeu = true; ok(v); } };
+        LH.modal({
+          titulo,
+          html: `<label class="campo"><span class="campo__rotulo">Nome do filtro</span><input data-nome-filtro maxlength="60" value="${esc(atual)}" placeholder="ex.: Papel A4 em SP"></label>`,
+          acoes: [{ rotulo: 'Cancelar', classe: 'btn--fantasma', acao: (fechar) => { fechar(); responder(null); } },
+            { rotulo: 'Salvar', classe: 'btn--primario', acao: (fechar, janela) => { const n = janela.querySelector('[data-nome-filtro]').value; fechar(); responder(n); } }],
+        });
+      });
+      raiz.querySelector('.busca-salvos')?.addEventListener('click', async (e) => {
+        const b = e.target.closest('[data-salvo]');
+        if (!b || !salvos) return;
+        try {
+          if (b.dataset.salvo === 'salvar') {
+            const fb = DF.filtroDoFormulario(ler());
+            if (!Object.keys(fb).length) { LH.aviso('Escolha algum filtro antes de salvar.', 'info'); return; }
+            const nome = await pedirNome('Salvar filtro', DF.filtrosAtivos(fb, nomesChips()).map((c) => c.rotulo).join(' · ').slice(0, 60));
+            if (nome == null) return;
+            const novo = salvos.salvar(nome, fb);
+            desenharSalvos(novo.id);
+            LH.aviso(`Filtro "${novo.nome}" salvo.`, 'sucesso');
+          } else if (b.dataset.salvo === 'renomear' && seletor.value) {
+            const atual = salvos.obter(seletor.value);
+            const nome = await pedirNome('Renomear filtro', atual?.nome);
+            if (nome == null) return;
+            desenharSalvos(salvos.renomear(seletor.value, nome).id);
+          } else if (b.dataset.salvo === 'excluir' && seletor.value) {
+            const atual = salvos.obter(seletor.value);
+            if (!(await LH.confirmar('Excluir filtro', `Excluir o filtro "${atual?.nome}"?`, 'Excluir', true))) return;
+            salvos.excluir(seletor.value);
+            desenharSalvos();
+            LH.aviso('Filtro excluído.', 'info');
+          }
+        } catch (erro) { LH.aviso(erro.message, 'alerta'); }
+      });
+      desenharSalvos();
       buscar();
     },
   };
