@@ -133,7 +133,6 @@ LH.vistas = LH.vistas || {};
       </button>
       ${LH.cabecalho({
         titulo: 'Robô Turbo 2.0',
-        texto: 'Cobre os lances dos concorrentes por centavos, acompanha as fases do pregão e para sozinho no seu preço mínimo de segurança. Nunca dá lance em prejuízo.',
         acoes: `<div class="robo-modo" role="radiogroup" aria-label="Modo da sala de disputa">
                   <button type="button" role="radio" class="robo-modo__op" data-modo="simulada">${icone('play')} Sala simulada</button>
                   <button type="button" role="radio" class="robo-modo__op" data-modo="real">${icone('plugue')} Modo real</button>
