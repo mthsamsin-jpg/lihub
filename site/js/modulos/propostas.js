@@ -74,6 +74,10 @@ LH.vistas = LH.vistas || {};
           <button type="button" class="link-botao item-preco" data-preco title="Preços homologados de itens parecidos no PNCP">${icone('moeda')} Preço de referência</button></td>
         <td class="col-marca"><input name="marca" value="${esc(item.marca || '')}" placeholder="Marca/modelo" aria-label="Marca"></td>
         <td class="col-valor"><input name="unitario" inputmode="decimal" value="${esc(unit)}" placeholder="0,00" aria-label="Valor unitário"></td>
+        <td class="col-interno" title="Só para você: não sai na proposta entregue">
+          <input name="custo" inputmode="decimal" value="${esc(item.custo ? numeroTexto(item.custo) : '')}" placeholder="custo" aria-label="Seu custo unitário (não sai na proposta)">
+          <input name="minimo" inputmode="decimal" value="${esc(item.minimo ? numeroTexto(item.minimo) : '')}" placeholder="mínimo" aria-label="Seu preço mínimo (não sai na proposta)">
+          <small class="linha-margem" data-margem aria-live="polite"></small></td>
         <td class="numero col-total" data-total>—</td>
         <td><button class="btn-icone btn-icone--pequeno" type="button" data-remover aria-label="Remover item">${icone('lixeira')}</button></td>
       </tr>`;
@@ -370,7 +374,7 @@ LH.vistas = LH.vistas || {};
             </span></div>
           <div class="tabela-rolagem">
             <table class="tabela itens itens-proposta">
-              <thead><tr><th>Item</th><th>Qtd.</th><th>Unid.</th><th>Descrição / especificação</th><th>Marca</th><th>Valor unit. (R$)</th><th class="numero">Total</th><th></th></tr></thead>
+              <thead><tr><th>Item</th><th>Qtd.</th><th>Unid.</th><th>Descrição / especificação</th><th>Marca</th><th>Valor unit. (R$)</th><th title="Só para você: não sai na proposta entregue">Custo / mínimo</th><th class="numero">Total</th><th></th></tr></thead>
               <tbody id="itens">${linhaItem({}, 0)}</tbody>
             </table>
           </div>
@@ -425,6 +429,8 @@ LH.vistas = LH.vistas || {};
               <button class="btn" type="button" data-acao="word">${icone('arquivo')} Baixar Word</button>
             </span>
             <button class="btn" type="button" data-acao="catalogos">${icone('pasta')} Catálogos dos itens</button>
+            <button class="btn" type="button" data-acao="exportar-planilha">${icone('baixar')} Exportar planilha</button>
+            <button class="btn" type="button" data-acao="robo">${icone('alvo')} Enviar para o Robô</button>
           </div>
           <p class="fraco nao-imprimir">PDF: na janela de impressão, escolha <b>Salvar como PDF</b>. Word: o arquivo .doc abre no Word, LibreOffice ou Google Docs para ajustes finais.</p>
         </section>
@@ -464,6 +470,62 @@ LH.vistas = LH.vistas || {};
         extras: foto && form.empresaId.value === String(foto.id) ? { empresa: foto } : {},
       });
       /** Reserva o número só quando o documento vai existir (salvar ou baixar). */
+      /**
+       * "Enviar para o Robô" (Parte 8): cria ou atualiza os itens do robô a partir da proposta,
+       * sem redigitar. Mostra o plano antes de gravar. Regras em dominio/proposta.js.
+       */
+      const enviarParaRobo = async (d, plataforma) => {
+        const DP = LH.dominio?.proposta;
+        if (!DP || !LH.roboAoVivo) return;
+        let robos;
+        try { robos = await LH.roboAoVivo.carregar(); } catch (erro) { LH.aviso(erro.message, 'perigo'); return; }
+        // Os portais do Gerador são os mesmos aceitos pelo robô; sem portal escolhido, Comprasnet.
+        const plano = DP.planoEnvioRobo(d, robos, { plataforma: plataforma || 'comprasnet' });
+        if (!plano.criar.length && !plano.atualizar.length) {
+          LH.aviso(plano.erros.length ? `Nada para enviar: ${plano.erros.map((e) => `item ${e.numero} ${e.motivo}`).join('; ')}.` : 'Inclua os itens com valor unitário primeiro.', 'alerta', 9000);
+          return;
+        }
+        const li = (t) => `<li>${t}</li>`;
+        const moedaR = (v) => (v == null ? '—' : fmt.moeda(v));
+        LH.modal({
+          titulo: 'Enviar para o Robô Turbo 2.0',
+          html: `<p>Preço de partida = o seu valor unitário · mínimo de segurança = o seu mínimo · custo = o seu custo.</p>
+            ${plano.criar.length ? `<p><b>Criar ${plano.criar.length} item(ns):</b></p><ul>${plano.criar.map((x) => li(`${esc(x.descricao.slice(0, 70))} · partida ${moedaR(x.teto)} · mínimo ${moedaR(x.piso)}${x.modoSeguro ? ' <span class="selo selo--alerta">sem mínimo: modo seguro (não desce de preço)</span>' : ''}`)).join('')}</ul>` : ''}
+            ${plano.atualizar.length ? `<p><b>Atualizar ${plano.atualizar.length} item(ns) que já estão no robô:</b></p><ul>${plano.atualizar.map((x) => li(`${esc(x.dados.descricao.slice(0, 70))} · partida ${moedaR(x.dados.teto)} · mínimo ${moedaR(x.dados.piso)}`)).join('')}</ul>` : ''}
+            ${plano.erros.length ? `<p class="nota nota--alerta">${icone('alerta')} Ficam de fora: ${esc(plano.erros.map((e) => `item ${e.numero} (${e.motivo})`).join('; '))}.</p>` : ''}
+            <p class="fraco">Nada é enviado ao portal agora: o robô só disputa quando você iniciar o item.</p>`,
+          acoes: [
+            { rotulo: 'Cancelar', classe: 'btn--fantasma' },
+            {
+              rotulo: 'Enviar para o Robô', classe: 'btn--primario',
+              acao: async (fechar, janela) => {
+                const b = janela.querySelector('.btn--primario');
+                b.disabled = true;
+                let ok = 0;
+                const falhas = [];
+                for (const x of plano.criar) {
+                  try { const { modoSeguro, ...dados } = x; LH.roboAoVivo.adicionar(await LH.repo.salvarRoboItem({ ...dados, decremento: 0.01, intervaloSeg: 20 })); ok += 1; } catch (erro) { falhas.push(`${x.descricao.slice(0, 40)}: ${erro.message}`); }
+                }
+                for (const x of plano.atualizar) {
+                  try {
+                    const atual = LH.roboAoVivo.item(x.id);
+                    const { modoSeguro, ...dados } = x.dados;
+                    const salvo = await LH.repo.salvarRoboItem({ ...atual, ...dados, plataforma: atual?.plataforma || dados.plataforma });
+                    const { id, status, nossoLance, melhorLance, fase, ...campos } = salvo;
+                    LH.roboAoVivo.atualizar(x.id, campos);
+                    LH.dominio?.historico?.registrar({ licitacaoId: x.id, acao: 'limites_alterados', antes: { piso: atual?.piso, teto: atual?.teto, custo: atual?.custo ?? null }, depois: { piso: salvo.piso, teto: salvo.teto, custo: salvo.custo ?? null } });
+                    ok += 1;
+                  } catch (erro) { falhas.push(`${x.dados.descricao.slice(0, 40)}: ${erro.message}`); }
+                }
+                fechar();
+                if (falhas.length) LH.aviso(`${ok} item(ns) no robô. Não consegui: ${falhas.join('; ')}`, 'perigo', 12000);
+                else LH.aviso(`${ok} item(ns) no Robô Turbo 2.0. Revise e inicie quando quiser.`, 'sucesso');
+              },
+            },
+          ],
+        });
+      };
+
       const garantirNumero = async () => {
         numero = numero || await LH.repo.proximoNumeroProposta();
         raiz.querySelector('#numero-proposta').textContent = numero;
@@ -478,6 +540,9 @@ LH.vistas = LH.vistas || {};
           unidade: tr.querySelector('[name=unidade]').value.trim() || 'UN',
           quantidade: regras.lerNumero(tr.querySelector('[name=quantidade]').value),
           unitario: regras.lerNumero(tr.querySelector('[name=unitario]').value),
+          // Parte 8: só para a empresa (margem e envio ao Robô); não sai no PDF/Word.
+          custo: regras.lerNumero(tr.querySelector('[name=custo]')?.value) || null,
+          minimo: regras.lerNumero(tr.querySelector('[name=minimo]')?.value) || null,
         }));
         const total = totalProposta(itens);
         const licitacao = Object.fromEntries(CAMPOS_LIC.map((k) => [k, String(form[k].value || '').trim()]));
@@ -513,6 +578,14 @@ LH.vistas = LH.vistas || {};
           const q = regras.lerNumero(tr.querySelector('[name=quantidade]').value);
           const u = regras.lerNumero(tr.querySelector('[name=unitario]').value);
           tr.querySelector('[data-total]').textContent = q && u ? fmt.moeda(totalLinha({ quantidade: q, unitario: u })) : '—';
+          const m = tr.querySelector('[data-margem]');
+          if (m && LH.dominio?.proposta) {
+            const r = LH.dominio.proposta.resumoLinha({
+              quantidade: q, unitario: u, custo: regras.lerNumero(tr.querySelector('[name=custo]').value), minimo: regras.lerNumero(tr.querySelector('[name=minimo]').value),
+            });
+            m.textContent = r.texto;
+            m.classList.toggle('linha-margem--risco', r.emRisco);
+          }
         });
         const { total } = ler();
         raiz.querySelector('#total').textContent = fmt.moeda(total);
@@ -826,7 +899,7 @@ LH.vistas = LH.vistas || {};
       corpo.addEventListener('input', recalcular);
       // Ao sair do campo, mostra como o número foi lido ("1.000" vira "1000").
       corpo.addEventListener('change', (e) => {
-        if (!['quantidade', 'unitario'].includes(e.target.name)) return;
+        if (!['quantidade', 'unitario', 'custo', 'minimo'].includes(e.target.name)) return;
         const n = regras.lerNumero(e.target.value);
         if (n) e.target.value = numeroTexto(n);
         else if (e.target.value.trim()) LH.aviso('Não entendi esse número. Use, por exemplo, 1.234,56.', 'alerta');
@@ -879,6 +952,15 @@ LH.vistas = LH.vistas || {};
             } catch (erro) { b.disabled = false; LH.aviso(erro.message, 'perigo'); }
           })();
         }
+        if (acao === 'exportar-planilha' && LH.dominio?.proposta) {
+          const d = ler();
+          if (!d.itens.some((i) => i.descricao)) { LH.aviso('Inclua os itens da proposta primeiro.', 'info'); return; }
+          const url = URL.createObjectURL(new Blob([LH.dominio.proposta.exportarPropostaCsv(d)], { type: 'text/csv;charset=utf-8' }));
+          const a = Object.assign(document.createElement('a'), { href: url, download: `proposta-${(numero || 'rascunho').replace(/[^\w-]+/g, '-')}.csv` });
+          document.body.append(a); a.click(); a.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+        }
+        if (acao === 'robo') enviarParaRobo(ler(), form.plataforma.value);
         if (acao === 'catalogos') {
           const d = ler();
           LH.catalogosUI?.dossie({ itens: d.itens, titulo: `Proposta ${numero || ''}`.trim(), objeto: d.licitacao?.objeto || '' });

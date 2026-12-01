@@ -191,3 +191,15 @@ test('planilha: vazia ou sem descrição não gera itens', () => {
   assert.equal(r.lerPlanilha('').itens.length, 0);
   assert.equal(r.lerPlanilha('Item;Descrição\n1;\n').itens.length, 0);
 });
+
+test('planilha com custo e mínimo (Parte 8): "preço mínimo" não vira o valor unitário', () => {
+  const t = 'Item;Descrição;Qtd;Valor unitário;Custo;Preço mínimo\n1;Papel A4;10;32,00;21,00;24,50\n2;Caneta;5;4,50;;';
+  const { itens } = r.lerPlanilha(t);
+  assert.equal(itens[0].unitario, 32);
+  assert.equal(itens[0].custo, 21);
+  assert.equal(itens[0].minimo, 24.5);
+  assert.equal(itens[1].custo, null);
+  // Sem essas colunas, os itens não ganham campos novos (compatível com o que já existia).
+  const antigo = r.lerPlanilha('Item;Descrição;Qtd;Valor unitário\n1;Papel;1;2,00').itens[0];
+  assert.ok(!('custo' in antigo) && !('minimo' in antigo));
+});

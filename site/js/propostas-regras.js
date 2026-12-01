@@ -233,6 +233,9 @@ window.LH = window.LH || {};
     ['descricao', /descri|especifica|produto|objeto|servi[cç]o/],
     ['unidade', /^(un|und|unid|unidade|medida|u\.?\s*m\.?|unidade de medida)\.?$/],
     ['quantidade', /^(qtd|qtde|quant|quantidade)\.?/],
+    // Custo e mínimo antes de "unitário": "preço mínimo" não pode virar o valor unitário.
+    ['custo', /custo/],
+    ['minimo', /m[ií]nimo|piso/],
     ['unitario', /unit|pre[cç]o|valor/],
     ['marca', /marca|modelo|fabricante/],
   ];
@@ -275,6 +278,9 @@ window.LH = window.LH || {};
       itens.push({
         numero: v.numero || String(itens.length + 1), descricao: v.descricao.slice(0, 4000), marca: (v.marca || '').slice(0, 200),
         unidade: (v.unidade || 'UN').toUpperCase().slice(0, 12), quantidade: mapa.includes('quantidade') ? qtd || '' : 1, unitario: lerNumero(v.unitario),
+        // Só com a coluna na planilha (Parte 8): custo e mínimo não saem no documento.
+        ...(mapa.includes('custo') ? { custo: lerNumero(v.custo) || null } : {}),
+        ...(mapa.includes('minimo') ? { minimo: lerNumero(v.minimo) || null } : {}),
       });
     }
     return { itens, ignoradas };

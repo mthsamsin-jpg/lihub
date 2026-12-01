@@ -11,7 +11,8 @@
 | 5. Revisão final | **Concluída** (01/12/2026) · resumo em [FASE1.md](FASE1.md) |
 | 6. Proposta realinhada (Fase 2) | **Concluída** (01/12/2026) |
 | 7. Biblioteca de catálogos | **Concluída** (01/12/2026) |
-| 8. Cadastro de proposta + Excel | Próxima |
+| 8. Cadastro de proposta + Excel | **Concluída** (01/12/2026) |
+| 9. Envio ao portal | Próxima |
 
 ## Mapeamento do projeto
 
@@ -76,7 +77,7 @@ Observação sobre `paraCentavos`: um texto **com vírgula** é lido no formato 
 ## Saúde
 | Verificação | Antes | Depois da Parte 1 |
 |---|---|---|
-| Testes | 227/227 | 235/235 (Parte 1) · 253/253 (Parte 2) · 265/265 (Parte 3) · 266/266 (tabela robo_acoes) · 272/272 (Parte 4) · 273/273 (Parte 5) · 282/282 (Parte 6) · 288/288 (Parte 7) |
+| Testes | 227/227 | 235/235 (Parte 1) · 253/253 (Parte 2) · 265/265 (Parte 3) · 266/266 (tabela robo_acoes) · 272/272 (Parte 4) · 273/273 (Parte 5) · 282/282 (Parte 6) · 288/288 (Parte 7) · 295/295 (Parte 8) |
 | Lint / typecheck / build | não existem | não existem |
 | `node --check` (domínio) | — | ok |
 
@@ -217,7 +218,22 @@ LH.dominio.mensagens.classificarEvento(eventoDisputa, identidadeEmpresa);  // pu
 - O nome "Marca · Produto" fica no campo `nome` de `documentos`. Uma coluna própria seria mais limpa (`TODO(integração)`, se um dia houver migração).
 - Os catálogos são por empresa (como os documentos), não por organização.
 
-## Próxima parte: Parte 8 (cadastro de proposta + Excel)
-- **O Gerador de proposta já tem** marca, unitário, itens do edital, `lerPlanilha` (importa planilha colada ou CSV) e saída em PDF/Word.
-- **Falta para a visão:** preço mínimo e custo por item na proposta (hoje só existem no robô) e a ligação proposta → robô (criar ou atualizar os itens do robô a partir da proposta, sem redigitar); exportar a proposta em planilha (CSV com `;`, como `apuracao.montarCsv`); importar `.xlsx` de verdade, que exigiria biblioteca (SheetJS), ou só CSV/colar.
-- **Reaproveitar:** `propostas-regras.js` (`lerPlanilha`, `totalLinha`, centavos), `apuracao.montarCsv/celula`, `repo.salvarRoboItem`, `LH.robo.validarLimites`.
+## Parte 8: concluída
+
+**Decisão:** sem a SheetJS (não aprovada). A importação continua por colar do Excel ou CSV, e a exportação sai em CSV, que o Excel abre.
+
+**Arquivos**
+| Arquivo | O que faz |
+|---|---|
+| `site/js/dominio/proposta.js` | `itemComCalculos` (margem e riscos em centavos), `resumoLinha`, `planoEnvioRobo` (criar / atualizar / erros; casa por licitação + nº do item, ou pela descrição sem licitação; partida = unitário, piso = mínimo, sem mínimo = modo seguro; não mexe em robô `running`/`paused`), `exportarPropostaCsv` |
+| `site/js/propostas-regras.js` | `lerPlanilha` reconhece as colunas **Custo** e **Mínimo/Piso** (antes de "unitário", para "preço mínimo" não virar o valor unitário). Sem essas colunas, os itens não ganham campos novos |
+| `site/js/modulos/propostas.js` | Coluna "Custo / mínimo" (só para a empresa; **não sai no PDF/Word**), margem e alerta por linha, botões **Exportar planilha** (`exportar-planilha`) e **Enviar para o Robô** (janela com o plano antes de gravar; registra `limites_alterados` no histórico ao atualizar) |
+| `site/app.html`, `site/css/modulos.css` | Carrega `dominio/proposta.js`; estilos da coluna interna |
+| `testes/dominio-proposta.test.js` (6) e `testes/propostas-regras.test.js` (+1) | Testes |
+
+**Dados:** custo e mínimo ficam dentro de `propostas.itens` (jsonb), **sem migração**. Propostas antigas abrem iguais.
+
+## Próxima parte: Parte 9 (envio ao portal)
+- **Segurança primeiro (VISAO):** credenciais e certificados protegidos, respeito às regras e aos termos de cada portal, **modo simulação antes do real** e **nada no portal real sem autorização** do responsável.
+- **O que existe:** `worker/` com Playwright e o adaptador **BLL** (`worker/adaptadores/BllAdapter.js`, `seletores.js`, `mapear-portal.js`), cofre de credenciais (`src/cofre.js`, tabela `portal_credentials`), sessões do robô (`robo_sessoes`, `auction_live_bids`), `src/api/modo-real.js` e os documentos `docs/PORTAIS-E-PROPOSTA.md` e `docs/PLANO-AUTOMACAO.md`.
+- **Plano sugerido:** (1) ler a documentação e o adaptador BLL; (2) "cadastrar proposta" em **modo simulação** (formulário gravado/HTML de teste, sem portal real) e conferência campo a campo (o que foi enviado x o que a tela mostra); (3) só depois, com autorização explícita, um teste no portal real.
