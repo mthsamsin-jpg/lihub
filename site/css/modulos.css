@@ -76,6 +76,56 @@
   .flutuante { display: none; }
 }
 
+/* =========================================================================
+   Home 2.0: menos "zoom", mais respiro. Tudo escopado em .home2 para não
+   afetar as outras telas. Ordem: saudação -> acesso rápido -> KPIs -> IA
+   -> calendário/documentos -> Plano Max (no rodapé).
+   ========================================================================= */
+.home2 { display: grid; gap: 30px; }
+.home2 > * { margin: 0 !important; }  /* o gap cuida do espaçamento; zera as margens antigas */
+
+/* Saudação */
+.home2__saudacao h1 { font-size: 1.5rem; font-weight: 700; letter-spacing: -0.02em; margin: 0; }
+.home2__sub { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 6px; }
+.home2__data { color: var(--texto-2); font-size: 0.9rem; text-transform: capitalize; }
+.home2__status { display: inline-flex; align-items: center; gap: 6px; font-size: 0.8rem; font-weight: 600; color: var(--sucesso); background: rgba(16, 185, 129, 0.12); padding: 3px 10px; border-radius: 999px; }
+.home2__status svg { width: 14px; height: 14px; }
+
+/* Acesso rápido mais compacto */
+.home2 .acesso-rapido { padding: 16px 18px; }
+.home2 .acesso-rapido__icone { width: 46px; height: 46px; border-radius: 13px; }
+.home2 .acesso-rapido__icone svg { width: 22px; height: 22px; }
+.home2 .acesso-rapido__texto strong { font-size: 1.02rem; }
+.home2 .acesso-rapido__texto span { font-size: 0.82rem; }
+
+/* KPIs: menos altura, números e textos menores */
+.home2 .home-kpis { gap: 16px; }
+.home2 .kpi { min-height: 0; gap: 4px; padding: 16px; }
+.home2 .kpi__valor { font-size: clamp(1.3rem, 1.8vw, 1.6rem); }
+.home2 .kpi__rotulo { font-size: 0.8rem; }
+.home2 .kpi__desc { font-size: 0.74rem; }
+.home2 .kpi__icone { width: 34px; height: 34px; }
+.home2 .kpi__icone svg { width: 18px; height: 18px; }
+
+/* Bloco de IA enxuto (sem o vidro de preço ao lado) */
+.home2 .destaque.home2__ia { display: block; }
+.home2 .destaque__card { grid-column: auto; min-height: 0; padding: 22px 24px; }
+.home2 .destaque__card h1 { font-size: clamp(1.2rem, 2vw, 1.6rem); margin-top: 8px; }
+.home2 .destaque__card > p { margin-top: 6px; font-size: 0.9rem; }
+.home2 .destaque__card .btn { margin-top: 16px; }
+
+/* Cartões (calendário/documentos) um pouco mais leves */
+.home2 .grade { gap: 16px; }
+.home2 .card__titulo h2 { font-size: 1.02rem; }
+
+/* Plano Max no rodapé */
+.home2__plano-card { display: flex; align-items: center; justify-content: space-between; gap: 24px; flex-wrap: wrap; }
+.home2__plano-txt { flex: 1 1 320px; min-width: 0; }
+.home2__plano-txt h2 { font-size: 1.15rem; margin: 8px 0 6px; }
+.home2__plano-txt p { color: var(--texto-2); font-size: 0.88rem; max-width: 520px; }
+.home2__plano-preco { display: grid; gap: 10px; justify-items: center; flex: 0 0 auto; }
+.home2__plano-preco .preco__valor { font-size: 2.6rem; }
+
 /* --- Calendário --------------------------------------------------------------- */
 .cal__cabecalho { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
 .cal__cabecalho select { width: auto !important; min-height: 36px !important; padding: 6px 10px !important; }
