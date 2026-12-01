@@ -157,9 +157,9 @@ LH.vistas = LH.vistas || {};
           <h2 class="robo-secao">${icone('alvo')} Itens no Robô Turbo 2.0</h2>
           <section class="robo-itens" id="robo-itens" aria-live="polite">${LH.carregando('Carregando itens...')}</section>
         </section>
-      </div>
-      <aside class="card robo-chat robo-chat--largo" aria-label="Sala de pregão">
-        <div class="card__titulo"><h2>${icone('chat')} Sala de pregão</h2><span class="robo-chat__ao-vivo"><i></i> ao vivo</span></div>
+        <section class="robo-col robo-col--sala">
+          <h2 class="robo-secao">${icone('chat')} Sala de pregão <span class="robo-chat__ao-vivo"><i></i> ao vivo</span></h2>
+          <aside class="card robo-chat robo-chat--col" aria-label="Sala de pregão">
         <div class="robo-abas" role="tablist">
           <button type="button" role="tab" class="robo-aba ativo" aria-selected="true" data-painel="ranking">${icone('grafico')} Ranking</button>
           <button type="button" role="tab" class="robo-aba" aria-selected="false" data-painel="feed">${icone('chat')} Lances ao vivo</button>
@@ -173,7 +173,9 @@ LH.vistas = LH.vistas || {};
           </div>
           <ol class="robo-chat__lista" id="robo-chat"></ol>
         </div>
-      </aside>`,
+          </aside>
+        </section>
+      </div>`,
     montar(raiz) {
       const orbe = raiz.querySelector('.robo-orbe');
       const marcarOrbe = (ligado) => {

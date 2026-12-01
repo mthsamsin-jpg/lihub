@@ -699,12 +699,16 @@ body.sem-login .app { display: none; }
   background: var(--bg-1); border-bottom: 1px solid var(--card-borda);
   margin: 0 0 16px; padding: 12px 0;
 }
-.robo-principal { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; align-items: start; margin-bottom: 18px; }
-@media (max-width: 1000px) { .robo-principal { grid-template-columns: minmax(0, 1fr); } }
+/* 3 colunas: Pregões ao vivo | Itens | Sala de pregão. */
+.robo-principal { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(320px, 380px); gap: 18px; align-items: start; margin-bottom: 18px; }
+/* Telas médias: Pregões | Itens em cima e a Sala de pregão na largura toda embaixo. */
+@media (max-width: 1200px) { .robo-principal { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .robo-col--sala { grid-column: 1 / -1; } }
+@media (max-width: 760px) { .robo-principal { grid-template-columns: minmax(0, 1fr); } .robo-col--sala { grid-column: auto; } }
 .robo-col { display: grid; gap: 12px; align-content: start; min-width: 0; }
-.robo-secao { margin: 0; }
-/* Sala de pregão agora ocupa a largura toda, abaixo das duas colunas (não fica mais fixa). */
-.robo-chat--largo { position: static; max-height: none; }
+.robo-secao { margin: 0; display: flex; align-items: center; gap: 8px; }
+.robo-secao .robo-chat__ao-vivo { margin-left: auto; }
+/* A Sala de pregão vira uma coluna (não fica mais fixa lateral). */
+.robo-chat.robo-chat--col { position: static; max-height: none; min-height: 0; }
 .feed-vivo { margin-bottom: 0; }
 
 /* Status dos portais: grade de cartões filtrável no modal */
