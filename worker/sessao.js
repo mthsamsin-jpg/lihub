@@ -89,8 +89,9 @@ export class SessaoReal {
   constructor({
     sessao, item, adaptador, gravar, atualizarSessao, atualizarItem, log = console, maxReconexoes = 5, esperaBaseMs = 1000, esperar,
     historico = [], notificar = null, salvarFechamento = null, salvarPerfis = null, agora = () => Date.now(),
+    fornecedor = null,
   }) {
-    Object.assign(this, { sessao, item, adaptador, gravar, atualizarSessao, atualizarItem, log, maxReconexoes, esperaBaseMs, notificar, salvarFechamento, salvarPerfis });
+    Object.assign(this, { sessao, item, adaptador, gravar, atualizarSessao, atualizarItem, log, maxReconexoes, esperaBaseMs, notificar, salvarFechamento, salvarPerfis, fornecedor });
     this.preditivo = new MonitorPreditivo({
       teto: item.teto, piso: pisoComMargem(item), custo: item.custo ?? null, decremento: item.decremento ?? 0.01, historico, agora,
     });
@@ -110,6 +111,22 @@ export class SessaoReal {
     try { await this.gravar({ tipo, ...campos }); } catch (e) { this.log.erro?.(`Falha ao gravar evento: ${e.message}`); }
   }
 
+  /**
+   * Transparência da decisão (como o robot.decision da concorrência): por que o robô
+   * não está cobrindo agora. Vai para o feed como evento 'decisao' (o motor já evita repetir).
+   */
+  avisarDecisao(motivo, ctx = {}) {
+    const moeda = (v) => (v == null ? null : `R$ ${Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
+    const textos = {
+      vencendo: `Em 1º lugar com ${moeda(ctx.nossoLance)}: aguardando alguém cobrir para responder.`,
+      sem_concorrente: 'Ninguém mais deu lance: o robô aguarda a concorrência para reagir.',
+      fase: 'Fora da fase de lances no momento: o robô aguarda a disputa abrir.',
+      empate_inevitavel: `Uma ME/EPP está na faixa de ${5}% e o piso (${moeda(ctx.piso)}) não deixa sair dela: aguardando o desempate.`,
+    };
+    const texto = textos[motivo] || `Aguardando (${motivo}).`;
+    return this.avisar('decisao', { texto });
+  }
+
   async iniciar() {
     const { sessao, item, adaptador } = this;
     try {
@@ -117,7 +134,15 @@ export class SessaoReal {
       await adaptador.abrir();
       await this.avisar('status', { texto: `Entrando no portal ${adaptador.portal}...` });
       await adaptador.login();
+      let conta = await this.conferirConta();
       await adaptador.joinAuctionRoom({ pregao: sessao.pregao_ref, lote: sessao.lote_ref });
+      if (conta === 'ausente') conta = await this.conferirConta(); // algumas salas mostram o CNPJ do licitante
+      if (conta === 'ausente' && this.fornecedor?.cnpj) {
+        if (sessao.modo === 'lances') {
+          throw new ErroAdaptador(`Não consegui confirmar no portal que a conta logada é do CNPJ ${this.fornecedor.cnpj} (${this.fornecedor.razao_social}). Por segurança, nenhum lance será enviado.`, 'conta_nao_confirmada');
+        }
+        await this.avisar('alerta', { texto: `O portal não mostrou o CNPJ da conta logada: confira se ela é de ${this.fornecedor.razao_social}. Só monitorando.` });
+      }
       const inicial = await adaptador.lerSala();
       await this.atualizarSessao({ status: 'conectado' });
       await this.avisar('status', { texto: `Conectado à sala do pregão ${sessao.pregao_ref}${sessao.lote_ref ? `, lote ${sessao.lote_ref}` : ''}. Modo: ${sessao.modo === 'lances' ? 'robô dando lances' : 'só monitorando'}.` });
@@ -131,11 +156,24 @@ export class SessaoReal {
     }
   }
 
+  /** A conta logada no portal é a da empresa do Cadastro de Fornecedor? Divergência para tudo. */
+  async conferirConta() {
+    const cnpj = this.fornecedor?.cnpj;
+    if (!cnpj || !this.adaptador.conferirConta) return 'ausente';
+    const r = await this.adaptador.conferirConta(cnpj);
+    if (r === 'divergente') {
+      throw new ErroAdaptador(`A conta logada no portal não é do CNPJ ${cnpj} (${this.fornecedor.razao_social}). Confira a credencial do cofre. Sessão encerrada sem lances.`, 'conta_divergente');
+    }
+    if (r === 'ok') await this.avisar('status', { texto: `Conta conferida: ${this.fornecedor.razao_social} (CNPJ ${cnpj}).` });
+    return r;
+  }
+
   criarDisputa(inicial) {
     const { item } = this;
     const nossos = inicial.lances.filter((l) => l.nosso).map((l) => l.valor);
     const d = new Disputa({
       sala: this.sala, piso: item.piso, teto: item.teto, custo: item.custo, decremento: item.decremento,
+      reducaoTipo: item.reducaoTipo || 'minima', reducaoValor: item.reducaoValor ?? null,
       intervaloMs: Math.max(0, (item.intervaloSeg ?? 20) * 1000),
       nossoLance: nossos.length ? Math.min(...nossos) : null,
       nossoPorte: item.nossoPorte || 'demais', fugirEmpate: !!item.fugirEmpate,
@@ -160,6 +198,7 @@ export class SessaoReal {
       },
       aoAviso: (texto) => this.avisar('alerta', { texto }),
       aoRecusa: (texto) => this.avisar('status', { texto: `${texto} O robô decide de novo no próximo lance da praça.` }),
+      aoDecisao: (motivo, ctx) => this.avisarDecisao(motivo, ctx),
     });
     // Situação da sala no momento em que o robô entrou.
     if (inicial.fase) d.fase = inicial.fase;
@@ -211,6 +250,7 @@ export class SessaoReal {
     this.disputa?.pausar();
     this.pararLeitura?.();
     this.pararLeitura = null;
+    await this.atualizarSessao({ status: 'reconectando' }).catch(() => {});
     await this.avisar('alerta', { texto: `Conexão com o portal perdida: ${motivo} Reconectando...` });
     let ultimoErro = null;
     for (let t = 1; t <= this.maxReconexoes && !this.encerrada; t += 1) {
@@ -220,6 +260,7 @@ export class SessaoReal {
         await adaptador.close().catch(() => {});
         await adaptador.abrir();
         await adaptador.login();
+        await this.conferirConta();
         await adaptador.joinAuctionRoom({ pregao: sessao.pregao_ref, lote: sessao.lote_ref });
         const sala = await adaptador.lerSala();
         // O que aconteceu na sala enquanto o robô estava fora entra na disputa agora.
@@ -231,11 +272,14 @@ export class SessaoReal {
         this.pararLeitura = adaptador.watchBids((ev) => this.aoEvento(ev));
         this.reconexoes += 1;
         this.reconectando = false;
+        await this.atualizarSessao({ status: 'conectado' }).catch(() => {});
         await this.avisar('status', { texto: `Reconectado à sala (tentativa ${t}).` });
         if (estavaAtiva && !this.encerrada) await this.disputa.retomar();
         return;
       } catch (e) {
         ultimoErro = e;
+        // Conta de outro CNPJ: não adianta insistir.
+        if (e?.codigo === 'conta_divergente') { this.reconectando = false; await this.falhar(e); return; }
         await this.avisar('status', { texto: `Tentativa ${t} de ${this.maxReconexoes} de reconectar falhou: ${e.message}` });
       }
     }

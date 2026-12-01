@@ -162,3 +162,19 @@ test('Disputa (observar): acompanha a sala e nunca envia lance', async () => {
   assert.equal(d.status, STATUS.PARADO, 'sem alerta de piso: só terminou');
   assert.equal(d.ranking()[0].autor, 'F5');
 });
+
+test('decidir: modos de redução (minima, percentual, valor_fixo) e trava do piso', () => {
+  const b = { piso: 90, teto: 100, decremento: 0.01, melhorConcorrente: 95, nossoLance: 96 };
+  // minima (padrão): cobre pelo decremento
+  assert.deepEqual(decidir({ ...b }), { acao: 'lance', valor: 94.99 });
+  // percentual: 2% de 95 = 1,90 -> 93,10
+  assert.deepEqual(decidir({ ...b, reducaoTipo: 'percentual', reducaoValor: 2 }), { acao: 'lance', valor: 93.1 });
+  // valor_fixo: R$ 0,50 abaixo -> 94,50
+  assert.deepEqual(decidir({ ...b, reducaoTipo: 'valor_fixo', reducaoValor: 0.5 }), { acao: 'lance', valor: 94.5 });
+  // o decremento é o passo mínimo: percentual minúsculo não fica abaixo dele
+  assert.deepEqual(decidir({ ...b, reducaoTipo: 'percentual', reducaoValor: 0.0001 }), { acao: 'lance', valor: 94.99 });
+  // redução agressiva nunca fura o piso: cai para o piso (90), não abaixo
+  assert.deepEqual(decidir({ ...b, reducaoTipo: 'percentual', reducaoValor: 50 }), { acao: 'lance', valor: 90 });
+  // valor inválido/ausente cai no comportamento mínimo
+  assert.deepEqual(decidir({ ...b, reducaoTipo: 'percentual', reducaoValor: null }), { acao: 'lance', valor: 94.99 });
+});

@@ -3,7 +3,7 @@
 // for diferente. Para mapear um portal novo, preencha worker/adaptadores/seletores.js.
 import { ErroAdaptador, PortalAdapter } from './base.js';
 import { camposPendentes } from './seletores.js';
-import { etapaAtinge, etapaDoPortal } from '../fases.js';
+import { cnpjNaPagina, etapaAtinge, etapaDoPortal } from '../fases.js';
 
 const TEMPO_PADRAO_MS = 20_000;
 // Diferença mínima no fim previsto da etapa para avisar o motor (o cronômetro anda
@@ -279,6 +279,14 @@ export class AdaptadorPorSeletores extends PortalAdapter {
     await p.waitForSelector(s.pronta).catch(() => {
       throw new ErroAdaptador(`Não encontrei a sala de disputa do pregão ${pregao}${lote ? `, lote ${lote}` : ''} no ${this.portal}.`, 'sala');
     });
+    // Trava: a sala aberta é mesmo a do pregão pedido? (evita lance no processo errado)
+    if (s.identificacao) {
+      const texto = await p.locator(s.identificacao).first().innerText({ timeout: 5000 }).catch(() => '');
+      const digitos = (v) => String(v).replace(/\D/g, '');
+      if (!digitos(texto).includes(digitos(pregao))) {
+        throw new ErroAdaptador(`A sala aberta não mostra o pregão ${pregao} (mostra: ${texto.trim().slice(0, 80) || 'nada'}). Nada foi enviado.`, 'sala');
+      }
+    }
   }
 
   async lerSala() {
@@ -376,6 +384,15 @@ export class AdaptadorPorSeletores extends PortalAdapter {
       if (r === 'erro') throw new ErroAdaptador(`O portal recusou o lance: ${(await p.textContent(l.erro).catch(() => '')).trim() || 'sem detalhe'}`, 'lance');
       if (r === 'tempo') throw new ErroAdaptador('O portal não confirmou o lance a tempo.', 'lance');
     }
+  }
+
+  /** A conta logada é da empresa do Cadastro de Fornecedor? Lê o texto da página atual. */
+  async conferirConta(cnpj) {
+    if (!this.pagina || !cnpj) return 'ausente';
+    const ler = (sel) => this.pagina.locator(sel).first().innerText({ timeout: 5000 }).catch(() => '');
+    // O lugar mapeado vale primeiro; se a tela atual não o tiver (ex.: dentro da sala), lê a página inteira.
+    const texto = (this.sel.login?.conta && await ler(this.sel.login.conta)) || await ler('body');
+    return cnpjNaPagina(texto, cnpj);
   }
 
   async close() {

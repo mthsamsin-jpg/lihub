@@ -174,3 +174,38 @@ test('SessaoReal: lance recusado pelo portal (praça mudou) não derruba a sess�
   assert.deepEqual(a.enviados, [96.99], 'cobre a praça nova');
   await s.encerrar();
 });
+
+test('gerenciador: reconcilia sessões fantasmas no boot (marca erro e libera o item)', async () => {
+  const { criarGerenciador } = await import('../worker/gerenciador.js');
+  const calls = {};
+  const admin = {
+    from(tabela) {
+      if (tabela === 'robo_sessoes') {
+        return {
+          select: () => ({ in: async (col, vals) => { calls.selectStatus = vals; return { data: [{ id: 's1', robo_item_id: 'i1' }, { id: 's2', robo_item_id: 'i2' }], error: null }; } }),
+          update: (campos) => { calls.sessUpd = campos; return { in: async (col, ids) => { calls.sessIds = ids; return {}; } }; },
+        };
+      }
+      if (tabela === 'robo_itens') {
+        return { update: (campos) => { calls.itemUpd = campos; return { in: (col, ids) => { calls.itemIds = ids; return { neq: async () => ({}) }; } }; } };
+      }
+      return {};
+    },
+  };
+  const g = criarGerenciador({ admin, cofre: null, log: {} });
+  const n = await g.reconciliarAoIniciar();
+  assert.equal(n, 2);
+  assert.deepEqual(calls.selectStatus, ['iniciando', 'conectado', 'reconectando', 'pausado']);
+  assert.equal(calls.sessUpd.status, 'erro');
+  assert.match(calls.sessUpd.erro, /servidor reiniciou/i);
+  assert.deepEqual(calls.sessIds, ['s1', 's2']);
+  assert.equal(calls.itemUpd.bid_status, 'idle');
+  assert.deepEqual(calls.itemIds, ['i1', 'i2']);
+});
+
+test('gerenciador: nada a reconciliar quando não há sessões fantasmas', async () => {
+  const { criarGerenciador } = await import('../worker/gerenciador.js');
+  const admin = { from: () => ({ select: () => ({ in: async () => ({ data: [], error: null }) }) }) };
+  const g = criarGerenciador({ admin, cofre: null, log: {} });
+  assert.equal(await g.reconciliarAoIniciar(), 0);
+});

@@ -179,6 +179,7 @@ window.LH = window.LH || {};
       const posicaoDe = (autor) => d.ranking().find((x) => x.autor === autor)?.posicao ?? null;
       const d = new LH.robo.Disputa({
         sala, piso: i.piso, teto: i.teto, custo: i.custo, decremento: i.decremento,
+        reducaoTipo: i.reducaoTipo || 'minima', reducaoValor: i.reducaoValor ?? null,
         intervaloMs: Math.min(i.intervaloSeg * 1000, INTERVALO_SIMULACAO_MS), nossoLance: null,
         nossoPorte: i.nossoPorte || 'demais', fugirEmpate: !!i.fugirEmpate,
         sniperMs: (i.sniperSeg || 0) * 1000, margemMinPct: i.margemMinPct ?? null,

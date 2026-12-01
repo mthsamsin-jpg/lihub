@@ -35,6 +35,8 @@ const PedidoSessao = z.object({
   pregao: z.string().trim().min(1, 'Informe o número do pregão.').max(120),
   lote: z.string().trim().max(40).optional().transform((v) => v || null),
   modo: z.enum(['monitorar', 'lances']).default('monitorar'),
+  // Empresa do Cadastro de Fornecedor que disputa (opcional se o item já tem uma vinculada).
+  empresa_id: z.uuid({ error: 'empresa_id inválido.' }).optional(),
   confirmo_lances_reais: z.boolean().optional(),
 }).refine((p) => p.modo !== 'lances' || p.confirmo_lances_reais === true, {
   error: 'Para o robô dar lances de verdade, confirme que entende que os lances serão enviados ao portal.',
@@ -160,7 +162,7 @@ export function ligarModoReal(app, { admin, cofre, gerenciador, navegadorDisponi
       exigirGerenciador();
       const p = await lerJson(c, PedidoSessao);
       const item = await itemDoMembro(c, p.robo_item_id);
-      const sessao = await gerenciador.iniciar({ usuario: c.get('usuario'), item, pregao: p.pregao, lote: p.lote, modo: p.modo });
+      const sessao = await gerenciador.iniciar({ usuario: c.get('usuario'), item, pregao: p.pregao, lote: p.lote, modo: p.modo, empresaId: p.empresa_id || null });
       return c.json({ sessao }, 201);
     } catch (e) { return responderErro(c, e); }
   });
