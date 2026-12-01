@@ -141,11 +141,17 @@ LH.vistas = LH.vistas || {};
                 <button class="robo-quadro robo-quadro--primario" type="button" data-novo aria-label="Novo item" title="Novo item">${icone('mais')}</button>`,
       })}
       </div>
-      <div class="robo-portais" role="group" aria-label="Filtrar por portal">
-        <span class="robo-portais__rotulo">${icone('computador')} Portal</span>
-        <button type="button" class="chip-portal ativo" data-portal="">Todos</button>
-        <span class="robo-portais__chips" data-chips-portais>${chipsPortais()}</span>
-        <button type="button" class="btn btn--pequeno robo-portais__status" data-status-portais>${icone('info')} Status dos portais</button>
+      <div class="robo-portais" role="group" aria-label="Portais">
+        <button type="button" class="robo-portais__toggle" data-portais-toggle aria-expanded="false" aria-controls="robo-portais-lista">
+          ${icone('computador')} Portal <span class="robo-portais__seta" aria-hidden="true">${icone('setaBaixo')}</span>
+        </button>
+        <div class="robo-portais__lista" id="robo-portais-lista" data-portais-lista>
+          <div class="robo-portais__lista-in">
+            <button type="button" class="chip-portal ativo" data-portal="">Todos</button>
+            <span class="robo-portais__chips" data-chips-portais>${chipsPortais()}</span>
+            <button type="button" class="btn btn--pequeno robo-portais__status" data-status-portais>${icone('info')} Status dos portais</button>
+          </div>
+        </div>
       </div>
       <div class="robo-principal">
         <section class="robo-col">
@@ -592,6 +598,10 @@ LH.vistas = LH.vistas || {};
         });
       }
 
+      // Lista de portais fica fechada por padrão; o botão "Portal" abre/fecha com animação.
+      LH.ao(raiz, 'click', '[data-portais-toggle]', (e, b) => {
+        b.setAttribute('aria-expanded', String(b.getAttribute('aria-expanded') !== 'true'));
+      });
       LH.ao(raiz, 'click', '[data-status-portais]', () => abrirStatusPortais());
       // Situação dos portais vinda do servidor: portal validado sobe para "Pronto" sozinho.
       if (LH.repo?.modo === 'real' && LH.plano?.permite?.('robo')) {

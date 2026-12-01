@@ -680,9 +680,26 @@ body.sem-login .app { display: none; }
 /* --- Robô Turbo 2.0 (mesma paleta: azul-marinho, vidro, bordas azul-claras, ciano) ----- */
 .robo-aviso { display: flex; gap: 10px; align-items: flex-start; margin-bottom: 14px; }
 .robo-aviso svg { width: 18px; height: 18px; flex: none; color: var(--ciano); margin-top: 2px; }
-.robo-portais { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 18px; }
-.robo-portais__rotulo { display: inline-flex; align-items: center; gap: 6px; font-size: 0.82rem; font-weight: 700; color: var(--texto-2); margin-right: 4px; }
-.robo-portais__rotulo svg { width: 16px; height: 16px; color: var(--ciano); }
+.robo-portais { display: block; margin-bottom: 18px; }
+/* Botão "Portal": abre/fecha a lista de portais (fechada por padrão). */
+.robo-portais__toggle {
+  display: inline-flex; align-items: center; gap: 7px;
+  padding: 7px 14px; border-radius: 999px; cursor: pointer;
+  font-size: 0.82rem; font-weight: 700; color: var(--texto-2);
+  border: 1px solid var(--card-borda); background: rgba(4, 11, 22, 0.45);
+  transition: background var(--transicao), border-color var(--transicao), color var(--transicao);
+}
+.robo-portais__toggle svg { width: 16px; height: 16px; }
+.robo-portais__toggle > svg:first-child { color: var(--ciano); }
+.robo-portais__toggle:hover, .robo-portais__toggle:focus-visible { border-color: rgba(56, 189, 248, 0.6); color: var(--texto); background: rgba(14, 165, 233, 0.14); }
+.robo-portais__seta { display: inline-flex; transition: transform var(--transicao); }
+.robo-portais__seta svg { width: 14px; height: 14px; }
+.robo-portais__toggle[aria-expanded="true"] .robo-portais__seta { transform: rotate(180deg); }
+/* Lista colapsável: anima a altura (0fr -> 1fr) e empurra/sobe os blocos de baixo. */
+.robo-portais__lista { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 0.3s ease; }
+.robo-portais__toggle[aria-expanded="true"] + .robo-portais__lista { grid-template-rows: 1fr; }
+.robo-portais__lista-in { min-height: 0; overflow: hidden; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-top: 10px; }
+@media (prefers-reduced-motion: reduce) { .robo-portais__lista { transition: none; } .robo-portais__seta { transition: none; } }
 .chip-portal {
   padding: 7px 14px; border-radius: 999px; cursor: pointer; font-size: 0.8rem; font-weight: 600;
   border: 1px solid var(--card-borda); background: rgba(4, 11, 22, 0.45); color: var(--texto-2);
@@ -694,10 +711,10 @@ body.sem-login .app { display: none; }
 @media (max-width: 1100px) { .robo-grade { grid-template-columns: minmax(0, 1fr); } }
 
 /* --- Refactor da área do robô: topo fixo + Pregões ao vivo | Itens lado a lado --- */
+/* Topo integrado ao fundo (sem o retângulo sólido atrás do título). */
 .robo-topo.robo-topo--barra {
-  position: sticky; top: var(--topo); z-index: 30;
-  background: var(--bg-1); border-bottom: 1px solid var(--card-borda);
-  margin: 0 0 16px; padding: 12px 0;
+  position: static; background: none; border: 0;
+  margin: 0 0 14px; padding: 0;
 }
 /* 3 colunas: Pregões ao vivo | Itens | Sala de pregão. */
 .robo-principal { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(320px, 380px); gap: 18px; align-items: start; margin-bottom: 18px; }
@@ -726,7 +743,7 @@ body.sem-login .app { display: none; }
   display: grid; gap: 14px;
   background: linear-gradient(135deg, rgba(14, 165, 233, 0.08), rgba(4, 11, 22, 0.55));
   border: 1px solid rgba(56, 189, 248, 0.25); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
-  transition: border-color 0.3s, box-shadow 0.3s;
+  transition: border-color 0.25s ease, box-shadow 0.25s ease, transform 0.25s ease;
 }
 .robo-item.robo-status--ativo { border-color: rgba(56, 189, 248, 0.6); box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.12), 0 12px 32px rgba(14, 165, 233, 0.16); }
 .robo-item.robo-status--piso { border-color: rgba(248, 113, 113, 0.5); }
@@ -783,7 +800,8 @@ body.sem-login .app { display: none; }
 /* Placar: fomos cobertos */
 .robo-placar .robo-placar--coberto { border-color: rgba(251, 146, 60, 0.45); background: rgba(251, 146, 60, 0.08); }
 .robo-placar--coberto em { color: var(--alerta); }
-.robo-item:hover { border-color: rgba(56, 189, 248, 0.45); }
+.robo-item:hover { border-color: rgba(56, 189, 248, 0.55); box-shadow: 0 10px 26px rgba(14, 165, 233, 0.14); transform: translateY(-2px); }
+@media (prefers-reduced-motion: reduce) { .robo-item { transition: none; } .robo-item:hover { transform: none; } }
 /* Trilho teto -> piso */
 .robo-trilho { display: grid; gap: 6px; }
 .robo-trilho__barra { height: 8px; border-radius: 999px; background: rgba(4, 11, 22, 0.55); border: 1px solid var(--linha); overflow: hidden; }
