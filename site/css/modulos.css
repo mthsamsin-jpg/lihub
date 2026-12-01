@@ -1467,3 +1467,46 @@ li.item--termo { box-shadow: inset 3px 0 0 #facc15; border-radius: 8px; }
 .portal-proposta__logo { flex: 0 0 auto; min-width: 180px; height: 52px; padding: 6px 12px; border-radius: 10px; background: #fff; border: 1px solid var(--linha); display: grid; place-items: center; }
 .portal-proposta__logo img { max-height: 40px; max-width: 200px; width: auto; height: auto; }
 .portal-proposta__logo .fraco { color: #5a6b80; font-size: 0.8rem; text-align: center; }
+
+/* =============================================================================
+   Robô · Triagem do chat (Parte 2): crítico (me chamaram), aviso, lido
+   Sempre cor + ícone + texto. Cores sobre o fundo escuro com contraste AA.
+   ============================================================================= */
+.robo-nivel {
+  display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: 999px;
+  font-size: 0.7rem; font-weight: 700; line-height: 1.6; border: 1px solid transparent; white-space: nowrap;
+}
+.robo-nivel svg { width: 12px; height: 12px; }
+.robo-nivel--critico { color: #fecaca; background: rgba(220, 38, 38, 0.28); border-color: rgba(248, 113, 113, 0.7); }
+.robo-nivel--geral { color: #a7f3d0; background: rgba(16, 185, 129, 0.16); border-color: rgba(52, 211, 153, 0.45); }
+.robo-nivel--lido { color: var(--texto-2); background: rgba(148, 163, 184, 0.12); border-color: rgba(148, 163, 184, 0.3); }
+
+.robo-chat__nivel { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.robo-chat__ler {
+  display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 8px; cursor: pointer;
+  color: var(--texto-2); background: transparent; border: 1px solid var(--linha);
+}
+.robo-chat__ler:hover, .robo-chat__ler:focus-visible { color: var(--texto); border-color: rgba(148, 197, 255, 0.5); }
+.robo-chat__ler svg { width: 14px; height: 14px; }
+.robo-chat__msg--critico { border-color: rgba(248, 113, 113, 0.75); background: rgba(220, 38, 38, 0.14); box-shadow: inset 3px 0 0 #f87171; }
+.robo-chat__msg--geral { box-shadow: inset 3px 0 0 rgba(52, 211, 153, 0.7); }
+.robo-chat__msg--lido { opacity: 0.78; }
+
+.robo-contadores { display: inline-flex; gap: 4px; flex-wrap: wrap; }
+.robo-item--chamado { border-color: rgba(248, 113, 113, 0.75); box-shadow: 0 0 0 1px rgba(248, 113, 113, 0.35); }
+
+.robo-triagem-filtro { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 10px; }
+.robo-triagem-filtro svg { width: 13px; height: 13px; }
+.robo-triagem-barra { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 0 0 10px; }
+.robo-triagem-barra .campo--check { align-items: center; }
+.robo-triagem-barra .campo--check input { margin-top: 0; }
+.robo-apelido { display: inline-flex; align-items: center; gap: 6px; font-size: 0.78rem; color: var(--texto-2); }
+.robo-apelido input { width: 150px; padding: 4px 8px; border-radius: 8px; font-size: 0.8rem; }
+
+.robo-som--mudo { color: var(--texto-3); }
+.robo-som-aviso {
+  display: flex; align-items: center; gap: 6px; width: 100%; margin: 0 0 8px; padding: 6px 10px; cursor: pointer;
+  font-size: 0.76rem; color: var(--texto-2); background: rgba(251, 146, 60, 0.1); border: 1px dashed rgba(251, 146, 60, 0.5); border-radius: 10px;
+}
+.robo-som-aviso[hidden] { display: none; }
+.robo-som-aviso svg { width: 14px; height: 14px; }

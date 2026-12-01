@@ -5,8 +5,8 @@
 | Parte | Situação |
 |---|---|
 | 1. Leitura, plano e base compartilhada | **Concluída** (01/12/2026) |
-| 2. Priorização de mensagens e alerta sonoro | Próxima |
-| 3. Ganhos, margem e histórico | — |
+| 2. Priorização de mensagens e alerta sonoro | **Concluída** (01/12/2026) |
+| 3. Ganhos, margem e histórico | Próxima |
 | 4. Busca, filtros salvos e destaque | — |
 | 5. Revisão final | — |
 
@@ -73,15 +73,51 @@ Observação sobre `paraCentavos`: um texto **com vírgula** é lido no formato 
 ## Saúde
 | Verificação | Antes | Depois da Parte 1 |
 |---|---|---|
-| Testes | 227/227 | 235/235 |
+| Testes | 227/227 | 235/235 (Parte 1) · 253/253 (Parte 2) |
 | Lint / typecheck / build | não existem | não existem |
 | `node --check` (domínio) | — | ok |
 
-## Próxima parte: Parte 2 (priorização e alertas)
-- **Criar** `site/js/dominio/regrasClassificacao.js` (termos de ação e padrões de apelido) e `site/js/dominio/mensagens.js`, com `classificarEvento`, `motivoClassificacao`, estado de leitura e contadores.
-- **Criar** `site/js/dominio/alertas.js` (decide quando tocar: antirrepetição e silenciar) e um serviço de som com Web Audio.
-- **Interface:** `site/js/modulos/robo.js` e `site/js/robo-ao-vivo.js`; a sala é a coluna "Sala de pregão". Carregar `dominio/*.js` (nunca os mocks) no `site/app.html`, **antes** de `robo-ao-vivo.js`.
-- **Usar:** `adaptadores.identidadeDeEmpresa(LH.repo.empresaPerfil(), apelidos)`, `adaptadores.eventoDaSala(...)`, `util.normalizarTexto`, `util.somenteDigitos` e `util.persistenciaLocal`.
-- **Gabarito dos testes:** `LH.mocks.disputas.eventos[].caso`.
-- **Cuidados:** o apelido "6" não pode casar com 16, 60 ou 600. O CNPJ de outra empresa não é crítico. O som nunca toca ao carregar o histórico. O layout do Robô fica intacto (só acréscimos). Escapar todo HTML com `LH.esc`.
-- **Histórico:** a Parte 2 só chama uma interface vazia (`LH.dominio.historico?.registrar`). A Parte 3 implementa.
+## Parte 2: concluída
+
+**Arquivos**
+| Arquivo | O que faz |
+|---|---|
+| `site/js/dominio/regrasClassificacao.js` | Configuração: prefixos de apelido, termos de ação e padrões de prazo (já normalizados) |
+| `site/js/dominio/mensagens.js` | `classificarEvento`, `motivoClassificacao`, `contadores`, `nivelMaisAlto`, `ordenarPorPrioridade`, `destacarHtml`, `criarLeitura` (`marcarComoLido`, `marcarTodosComoLidos`, `aplicar`) |
+| `site/js/dominio/alertas.js` | `criarAlertas`: decide o som (só crítico novo, anti-spam de 10 s, histórico inicial não toca, silenciar persistido) |
+| `site/js/dominio/historico.js` | Interface vazia `LH.dominio.historico.registrar(...)`. **A Parte 3 implementa** |
+| `site/js/som-alerta.js` | `LH.somAlerta`: bipe com Web Audio, liberado só após a 1ª interação |
+| `site/js/robo-triagem.js` | `LH.roboTriagem`: liga o domínio ao chat da sala (`robo-ao-vivo.js`). Fica ativo fora da tela do robô |
+| `site/js/modulos/robo.js` | Botão de som no cabeçalho, filtro Todas / Me chamaram / Não lidas, contadores no card, ordenação por prioridade, selos e `<mark>` nas mensagens, ler uma/todas, "Só o que me envolve", apelido por disputa, notificação opcional do navegador, `aria-live` |
+| `site/js/icones.js` | Ícones `som` e `somMudo` |
+| `site/css/modulos.css` | Bloco "Triagem do chat (Parte 2)" no fim do arquivo |
+| `site/app.html` | Carrega `dominio/*.js` (sem mocks), `som-alerta.js` e `robo-triagem.js` antes de `robo-feed.js` |
+| `testes/dominio-mensagens.test.js`, `testes/dominio-alertas.test.js` | 18 testes |
+
+**Decisões**
+- Crítico = menção direta (CNPJ só por dígitos, razão social ou nome fantasia por palavra inteira, ou apelido pelo número inteiro). O termo de ação ou prazo aparece em `motivo.acoes`/`motivo.prazo`, mas **sozinho não deixa a mensagem crítica**.
+- A "disputa" da sala é o **item do robô** (`m.itemId`). As mensagens do próprio robô (lances nossos, decisões, previsões) não recebem selo nem entram nos contadores.
+- A ordem das disputas passou a ser: nível (crítico > geral > lido), depois liderança, depois a ordem de cadastro.
+- Os lances de outros fornecedores contam como "aviso" (geral), como pede a especificação.
+
+**Ficou com mock ou `TODO(integração)`**
+- O lido vai para a `persistenciaLocal` (`licitahub:<usuário>:lidas:<itemId>`), não para `chat_mensagens.lida`.
+- O apelido por disputa é informado pelo usuário (`licitahub:<usuário>:apelidos:<itemId>`), porque o portal ainda não informa.
+- A sala só guarda a hora: o id do evento é um hash estável de item, hora, autor e texto.
+- O Monitoramento de Chat (`monitoramento.js`) ainda não usa o classificador.
+
+**Como reaproveitar**
+```js
+const t = LH.roboTriagem.triar(msgDaSala);  // { evento, nivel, motivo } | null
+LH.roboTriagem.contadores(itemId);          // { criticos, gerais, naoLidos }
+LH.roboTriagem.marcarLido(msg); LH.roboTriagem.marcarTodos(itemId | null);
+LH.roboTriagem.som.alternar();              // silenciar/ligar
+LH.dominio.mensagens.classificarEvento(eventoDisputa, identidadeEmpresa);  // puro
+```
+
+## Próxima parte: Parte 3 (ganhos, margem e histórico)
+- **Histórico:** substituir `site/js/dominio/historico.js` pela versão completa (gravar com `persistenciaLocal`, listar e exportar). Ele já é chamado com as ações `mensagem_lida`, `mensagens_todas_lidas`, `som_silenciado` e `som_ativado`.
+- **Tipos:** `ItemLicitacao` e `ResultadoItem` (`site/js/dominio/tipos.js`); `adaptadores.itemDoRobo` converte o item do robô.
+- **Onde estão os preços:** `robo_itens.max_price` (referência/teto), `min_floor_price` (mínimo), `supplier_cost` (custo), `nosso_lance` e `melhor_lance`; na tela, `teto`, `piso`, `custo`, `nossoLance` e `melhorLance` (`repo.js → roboParaTela`). A margem atual já aparece no card (`robo.js`, "Margem sobre o custo"), mas é calculada com números decimais. A Parte 3 deve passar a usar centavos.
+- **Faltam no backend:** resultado do item, preço final e marca (mock: `LH.mocks.disputas.itens`). `robo_pos_disputa` e `robo_historico` (fechamentos) podem servir de fonte parcial.
+- **Cuidados:** não mexer na ordem nova dos cards nem no bloco de triagem. Exportação em CSV sem dependência nova.

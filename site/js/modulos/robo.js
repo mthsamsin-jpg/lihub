@@ -137,6 +137,7 @@ LH.vistas = LH.vistas || {};
                   <button type="button" role="radio" class="robo-modo__op" data-modo="simulada">${icone('play')} Sala simulada</button>
                   <button type="button" role="radio" class="robo-modo__op" data-modo="real">${icone('plugue')} Modo real</button>
                 </div>
+                <button class="robo-quadro robo-som" type="button" data-som aria-pressed="true" aria-label="Som dos alertas: ligado" title="Som dos alertas: ligado">${icone('som')}</button>
                 <button class="robo-quadro" type="button" data-cofre aria-label="Credenciais dos portais" title="Credenciais dos portais">${icone('cadeado')}</button>
                 <button class="robo-quadro robo-quadro--primario" type="button" data-novo aria-label="Novo item" title="Novo item">${icone('mais')}</button>`,
       })}
@@ -160,11 +161,18 @@ LH.vistas = LH.vistas || {};
         </section>
         <section class="robo-col">
           <h2 class="robo-secao">${icone('alvo')} Itens no Robô Turbo 2.0</h2>
+          <div class="robo-triagem-filtro" role="group" aria-label="Filtrar disputas pelas mensagens">
+            <button type="button" class="chip-portal ativo" data-triagem="" aria-pressed="true">Todas</button>
+            <button type="button" class="chip-portal" data-triagem="critico" aria-pressed="false">${icone('alerta')} Me chamaram</button>
+            <button type="button" class="chip-portal" data-triagem="nao-lidas" aria-pressed="false">Não lidas</button>
+          </div>
           <section class="robo-itens" id="robo-itens" aria-live="polite">${LH.carregando('Carregando itens...')}</section>
         </section>
         <section class="robo-col robo-col--sala">
           <h2 class="robo-secao">${icone('chat')} Sala de pregão <span class="robo-chat__ao-vivo"><i></i> ao vivo</span></h2>
           <aside class="card robo-chat robo-chat--col" aria-label="Sala de pregão">
+        <button type="button" class="robo-som-aviso" data-som-aviso hidden>${icone('somMudo')} Clique para ativar o som dos alertas</button>
+        <p class="sr-only" aria-live="polite" data-anuncio></p>
         <div class="robo-abas" role="tablist">
           <button type="button" role="tab" class="robo-aba ativo" aria-selected="true" data-painel="ranking">${icone('grafico')} Ranking</button>
           <button type="button" role="tab" class="robo-aba" aria-selected="false" data-painel="feed">${icone('chat')} Lances ao vivo</button>
@@ -175,6 +183,13 @@ LH.vistas = LH.vistas || {};
           <div class="robo-feed__filtro" role="group" aria-label="Quais lances mostrar">
             <button type="button" class="chip-portal ativo" data-feed="foco">Só o item selecionado</button>
             <button type="button" class="chip-portal" data-feed="todos">Todos os itens</button>
+          </div>
+          <div class="robo-triagem-barra">
+            <label class="campo--check"><input type="checkbox" data-so-meu> <span>Só o que me envolve</span></label>
+            <button type="button" class="btn btn--pequeno btn--fantasma" data-ler-todos>${icone('check')} Marcar tudo como lido</button>
+            <label class="robo-apelido"><span>Seu apelido nesta disputa</span>
+              <input type="text" data-apelido maxlength="60" placeholder="ex.: fornecedor 06" autocomplete="off"></label>
+            <label class="campo--check"><input type="checkbox" data-notif-navegador> <span>Avisar também pelo navegador</span></label>
           </div>
           <ol class="robo-chat__lista" id="robo-chat"></ol>
         </div>
@@ -201,18 +216,39 @@ LH.vistas = LH.vistas || {};
       const item = (id) => vivo.item(id);
 
       // --- Feed de lances e mensagens ---
+      // Triagem (Parte 2): crítico = chamaram a nossa empresa; geral = aviso; lido = neutro.
+      const triagem = LH.roboTriagem;
+      const SELO_NIVEL = {
+        critico: ['alerta', 'Ação necessária'],
+        geral: ['info', 'Aviso'],
+        lido: ['check', 'Lido'],
+      };
+      const seloNivel = (t) => {
+        if (!t) return '';
+        const [ic, rotulo] = SELO_NIVEL[t.nivel];
+        const ler = t.nivel === 'lido' ? '' : `<button type="button" class="robo-chat__ler" data-ler="${esc(t.evento.id)}" aria-label="Marcar como lida" title="Marcar como lida">${icone('check')}</button>`;
+        return `<div class="robo-chat__nivel"><span class="robo-nivel robo-nivel--${t.nivel}">${icone(ic)} ${rotulo}</span>${ler}</div>`;
+      };
+      const contadoresHtml = (c) => {
+        if (!c || !c.naoLidos) return '';
+        const titulo = `${c.criticos} chamada(s) para a sua empresa, ${c.gerais} aviso(s) · ${c.naoLidos} não lida(s)`;
+        return `<span class="robo-contadores" title="${titulo}" aria-label="${titulo}">${c.criticos ? `<span class="robo-nivel robo-nivel--critico">${icone('alerta')} ${c.criticos} me chamaram</span>` : ''}${c.gerais ? `<span class="robo-nivel robo-nivel--geral">${icone('info')} ${c.gerais} aviso${c.gerais > 1 ? 's' : ''}</span>` : ''}</span>`;
+      };
       const msgHtml = (m) => {
         const lance = m.valor != null;
+        const t = triagem?.triar(m) || null;
         const pos = m.posicao ? `<span class="robo-pos">${m.posicao}º</span>` : '';
         const corpo = lance
           ? `<p><strong>${moeda(m.valor)}</strong> <span class="fraco">/un</span> · total ${moeda(m.valor * (m.quantidade || 1))}<small>${esc(m.texto)}</small></p>`
-          : `<p>${esc(m.texto)}</p>`;
-        return `<li class="robo-chat__msg ${m.tipo}${lance ? ' robo-chat__msg--lance' : ''}"><b>${pos}${esc(m.autor)}${lance ? seloPorte(m.porte) : ''}</b><time>${m.hora}</time>${corpo}</li>`;
+          : `<p>${t ? LH.dominio.mensagens.destacarHtml(m.texto, t.motivo, esc) : esc(m.texto)}</p>`;
+        return `<li class="robo-chat__msg ${m.tipo}${lance ? ' robo-chat__msg--lance' : ''}${t ? ` robo-chat__msg--${t.nivel}` : ''}"><b>${pos}${esc(m.autor)}${lance ? seloPorte(m.porte) : ''}</b><time>${m.hora}</time>${seloNivel(t)}${corpo}</li>`;
       };
       let feedTodos = false;
-      const noFeed = (m) => feedTodos || !m.itemId || m.itemId === foco;
-      const feedVazio = () => `<li class="robo-chat__vazio">${feedTodos || !foco
-        ? 'As mensagens oficiais e os lances aparecem aqui quando um robô estiver ativo.'
+      let soMeu = false; // "Só o que me envolve": mensagens que citam a nossa empresa (lidas ou não)
+      const meEnvolve = (m) => !!triagem?.triar(m)?.motivo.regra;
+      const noFeed = (m) => (feedTodos || !m.itemId || m.itemId === foco) && (!soMeu || meEnvolve(m));
+      const feedVazio = () => `<li class="robo-chat__vazio">${soMeu ? 'Nenhuma mensagem cita a sua empresa por enquanto.' : feedTodos || !foco
+        ?'As mensagens oficiais e os lances aparecem aqui quando um robô estiver ativo.'
         : 'Os lances da praça deste item aparecem aqui assim que o robô for iniciado.'}</li>`;
       const desenharFeed = () => {
         const lista = vivo.mensagens().filter(noFeed);
@@ -343,11 +379,12 @@ LH.vistas = LH.vistas || {};
         const margem = i.custo != null && precoAtual ? ((precoAtual - i.custo) / precoAtual) * 100 : null;
         const r = vivo.ranking(i.id);
         const nossa = r.find((x) => x.autor === 'nos');
+        const cont = triagem?.contadores(i.id);
         return `
-        <article class="card robo-item ${classe}${vencendo ? ' robo-item--lider' : ''}${foco === i.id ? ' robo-item--foco' : ''}" data-item="${esc(i.id)}">
+        <article class="card robo-item ${classe}${vencendo ? ' robo-item--lider' : ''}${foco === i.id ? ' robo-item--foco' : ''}${cont?.criticos ? ' robo-item--chamado' : ''}" data-item="${esc(i.id)}">
           <header class="robo-item__topo">
             <div>
-              <div class="robo-item__selos">${portais().selo(i.plataforma)}${i.itemNumero ? `<span class="selo">Item ${esc(i.itemNumero)}</span>` : ''}<span class="selo" title="Porte da nossa empresa (LC 123)">Nós: ${PORTE[i.nossoPorte || 'demais']}</span>${i.real ? `<span class="selo-real" title="Conectado ao portal de verdade">${icone('plugue')} REAL · ${i.real.modo === 'lances' ? 'dando lances' : 'monitorando'}${i.real.status === 'iniciando' ? ' · conectando' : ''}</span>` : ''}${i.pregaoRef ? `<span class="selo" title="Pregão no portal">Pregão ${esc(i.pregaoRef)}${i.loteRef ? ` · lote ${esc(i.loteRef)}` : ''}</span>` : ''}</div>
+              <div class="robo-item__selos">${portais().selo(i.plataforma)}${i.itemNumero ? `<span class="selo">Item ${esc(i.itemNumero)}</span>` : ''}<span class="selo" title="Porte da nossa empresa (LC 123)">Nós: ${PORTE[i.nossoPorte || 'demais']}</span>${i.real ? `<span class="selo-real" title="Conectado ao portal de verdade">${icone('plugue')} REAL · ${i.real.modo === 'lances' ? 'dando lances' : 'monitorando'}${i.real.status === 'iniciando' ? ' · conectando' : ''}</span>` : ''}${i.pregaoRef ? `<span class="selo" title="Pregão no portal">Pregão ${esc(i.pregaoRef)}${i.loteRef ? ` · lote ${esc(i.loteRef)}` : ''}</span>` : ''}${contadoresHtml(cont)}</div>
               <h3>${esc(i.descricao)}</h3>
             </div>
             <span class="robo-status ${classe}"><i aria-hidden="true"></i>${rotulo}</span>
@@ -388,9 +425,17 @@ LH.vistas = LH.vistas || {};
         </article>`;
       };
 
-      // Liderança primeiro; o resto mantém a ordem de cadastro.
+      // Quem chamou a nossa empresa primeiro (depois avisos não lidos), depois a liderança;
+      // o resto mantém a ordem de cadastro.
+      const pesoNivel = (i) => (triagem ? LH.dominio.mensagens.PESO[triagem.nivelDe(i.id)] : 0);
       const ordemBase = () => new Map(vivo.lista().map((x, k) => [x.id, k]));
-      const comparar = (base) => (a, b) => (lidera(a) ? 0 : 1) - (lidera(b) ? 0 : 1) || base.get(a.id) - base.get(b.id);
+      const comparar = (base) => (a, b) => pesoNivel(a) - pesoNivel(b) || (lidera(a) ? 0 : 1) - (lidera(b) ? 0 : 1) || base.get(a.id) - base.get(b.id);
+      let filtroTriagem = ''; // '' | 'critico' | 'nao-lidas'
+      const passaTriagem = (i) => {
+        if (!filtroTriagem || !triagem) return true;
+        const c = triagem.contadores(i.id);
+        return filtroTriagem === 'critico' ? c.criticos > 0 : c.naoLidos > 0;
+      };
 
       /** Reordena os cards com animação (FLIP): quem passa a liderar sobe, quem perde desce. */
       const ordenar = () => {
@@ -414,8 +459,10 @@ LH.vistas = LH.vistas || {};
         const isRealMode = vivo.modo() === 'real';
         const itens = vivo.lista().filter((x) => isRealMode || x.licitacaoId == null);
         if (!foco || !itens.some((x) => x.id === foco)) foco = (itens.find((x) => x.status === 'running') || itens[0])?.id || null;
-        const visiveis = itens.filter((i) => !filtro || i.plataforma === filtro).sort(comparar(ordemBase()));
-        if (itens.length && !visiveis.length) {
+        const visiveis = itens.filter((i) => (!filtro || i.plataforma === filtro) && passaTriagem(i)).sort(comparar(ordemBase()));
+        if (itens.length && !visiveis.length && filtroTriagem) {
+          caixa.innerHTML = `<div class="card">${LH.vazio('chat', filtroTriagem === 'critico' ? 'Ninguém chamou a sua empresa' : 'Nenhuma mensagem não lida', 'As disputas aparecem aqui quando houver mensagens nesse filtro.', '<button class="btn" data-triagem="">Ver todas</button>')}</div>`;
+        } else if (itens.length && !visiveis.length) {
           caixa.innerHTML = `<div class="card">${LH.vazio('computador', `Nenhum item em ${nomePortal(filtro)}`, 'Escolha outro portal ou cadastre um item neste.', `<button class="btn btn--primario" data-novo>${icone('mais')} Novo item</button>`)}</div>`;
         } else {
           caixa.innerHTML = itens.length ? visiveis.map(cartao).join('')
@@ -424,6 +471,7 @@ LH.vistas = LH.vistas || {};
         desenharRanking();
         desenharFoco();
         desenharFeed();
+        sincronizarApelido();
       };
       const focar = (id) => {
         if (!id || id === foco) return;
@@ -433,6 +481,7 @@ LH.vistas = LH.vistas || {};
         redesenhar(foco);
         desenharFoco();
         desenharFeed();
+        sincronizarApelido();
       };
       const redesenhar = (id) => {
         const el = caixa.querySelector(`[data-item="${CSS.escape(id)}"]`);
@@ -640,6 +689,72 @@ LH.vistas = LH.vistas || {};
         raiz.querySelectorAll('[data-feed]').forEach((x) => x.classList.toggle('ativo', x === b));
         desenharFeed();
       });
+
+      // --- Triagem do chat (Parte 2): filtros, leitura, apelido e som ---
+      LH.ao(raiz, 'click', '[data-triagem]', (e, b) => {
+        filtroTriagem = b.dataset.triagem;
+        raiz.querySelectorAll('.robo-triagem-filtro [data-triagem]').forEach((x) => {
+          const on = x.dataset.triagem === filtroTriagem;
+          x.classList.toggle('ativo', on);
+          x.setAttribute('aria-pressed', String(on));
+        });
+        desenhar();
+      });
+      LH.ao(raiz, 'click', '[data-ler]', (e, b) => {
+        const m = vivo.mensagens().find((x) => triagem?.triar(x)?.evento.id === b.dataset.ler);
+        if (m) triagem.marcarLido(m);
+      });
+      LH.ao(raiz, 'click', '[data-ler-todos]', () => {
+        const n = triagem?.marcarTodos(feedTodos || !foco ? null : foco) || 0;
+        LH.aviso(n ? `${n} mensagem(ns) marcada(s) como lida(s).` : 'Não há mensagens não lidas aqui.', 'info');
+      });
+      raiz.querySelector('[data-so-meu]')?.addEventListener('change', (e) => { soMeu = e.target.checked; desenharFeed(); });
+      const campoApelido = raiz.querySelector('[data-apelido]');
+      const sincronizarApelido = () => {
+        if (!campoApelido || document.activeElement === campoApelido) return;
+        campoApelido.disabled = !foco;
+        campoApelido.value = foco && triagem ? triagem.apelidos(foco).join(', ') : '';
+      };
+      campoApelido?.addEventListener('change', () => {
+        if (!foco || !triagem) return;
+        triagem.salvarApelido(foco, campoApelido.value);
+        LH.aviso(campoApelido.value.trim() ? 'Apelido salvo: as mensagens para ele ficam em vermelho.' : 'Apelido removido.', 'sucesso');
+      });
+
+      const botaoSom = raiz.querySelector('[data-som]');
+      const avisoSom = raiz.querySelector('[data-som-aviso]');
+      const desenharSom = () => {
+        if (!botaoSom || !triagem) return;
+        const mudo = triagem.som.silenciado();
+        const t = mudo ? 'Som dos alertas: silenciado (clique para ligar)' : 'Som dos alertas: ligado (clique para silenciar)';
+        botaoSom.setAttribute('aria-pressed', String(!mudo));
+        botaoSom.setAttribute('aria-label', t);
+        botaoSom.title = t;
+        botaoSom.innerHTML = icone(mudo ? 'somMudo' : 'som');
+        botaoSom.classList.toggle('robo-som--mudo', mudo);
+        avisoSom.hidden = mudo || !triagem.som.bloqueado();
+      };
+      botaoSom?.addEventListener('click', () => { triagem?.som.alternar(); });
+      avisoSom?.addEventListener('click', () => { avisoSom.hidden = true; });
+      const notif = raiz.querySelector('[data-notif-navegador]');
+      if (notif && triagem) {
+        notif.checked = triagem.navegador.ativo();
+        notif.addEventListener('change', async () => {
+          notif.checked = await triagem.navegador.alternar();
+          if (!notif.checked && typeof Notification !== 'undefined' && Notification.permission === 'denied') LH.aviso('O navegador bloqueou as notificações deste site.', 'alerta');
+        });
+      }
+      const anuncio = raiz.querySelector('[data-anuncio]');
+      const deixarTriagem = triagem?.ouvir((tipo, dado) => {
+        if (tipo === 'som') desenharSom();
+        else if (tipo === 'critico') {
+          anuncio.textContent = `Ação necessária: ${dado.m.autor} chamou a sua empresa. ${dado.m.texto}`.slice(0, 300);
+        } else if (tipo === 'leitura') {
+          desenharFeed();
+          if (carregado) desenhar();
+        }
+      }) || (() => {});
+      desenharSom();
       LH.ao(raiz, 'click', '[data-foco-acao]', (e, b) => {
         const i = foco && item(foco);
         if (!i) return;
@@ -740,7 +855,13 @@ LH.vistas = LH.vistas || {};
           const sinal = vivo.lista().filter((x) => x.licitacaoId != null).map((x) => `${x.id}:${x.status}`).join('|');
           if (sinal !== sinalFeed) { sinalFeed = sinal; feed?.desenhar(); }
         }
-        else if (tipo === 'chat') falarNaTela(dado);
+        else if (tipo === 'chat') {
+          falarNaTela(dado);
+          // Mensagem do pregão muda os contadores e a ordem das disputas.
+          const t = triagem?.triar(dado);
+          if (t && t.nivel === 'critico') desenhar();
+          else if (t && dado.itemId && dado.valor == null) redesenhar(dado.itemId);
+        }
       });
       vivo.carregar()
         .then(() => {
@@ -756,7 +877,7 @@ LH.vistas = LH.vistas || {};
         })
         .catch((e) => { caixa.innerHTML = LH.erroHtml(e); });
 
-      return () => { deixarDeOuvir(); clearInterval(relogio); feed?.parar(); };
+      return () => { deixarDeOuvir(); deixarTriagem(); clearInterval(relogio); feed?.parar(); };
     },
   };
 }());
