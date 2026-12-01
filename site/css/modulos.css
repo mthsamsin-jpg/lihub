@@ -692,6 +692,31 @@ body.sem-login .app { display: none; }
 .chip-portal.ativo { background: rgba(14, 165, 233, 0.2); border-color: rgba(56, 189, 248, 0.7); color: #fff; }
 .robo-grade { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 18px; align-items: start; }
 @media (max-width: 1100px) { .robo-grade { grid-template-columns: minmax(0, 1fr); } }
+
+/* --- Refactor da área do robô: topo fixo + Pregões ao vivo | Itens lado a lado --- */
+.robo-topo.robo-topo--barra {
+  position: sticky; top: var(--topo); z-index: 30;
+  background: var(--bg-1); border-bottom: 1px solid var(--card-borda);
+  margin: 0 0 16px; padding: 12px 0;
+}
+.robo-principal { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; align-items: start; margin-bottom: 18px; }
+@media (max-width: 1000px) { .robo-principal { grid-template-columns: minmax(0, 1fr); } }
+.robo-col { display: grid; gap: 12px; align-content: start; min-width: 0; }
+.robo-secao { margin: 0; }
+/* Sala de pregão agora ocupa a largura toda, abaixo das duas colunas (não fica mais fixa). */
+.robo-chat--largo { position: static; max-height: none; }
+.feed-vivo { margin-bottom: 0; }
+
+/* Status dos portais: grade de cartões filtrável no modal */
+.portal-status { margin: 12px 0; }
+.portal-status__busca { width: 100%; padding: 9px 12px; border-radius: 10px; border: 1px solid var(--card-borda); background: rgba(4, 11, 22, 0.4); color: var(--texto); font: inherit; margin-bottom: 12px; }
+.portal-status__grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; }
+.portal-card { border: 1px solid var(--card-borda); border-radius: 12px; padding: 12px; display: grid; gap: 7px; background: rgba(255, 255, 255, 0.02); }
+.portal-card__topo { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.portal-card__num { font-size: 0.72rem; color: var(--texto-3); font-variant-numeric: tabular-nums; }
+.portal-card__sala { margin: 0; font-size: 0.78rem; color: var(--texto-2); display: inline-flex; align-items: center; gap: 5px; }
+.portal-card__sala svg { width: 13px; height: 13px; }
+.portal-card__nota { margin: 0; font-size: 0.74rem; line-height: 1.4; }
 .robo-itens { display: grid; gap: 14px; }
 .robo-item {
   display: grid; gap: 14px;

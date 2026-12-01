@@ -40,21 +40,40 @@ LH.vistas = LH.vistas || {};
     return `<button type="button" class="chip-portal" data-portal="${esc(p.chave)}" style="--matiz:${p.matiz}" title="${esc(`${p.nome}: ${x.rotulo}. ${x.texto}`)}"><i aria-hidden="true"></i>${esc(p.nome)}<small class="chip-portal__etapa chip-portal__etapa--${x.cor}">${esc(x.curto)}</small></button>`;
   }).join('');
   /** Janela com o status/roadmap do modo real em cada portal. */
-  const abrirStatusPortais = () => LH.modal({
-    titulo: 'Portais no Robô Turbo 2.0',
-    html: `<p class="fraco">Os portais não têm API pública de lances. Por isso cada um passa por 3 etapas antes do modo real: <b>1)</b> mapear o login, <b>2)</b> mapear a sala numa disputa real, só monitorando, <b>3)</b> liberar os lances. Enquanto isso, a Sala Simulada funciona com todos, e nenhum lance real é enviado num portal que não foi conferido.</p>
-      <div class="tabela-rolagem"><table class="tabela tabela-portais">
-        <thead><tr><th>#</th><th>Portal</th><th>Sala Simulada</th><th>Modo real</th></tr></thead>
-        <tbody>${portais().porRoadmap().map((p) => `<tr>
-          <td>${p.suporte.prioridade ?? '—'}</td>
-          <td>${portais().selo(p.chave)}</td>
-          <td>${p.disputa ? 'Sim' : '—'}</td>
-          <td>${portais().etiqueta(p.chave)}<br><small class="fraco">${esc(p.suporte.texto)}</small></td>
-        </tr>`).join('')}</tbody>
-      </table></div>
-      <p class="fraco">A credencial do cofre fica guardada mesmo antes de o portal ser liberado. Contas que o portal ainda não aprovou (cadastro em análise) também só usam a simulação.</p>`,
-    acoes: [{ rotulo: 'Fechar', classe: 'btn--primario' }],
-  });
+  // Cartão de um portal no modal de status (grade filtrável).
+  const cartaoPortal = (p) => `
+    <article class="portal-card" data-portal-nome="${esc([p.nome, p.sigla, p.chave].filter(Boolean).join(' '))}">
+      <div class="portal-card__topo">${portais().selo(p.chave)}<span class="portal-card__num">${p.suporte.prioridade ? '#' + p.suporte.prioridade : ''}</span></div>
+      <div class="portal-card__status">${portais().etiqueta(p.chave)}</div>
+      <p class="portal-card__sala">${p.disputa ? `${icone('check')} Sala Simulada` : `${icone('relogio')} Sem sala simulada`}</p>
+      <p class="portal-card__nota fraco">${esc(p.suporte.texto)}</p>
+    </article>`;
+
+  const abrirStatusPortais = () => {
+    LH.modal({
+      titulo: 'Status dos portais',
+      html: `<p class="fraco">Os portais não têm API pública de lances. Cada um passa por 3 etapas até o modo real: <b>1)</b> mapear o login, <b>2)</b> mapear a sala numa disputa real (só monitorando), <b>3)</b> liberar os lances. A Sala Simulada funciona com todos; nenhum lance real é enviado num portal não conferido.</p>
+        <div class="portal-status">
+          <input type="search" class="portal-status__busca" data-portal-busca placeholder="Filtrar portal pelo nome…" aria-label="Filtrar portais">
+          <div class="portal-status__grade" data-portal-grade>${portais().porRoadmap().map(cartaoPortal).join('')}</div>
+          <p class="robo-chat__vazio" data-portal-vazio hidden>Nenhum portal com esse nome.</p>
+        </div>
+        <p class="fraco">A credencial do cofre fica guardada mesmo antes de o portal ser liberado. Contas que o portal ainda não aprovou (cadastro em análise) também só usam a simulação.</p>`,
+      acoes: [{ rotulo: 'Fechar', classe: 'btn--primario' }],
+    });
+    // Filtro por nome (ligado depois que o modal abre).
+    const busca = document.querySelector('.modal [data-portal-busca], dialog [data-portal-busca]');
+    busca?.addEventListener('input', () => {
+      const q = busca.value.trim().toLowerCase();
+      const grade = busca.closest('.portal-status');
+      let visiveis = 0;
+      grade.querySelectorAll('.portal-card').forEach((c) => {
+        const ok = !q || (c.dataset.portalNome || '').toLowerCase().includes(q);
+        c.hidden = !ok; if (ok) visiveis += 1;
+      });
+      grade.querySelector('[data-portal-vazio]').hidden = visiveis > 0;
+    });
+  };
   const lidera = (i) => i.nossoLance != null && (i.melhorLance == null || i.nossoLance < i.melhorLance);
   const emLances = (i) => !i.fase || i.fase === 'aberta' || i.fase === 'prorrogacao';
   const seloPorte = (p) => (p === 'me' || p === 'epp' ? `<span class="selo-porte">${PORTE[p]}</span>` : '');
@@ -108,7 +127,7 @@ LH.vistas = LH.vistas || {};
   LH.vistas.robo = {
     titulo: 'Robô Turbo 2.0',
     render: () => `
-      <div class="robo-topo">
+      <div class="robo-topo robo-topo--barra">
       <button type="button" class="robo-orbe" data-alertas aria-label="Alertas por e-mail" title="Alertas por e-mail">
         ${icone('sino')}<i class="robo-orbe__ponto" aria-hidden="true"></i>
       </button>
@@ -123,40 +142,39 @@ LH.vistas = LH.vistas || {};
                 <button class="robo-quadro robo-quadro--primario" type="button" data-novo aria-label="Novo item" title="Novo item">${icone('mais')}</button>`,
       })}
       </div>
-      ${LH.tutorialRobo.html()}
-      <p class="nota robo-aviso robo-aviso--real" data-aviso-real hidden>${icone('plugue')} <span><strong>Modo real:</strong> o robô do servidor entra no portal com a <strong>sua credencial do cofre</strong>, abre a sala do pregão e transmite os lances, as fases e o chat ao vivo para esta tela. Por padrão ele <strong>só monitora</strong>; para dar lances de verdade, escolha isso ao conectar e confirme. Os portais não têm API pública, por isso cada um passa por 3 fases: <strong>1)</strong> teste de login no cofre (sem pregão), <strong>2)</strong> acompanhamento ao vivo depois que a sala é mapeada num pregão real, só monitorando, <strong>3)</strong> lances reais, começando por itens de valor baixo.</span></p>
-      <p class="nota robo-aviso">${icone('escudo')} <span><strong>Prejuízo zero:</strong> o robô nunca dá lance abaixo do preço mínimo nem acima do teto, e o mínimo nunca fica abaixo do custo. A regra é conferida no motor e de novo no banco de dados. Os portais ainda não têm API pública de lances, então a sala abaixo é uma <strong>simulação</strong> com as regras do modo aberto e da LC 123, para testar a estratégia.</span></p>
       <div class="robo-portais" role="group" aria-label="Filtrar por portal">
         <span class="robo-portais__rotulo">${icone('computador')} Portal</span>
         <button type="button" class="chip-portal ativo" data-portal="">Todos</button>
         <span class="robo-portais__chips" data-chips-portais>${chipsPortais()}</span>
-        <button type="button" class="link-botao robo-portais__status" data-status-portais>${icone('info')} Status dos portais</button>
+        <button type="button" class="btn btn--pequeno robo-portais__status" data-status-portais>${icone('info')} Status dos portais</button>
       </div>
-      <p class="fraco robo-portais__legenda">A <strong>Sala Simulada</strong> funciona com todos os portais. O <strong>modo real</strong> (o robô entrando no portal com a sua credencial) é liberado portal a portal, depois que a sala de disputa é mapeada e conferida numa sessão real.</p>
-      <section class="card feed-vivo" id="feed-vivo" aria-live="polite" hidden></section>
-      <h2 class="robo-secao">${icone('alvo')} Itens no Robô Turbo 2.0</h2>
-      <div class="robo-grade">
-        <section class="robo-itens" id="robo-itens" aria-live="polite">${LH.carregando('Carregando itens...')}</section>
-        <aside class="card robo-chat" aria-label="Sala de pregão">
-          <div class="card__titulo"><h2>${icone('chat')} Sala de pregão</h2><span class="robo-chat__ao-vivo"><i></i> ao vivo</span></div>
-          <div class="robo-abas" role="tablist">
-            <button type="button" role="tab" class="robo-aba ativo" aria-selected="true" data-painel="ranking">${icone('grafico')} Ranking</button>
-            <button type="button" role="tab" class="robo-aba" aria-selected="false" data-painel="feed">${icone('chat')} Lances ao vivo</button>
+      <div class="robo-principal">
+        <section class="robo-col">
+          <h2 class="robo-secao">${icone('raio')} Pregões ao vivo</h2>
+          <section class="card feed-vivo" id="feed-vivo" aria-live="polite"></section>
+        </section>
+        <section class="robo-col">
+          <h2 class="robo-secao">${icone('alvo')} Itens no Robô Turbo 2.0</h2>
+          <section class="robo-itens" id="robo-itens" aria-live="polite">${LH.carregando('Carregando itens...')}</section>
+        </section>
+      </div>
+      <aside class="card robo-chat robo-chat--largo" aria-label="Sala de pregão">
+        <div class="card__titulo"><h2>${icone('chat')} Sala de pregão</h2><span class="robo-chat__ao-vivo"><i></i> ao vivo</span></div>
+        <div class="robo-abas" role="tablist">
+          <button type="button" role="tab" class="robo-aba ativo" aria-selected="true" data-painel="ranking">${icone('grafico')} Ranking</button>
+          <button type="button" role="tab" class="robo-aba" aria-selected="false" data-painel="feed">${icone('chat')} Lances ao vivo</button>
+        </div>
+        <div class="robo-foco" id="robo-foco"></div>
+        <div class="robo-painel" data-painel-corpo="ranking" id="robo-ranking"></div>
+        <div class="robo-painel robo-feed" data-painel-corpo="feed" hidden>
+          <div class="robo-feed__filtro" role="group" aria-label="Quais lances mostrar">
+            <button type="button" class="chip-portal ativo" data-feed="foco">Só o item selecionado</button>
+            <button type="button" class="chip-portal" data-feed="todos">Todos os itens</button>
           </div>
-          <div class="robo-foco" id="robo-foco"></div>
-          <div class="robo-painel" data-painel-corpo="ranking" id="robo-ranking"></div>
-          <div class="robo-painel robo-feed" data-painel-corpo="feed" hidden>
-            <div class="robo-feed__filtro" role="group" aria-label="Quais lances mostrar">
-              <button type="button" class="chip-portal ativo" data-feed="foco">Só o item selecionado</button>
-              <button type="button" class="chip-portal" data-feed="todos">Todos os itens</button>
-            </div>
-            <ol class="robo-chat__lista" id="robo-chat"></ol>
-          </div>
-        </aside>
-      </div>`,
+          <ol class="robo-chat__lista" id="robo-chat"></ol>
+        </div>
+      </aside>`,
     montar(raiz) {
-      LH.tutorialRobo.ligar(raiz);
-
       const orbe = raiz.querySelector('.robo-orbe');
       const marcarOrbe = (ligado) => {
         orbe.classList.toggle('robo-orbe--ligado', !!ligado);
@@ -530,7 +548,6 @@ LH.vistas = LH.vistas || {};
           b.classList.toggle('ativo', b.dataset.modo === m);
           b.setAttribute('aria-checked', String(b.dataset.modo === m));
         });
-        raiz.querySelector('[data-aviso-real]').hidden = m !== 'real';
         sincronizarFeed();
         if (carregado) desenhar(); // os botões mudam de "Iniciar" para "Conectar ao pregão"
       };
@@ -687,13 +704,12 @@ LH.vistas = LH.vistas || {};
       // parado (sem consultar a base): lá aparecem só os itens e lances fictícios de teste.
       sincronizarFeed = () => {
         const isRealMode = vivo.modo() === 'real';
-        caixaFeed.hidden = !isRealMode;
+        caixaFeed.hidden = false;
         if (isRealMode && !feed) {
           feed = LH.roboFeed?.ligar(caixaFeed, { filtro: () => filtro, itemDe: itemDaLicitacao, aoMonitorar: monitorar, aoConectar: conectar }) || null;
-        } else if (!isRealMode && feed) {
-          feed.parar();
-          feed = null;
-          caixaFeed.innerHTML = '';
+        } else if (!isRealMode) {
+          if (feed) { feed.parar(); feed = null; }
+          caixaFeed.innerHTML = `<p class="robo-chat__vazio">Os pregões em andamento aparecem aqui no <b>Modo real</b> (o robô entra no portal com a sua credencial). Na Sala Simulada, os itens e lances ao lado são fictícios, para testar a estratégia.</p>`;
         }
       };
       sincronizarFeed();
