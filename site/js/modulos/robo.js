@@ -230,6 +230,13 @@ LH.vistas = LH.vistas || {};
         const ler = t.nivel === 'lido' ? '' : `<button type="button" class="robo-chat__ler" data-ler="${esc(t.evento.id)}" aria-label="Marcar como lida" title="Marcar como lida">${icone('check')}</button>`;
         return `<div class="robo-chat__nivel"><span class="robo-nivel robo-nivel--${t.nivel}">${icone(ic)} ${rotulo}</span>${ler}</div>`;
       };
+      // Prazo de envio confirmado (Parte 6): contagem regressiva no card.
+      const seloPrazo = (i) => {
+        const pz = triagem?.prazos.obter(i.id);
+        if (!pz?.confirmado || !LH.dominio?.realinhada) return '';
+        const c = LH.dominio.realinhada.contagemRegressiva(pz.confirmado);
+        return `<span class="robo-prazo-selo robo-prazo-selo--${c.nivel}" title="Prazo de envio da proposta/documentos">${icone('relogio')} Envio: <b data-prazo-envio="${esc(pz.confirmado)}">${esc(c.texto)}</b></span>`;
+      };
       const contadoresHtml = (c) => {
         if (!c || !c.naoLidos) return '';
         const titulo = `${c.criticos} chamada(s) para a sua empresa, ${c.gerais} aviso(s) · ${c.naoLidos} não lida(s)`;
@@ -389,7 +396,7 @@ LH.vistas = LH.vistas || {};
         <article class="card robo-item ${classe}${vencendo ? ' robo-item--lider' : ''}${foco === i.id ? ' robo-item--foco' : ''}${cont?.criticos ? ' robo-item--chamado' : ''}" data-item="${esc(i.id)}">
           <header class="robo-item__topo">
             <div>
-              <div class="robo-item__selos">${portais().selo(i.plataforma)}${i.itemNumero ? `<span class="selo">Item ${esc(i.itemNumero)}</span>` : ''}<span class="selo" title="Porte da nossa empresa (LC 123)">Nós: ${PORTE[i.nossoPorte || 'demais']}</span>${i.real ? `<span class="selo-real" title="Conectado ao portal de verdade">${icone('plugue')} REAL · ${i.real.modo === 'lances' ? 'dando lances' : 'monitorando'}${i.real.status === 'iniciando' ? ' · conectando' : ''}</span>` : ''}${i.pregaoRef ? `<span class="selo" title="Pregão no portal">Pregão ${esc(i.pregaoRef)}${i.loteRef ? ` · lote ${esc(i.loteRef)}` : ''}</span>` : ''}${contadoresHtml(cont)}${risco.emRisco ? `<span class="robo-nivel robo-nivel--critico" title="Lance atual ${esc(ap.textoRisco(risco.motivos))}">${icone('alerta')} Preço em risco</span>` : ''}</div>
+              <div class="robo-item__selos">${portais().selo(i.plataforma)}${i.itemNumero ? `<span class="selo">Item ${esc(i.itemNumero)}</span>` : ''}<span class="selo" title="Porte da nossa empresa (LC 123)">Nós: ${PORTE[i.nossoPorte || 'demais']}</span>${i.real ? `<span class="selo-real" title="Conectado ao portal de verdade">${icone('plugue')} REAL · ${i.real.modo === 'lances' ? 'dando lances' : 'monitorando'}${i.real.status === 'iniciando' ? ' · conectando' : ''}</span>` : ''}${i.pregaoRef ? `<span class="selo" title="Pregão no portal">Pregão ${esc(i.pregaoRef)}${i.loteRef ? ` · lote ${esc(i.loteRef)}` : ''}</span>` : ''}${contadoresHtml(cont)}${risco.emRisco ? `<span class="robo-nivel robo-nivel--critico" title="Lance atual ${esc(ap.textoRisco(risco.motivos))}">${icone('alerta')} Preço em risco</span>` : ''}${seloPrazo(i)}</div>
               <h3>${esc(i.descricao)}</h3>
             </div>
             <span class="robo-status ${classe}"><i aria-hidden="true"></i>${rotulo}</span>
@@ -498,6 +505,7 @@ LH.vistas = LH.vistas || {};
       // Cronômetro da fase aberta / prorrogação.
       const relogio = setInterval(() => {
         raiz.querySelectorAll('[data-fim]').forEach((el) => { el.querySelector('b').textContent = cronometro(Number(el.dataset.fim)); });
+        if (LH.dominio?.realinhada) raiz.querySelectorAll('#robo-itens [data-prazo-envio]').forEach((el) => { el.textContent = LH.dominio.realinhada.contagemRegressiva(el.dataset.prazoEnvio).texto; });
       }, 1000);
 
       // --- Formulário (novo item, edição e edição rápida dos limites) ---
@@ -769,6 +777,8 @@ LH.vistas = LH.vistas || {};
         if (tipo === 'som') desenharSom();
         else if (tipo === 'critico') {
           anuncio.textContent = `Ação necessária: ${dado.m.autor} chamou a sua empresa. ${dado.m.texto}`.slice(0, 300);
+        } else if (tipo === 'prazo') {
+          if (carregado) desenhar();
         } else if (tipo === 'leitura') {
           desenharFeed();
           if (carregado) desenhar();

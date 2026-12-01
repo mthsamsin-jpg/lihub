@@ -1560,3 +1560,31 @@ li.item--termo { box-shadow: inset 3px 0 0 #facc15; border-radius: 8px; }
 .licitacao__so-itens svg { width: 14px; height: 14px; flex: none; }
 .licitacao__so-itens .link-botao { margin-left: auto; }
 .chip-filtro:focus-visible, .robo-chat__ler:focus-visible, .robo-som-aviso:focus-visible { outline: 2px solid var(--ciano); outline-offset: 2px; }
+
+/* =============================================================================
+   Fase 2 · Parte 6: proposta realinhada e prazo de envio
+   ============================================================================= */
+.robo-real { display: grid; gap: 10px; padding: 12px 14px; border-radius: 12px; border: 1px solid rgba(52, 211, 153, 0.35); background: rgba(16, 185, 129, 0.06); }
+.robo-real h3 { display: flex; align-items: center; gap: 6px; font-size: 0.95rem; color: var(--texto); }
+.robo-real h3 svg { width: 16px; height: 16px; }
+.robo-real__grupo { display: grid; gap: 8px; padding-top: 8px; border-top: 1px solid var(--linha); }
+.robo-real__grupo:first-of-type { border-top: 0; padding-top: 0; }
+.robo-real__topo { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.robo-real__topo .btn { margin-left: auto; }
+.robo-prazo { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 0.82rem; color: var(--texto-2); }
+.robo-prazo svg { width: 14px; height: 14px; }
+.robo-prazo label { display: inline-flex; align-items: center; gap: 6px; }
+.robo-prazo input { padding: 4px 8px; border-radius: 8px; font-size: 0.8rem; }
+.robo-prazo--atencao b, .robo-prazo-selo--atencao { color: #fde68a; }
+.robo-prazo--critico b, .robo-prazo--vencido b { color: #fecaca; }
+.robo-prazo__sugestao { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 0.8rem; color: var(--texto-2); }
+.robo-prazo__sugestao svg { width: 14px; height: 14px; }
+.robo-prazo-selo {
+  display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: 999px; font-size: 0.7rem; font-weight: 700;
+  color: #a7f3d0; background: rgba(16, 185, 129, 0.14); border: 1px solid rgba(52, 211, 153, 0.4);
+}
+.robo-prazo-selo svg { width: 12px; height: 12px; }
+.robo-prazo-selo--atencao { background: rgba(251, 191, 36, 0.12); border-color: rgba(251, 191, 36, 0.45); }
+.robo-prazo-selo--critico, .robo-prazo-selo--vencido { color: #fecaca; background: rgba(220, 38, 38, 0.24); border-color: rgba(248, 113, 113, 0.7); }
+#realinhada-avisos { display: flex; gap: 8px; margin-bottom: 14px; }
+#realinhada-avisos ul { margin: 4px 0 0 18px; }

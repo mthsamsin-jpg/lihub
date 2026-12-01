@@ -41,6 +41,10 @@ window.LH = window.LH || {};
     ['pagamento', 'Forma de pagamento conforme o edital',
       'Declaramos que aceitamos a forma e as condições de pagamento previstas no edital{pagamento}.'],
     ...LEGAIS.map((d) => [d.id, d.titulo, textoLegal(d, 'A proponente declara'), !d.manual]),
+    // Proposta realinhada (Fase 2 · Parte 6). Desmarcada por padrão; a realinhada marca sozinha.
+    // A Administração pode exigir a demonstração da exequibilidade (art. 59, § 2º, da Lei nº 14.133/2021).
+    ['exequibilidade', 'Exequibilidade dos preços realinhados',
+      'Declaramos que os preços desta proposta realinhada são exequíveis e suficientes para cobrir todos os custos de execução do objeto, inclusive tributos, encargos, frete e demais despesas, e que nos comprometemos a demonstrar a sua exequibilidade sempre que solicitado pela Administração, nos termos do art. 59 da Lei nº 14.133/2021. Confira se o edital traz modelo próprio.', false],
   ];
   /** Declarações de uma proposta nova. ME/EPP (sob as penas da lei) é sempre marcada à mão. */
   const declaracoesPadrao = () => DECLARACOES.map(([id, titulo, texto, ativo = true]) => ({ id, titulo, texto, ativo }));

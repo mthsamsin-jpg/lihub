@@ -798,7 +798,19 @@ LH.vistas = LH.vistas || {};
           else if (escolhida) usarLicitacao(LH.licitacaoEmCache(escolhida) || lista.find((l) => l.id === escolhida));
           // Veio da janela "Ver itens" com itens marcados.
           const pendente = LH.propostaPendente;
-          if (!p.id && pendente && Number(pendente.licitacaoId) === escolhida && pendente.itens?.length) {
+          if (!p.id && pendente?.realinhada && (Number(pendente.licitacaoId) || null) === escolhida && pendente.itens?.length) {
+            // Veio de Resultados > "Gerar proposta realinhada": itens ganhos com o preço final.
+            LH.propostaPendente = null;
+            adicionarItens(pendente.itens);
+            desenharDeclaracoes(declaracoesPadrao().map((d) => (d.id === 'exequibilidade' ? { ...d, ativo: true } : d)));
+            if (!form.observacoes.value.trim()) form.observacoes.value = pendente.realinhada.observacao || '';
+            const avisos = pendente.realinhada.avisos || [];
+            raiz.querySelector('#realinhada-avisos')?.remove();
+            form.insertAdjacentHTML('afterbegin', `<div id="realinhada-avisos" class="nota ${avisos.length ? 'nota--alerta' : ''} nao-imprimir">${icone(avisos.length ? 'alerta' : 'info')}
+              <div><b>Proposta realinhada</b> (${pendente.realinhada.modo === 'lote' ? 'lote: redução proporcional' : 'por item: lance final'}). Confira os itens e preencha a marca onde faltar.
+              ${avisos.length ? `<ul>${avisos.map((a) => `<li>${esc(a.texto)}</li>`).join('')}</ul>` : ''}</div></div>`);
+            LH.aviso('Proposta realinhada pronta para conferir.', 'sucesso');
+          } else if (!p.id && pendente && Number(pendente.licitacaoId) === escolhida && pendente.itens?.length) {
             LH.propostaPendente = null;
             adicionarItens(pendente.itens.map(itemDoEdital));
           }

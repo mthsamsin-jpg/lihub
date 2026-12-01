@@ -90,7 +90,37 @@ window.LH = window.LH || {};
       if (prefs() && document.visibilityState !== 'visible') LH.notificar?.('Chamaram a sua empresa no pregão', m.texto.slice(0, 140));
     }
     if (!r.tocou && alerta().bloqueado()) emitir('som', 'bloqueado');
+    // Chamada com prazo ("envie em 2 horas", "até 16:00"): sugere o prazo de envio da disputa.
+    const quando = D.realinhada?.extrairPrazo(m.texto, new Date());
+    if (quando && !m.historico) { prazos()?.sugerir(disputaDe(m), quando.toISOString(), m.texto); emitir('prazo', disputaDe(m)); }
   });
+
+  // --- Prazo de envio (Fase 2 · Parte 6) -------------------------------------------------
+  // TODO(integração): robo_pos_disputa.prazo; hoje fica neste navegador, por usuário.
+  let prazosInst = null;
+  let donoPrazos = null;
+  const prazos = () => {
+    if (!D.realinhada) return null;
+    if (donoPrazos !== usuario() || !prazosInst) { donoPrazos = usuario(); prazosInst = D.realinhada.criarPrazos(p()); }
+    return prazosInst;
+  };
+  // A cada 20 s: prazo confirmado que ficou crítico (< 30 min) ou venceu toca UMA vez
+  // (mesmo anti-spam e botão de silenciar das mensagens).
+  setInterval(() => {
+    const todos = prazos()?.todos() || {};
+    for (const [id, v] of Object.entries(todos)) {
+      if (!v.confirmado) continue;
+      const c = D.realinhada.contagemRegressiva(v.confirmado);
+      if (c.nivel !== 'critico' && c.nivel !== 'vencido') continue;
+      const r = alerta().avaliar([{ id: `prazo-${id}-${c.nivel}-${v.confirmado}`, nivel: 'critico' }]);
+      if (r.novos) {
+        const nome = vivo.item(id)?.descricao || 'disputa';
+        LH.aviso(c.nivel === 'vencido' ? `Prazo de envio vencido · ${nome}` : `Prazo de envio: ${c.texto} · ${nome}`, 'perigo', 9000);
+        if (prefs()) LH.notificar?.('Prazo de envio', `${c.texto} · ${nome}`);
+        emitir('prazo', id);
+      }
+    }
+  }, 20_000);
   // Mensagens que já estavam na sala quando a triagem começou: histórico, não toca.
   alerta().avaliar(todas().map(({ t }) => ({ id: t.evento.id, nivel: t.nivel })), { inicial: true });
   LH.somAlerta?.aoLiberar(() => emitir('som', 'liberado'));
@@ -124,6 +154,12 @@ window.LH = window.LH || {};
       const lista = String(texto || '').split(/[,;]/).map((s) => s.trim()).filter(Boolean).slice(0, 5);
       p().salvar(`apelidos:${disputa}`, lista);
       emitir('leitura', String(disputa));
+    },
+    /** Prazos de envio por disputa: obter, sugerir, confirmar, remover. */
+    prazos: {
+      obter: (id) => prazos()?.obter(String(id)) || null,
+      confirmar(id, iso, origem) { const v = prazos().confirmar(String(id), iso, origem); emitir('prazo', String(id)); return v; },
+      remover(id) { prazos()?.remover(String(id)); emitir('prazo', String(id)); },
     },
     som: {
       silenciado: () => alerta().silenciado(),

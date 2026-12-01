@@ -9,6 +9,8 @@
 | 3. Ganhos, margem e histórico | **Concluída** (01/12/2026) |
 | 4. Busca, filtros salvos e destaque | **Concluída** (01/12/2026) |
 | 5. Revisão final | **Concluída** (01/12/2026) · resumo em [FASE1.md](FASE1.md) |
+| 6. Proposta realinhada (Fase 2) | **Concluída** (01/12/2026) |
+| 7. Biblioteca de catálogos | Próxima |
 
 ## Mapeamento do projeto
 
@@ -73,7 +75,7 @@ Observação sobre `paraCentavos`: um texto **com vírgula** é lido no formato 
 ## Saúde
 | Verificação | Antes | Depois da Parte 1 |
 |---|---|---|
-| Testes | 227/227 | 235/235 (Parte 1) · 253/253 (Parte 2) · 265/265 (Parte 3) · 266/266 (tabela robo_acoes) · 272/272 (Parte 4) · 273/273 (Parte 5) |
+| Testes | 227/227 | 235/235 (Parte 1) · 253/253 (Parte 2) · 265/265 (Parte 3) · 266/266 (tabela robo_acoes) · 272/272 (Parte 4) · 273/273 (Parte 5) · 282/282 (Parte 6) |
 | Lint / typecheck / build | não existem | não existem |
 | `node --check` (domínio) | — | ok |
 
@@ -169,7 +171,33 @@ LH.dominio.mensagens.classificarEvento(eventoDisputa, identidadeEmpresa);  // pu
 - **Teste novo:** `dominio-base.test.js` (id estável no modo real).
 - **Documentação:** [FASE1.md](FASE1.md) (entrega, segurança, pendências e roteiro de teste).
 
-## Próxima fase: Fase 2 (tudo dentro da plataforma)
-Ordem combinada na [VISAO.md](VISAO.md). Sugestão já registrada: fazer a Parte 8 (cadastro de proposta + Excel) antes da 6, e o modo simulação do robô junto da 9.
-- **Antes de começar:** criar a tabela `robo_acoes` no Supabase.
-- **Reaproveitar:** `dominio/apuracao.js` (itens ganhos, preço final, margem) para a proposta realinhada; `propostas-regras.js` (declarações, `lerPlanilha`, centavos) para o cadastro e o Excel; `robo_historico` e `robo_pos_disputa` (prazos) para a contagem regressiva do envio.
+## Parte 6: concluída (Fase 2)
+
+**Ordem da Fase 2:** mantida a original (6, 7, 8, 9, 10). O Gerador de proposta já existia (marca, unitário, planilha, impressão/Word), então a Parte 8 vira um complemento dele.
+
+**Arquivos**
+| Arquivo | O que faz |
+|---|---|
+| `site/js/dominio/realinhada.js` | `realinharPorItem`, `realinharPorLote` (**proporcional, para baixo, total ≤ lance final**, BigInt, informa a sobra), `conferirRealinhada` (abaixo do custo ou mínimo, item fora da proposta, sobra), `extrairPrazo` ("em 2 horas", "prazo de 30 minutos", "até 16:00"; dias não), `contagemRegressiva` (ok, atenção < 2 h, crítico < 30 min, vencido), `criarPrazos` (sugerido x confirmado) |
+| `site/js/propostas-regras.js` | Declaração nova `exequibilidade` (art. 59 da Lei 14.133/2021, com aviso "confira o modelo do edital"), desmarcada por padrão |
+| `site/js/modulos/propostas.js` | `LH.propostaPendente.realinhada`: abre o Gerador com os itens realinhados (unitário e marca), a exequibilidade marcada, a observação e a caixa de avisos (`#realinhada-avisos`) |
+| `site/js/modulos/robo-resultados.js` | Seção "Proposta realinhada e prazo de envio": grupos de ganhos por licitação, botão **Gerar proposta realinhada**, prazo (sugestão do chat, campo data/hora, contagem ao vivo) |
+| `site/js/robo-triagem.js` | Chamada com prazo no chat → sugere o prazo. A cada 20 s, prazo crítico ou vencido → alerta (anti-spam, silenciar e notificação opcional). `LH.roboTriagem.prazos` |
+| `site/js/modulos/robo.js` | Selo "Envio: faltam …" no card, atualizado a cada segundo |
+| `site/app.html`, `site/css/modulos.css` | Carrega `dominio/realinhada.js`; estilos da Parte 6 |
+| `testes/dominio-realinhada.test.js` | 9 testes |
+
+**Decisões**
+- **Lote:** detectado por `robo_itens.lote_ref`. Lance final do lote = preço final × quantidade do item do robô. Todos os itens da proposta salva daquela licitação são reduzidos na mesma proporção. Sem proposta salva, usa o item do robô e avisa.
+- **Proposta base:** a mais recente da licitação que não esteja "Recusada". Os itens são casados pelo número.
+- **Prazo:** só toca para prazo **confirmado** pelo usuário. A sugestão do chat aparece como "Usar este prazo".
+
+**Ficou com `TODO(integração)`**
+- Prazo de envio só no navegador (`licitahub:<usuário>:prazos-envio`). O lugar no banco é `robo_pos_disputa`, que ainda não existe no Supabase (o SQL está fora do Git, por decisão do responsável).
+- Disputa por lote com itens de mais de um lote na mesma licitação: hoje todos os itens da proposta entram no lote.
+
+## Próxima parte: Parte 7 (biblioteca de catálogos)
+- Guardar o catálogo do fabricante uma vez (PDF/imagem) por produto/marca; sugerir o catálogo certo para cada item ganho (por marca + descrição, com `normalizarTexto`/`LH.termos`); gerar um PDF com os catálogos dos itens da realinhada.
+- **Reaproveitar:** os itens da realinhada (`LH.propostaPendente` / proposta salva), o upload de documentos que já existe ("Gestor de documentos": `documentos` + Storage `documentos`), `LH.modal`, impressão via `window.print`.
+- **Decidir antes:** onde guardar os arquivos (bucket `documentos` com pasta `catalogos/`, ou bucket novo) e se juntar PDFs exige uma biblioteca (pdf-lib), o que seria uma dependência nova e precisa de aprovação.
+- **Antes de começar:** criar `robo_acoes` no Supabase (pendente desde a Parte 3).

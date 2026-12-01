@@ -42,6 +42,102 @@ window.LH = window.LH || {};
     return itens;
   }
 
+  // --- Proposta realinhada e prazo de envio (Fase 2 · Parte 6) ---------------------------
+  /** Ganhos agrupados por licitação (ou pelo próprio item, sem licitação). */
+  function gruposGanhos(itens) {
+    const grupos = new Map();
+    for (const i of itens) {
+      const raw = i.resultado === 'ganho' ? LH.roboAoVivo.item(i.id) : null;
+      if (!raw) continue; // fechamento de item apagado: sem dados para realinhar
+      const chave = raw.licitacaoId != null ? `lic:${raw.licitacaoId}` : `item:${raw.id}`;
+      if (!grupos.has(chave)) grupos.set(chave, { chave, licitacaoId: raw.licitacaoId ?? null, itens: [] });
+      grupos.get(chave).itens.push({ i, raw });
+    }
+    for (const g of grupos.values()) {
+      g.lote = g.itens.find((x) => x.raw.loteRef)?.raw.loteRef || null;
+      g.prazoId = String(g.itens[0].raw.id); // prazo de envio vale para a disputa (1º item ganho do grupo)
+      g.nome = g.itens.length === 1 ? g.itens[0].raw.descricao : `${g.itens.length} itens ganhos${g.licitacaoId ? ` · licitação ${g.licitacaoId}` : ''}`;
+    }
+    return [...grupos.values()];
+  }
+
+  /** Monta a realinhada do grupo e abre o Gerador de proposta já preenchido. */
+  async function gerarRealinhada(g) {
+    const { realinhada: R, util } = D();
+    let itensProposta = [];
+    if (g.licitacaoId != null) {
+      const lista = await LH.repo.propostas();
+      const base = lista.find((p) => Number(p.licitacaoId) === Number(g.licitacaoId) && p.status !== 'Recusada');
+      const completa = base && (await LH.repo.proposta(base.id));
+      itensProposta = (completa?.itens || []).map((x) => ({
+        numero: x.numero, descricao: x.descricao, unidade: x.unidade, quantidade: Number(x.quantidade) || 0,
+        unitarioCentavos: util.paraCentavos(x.unitario) || 0, marca: x.marca || '',
+      }));
+    }
+    const custos = {};
+    const minimos = {};
+    const ganhos = g.itens.map(({ i, raw }) => {
+      const numero = raw.itemNumero ?? i.numero ?? 1;
+      if (i.custoCentavos != null) custos[numero] = i.custoCentavos;
+      if (i.minimoCentavos != null) minimos[numero] = i.minimoCentavos;
+      return { numero, precoFinalCentavos: i.precoFinalCentavos, descricao: raw.descricao, quantidade: raw.quantidade || 1 };
+    });
+    let r;
+    let modo = g.lote ? 'lote' : 'item';
+    if (modo === 'lote' && itensProposta.length) {
+      // Lance final do lote = preço final x quantidade do item do robô.
+      const totalFinal = g.itens.reduce((s, { i, raw }) => s + (i.precoFinalCentavos || 0) * (raw.quantidade || 1), 0);
+      r = R.realinharPorLote(itensProposta, totalFinal);
+    } else {
+      r = R.realinharPorItem(itensProposta, ganhos);
+      modo = 'item';
+    }
+    const avisos = R.conferirRealinhada(r, modo === 'item' ? { custos, minimos } : {});
+    if (g.lote && !itensProposta.length) avisos.unshift({ tipo: 'sem_proposta', texto: 'Disputa por lote sem proposta salva: a realinhada usa o item do robô com o lance final. Inclua os itens do lote.' });
+    if (!r.itens.length) { LH.aviso(avisos[0]?.texto || 'Nada para realinhar.', 'alerta'); return; }
+    LH.propostaPendente = {
+      licitacaoId: g.licitacaoId,
+      itens: r.itens.map((x) => ({ numero: x.numero, descricao: x.descricao, unidade: x.unidade, quantidade: x.quantidade, marca: x.marca, unitario: util.deCentavos(x.unitarioCentavos) })),
+      realinhada: { modo, avisos, observacao: `Proposta realinhada conforme o resultado da disputa${g.lote ? ` (lote ${g.lote})` : ''}.` },
+    };
+    document.querySelector('.modal-fundo:last-of-type')?.remove();
+    LH.ir(g.licitacaoId != null ? `proposta/criar?licitacao=${g.licitacaoId}` : 'proposta/criar');
+  }
+
+  const paraCampoData = (iso) => {
+    const d = new Date(iso);
+    const z = (n) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}T${z(d.getHours())}:${z(d.getMinutes())}`;
+  };
+  function prazoHtml(g) {
+    const pz = LH.roboTriagem?.prazos.obter(g.prazoId);
+    const R = D().realinhada;
+    const id = esc(g.prazoId);
+    if (pz?.confirmado) {
+      const c = R.contagemRegressiva(pz.confirmado);
+      return `<div class="robo-prazo robo-prazo--${c.nivel}">${icone('relogio')} <span>Envio até <b>${esc(dataHora(pz.confirmado))}</b> · <b data-prazo-envio="${esc(pz.confirmado)}">${esc(c.texto)}</b></span>
+        <button type="button" class="link-botao" data-prazo-remover="${id}">Alterar</button></div>`;
+    }
+    const sugestao = pz?.sugerido ? `<p class="robo-prazo__sugestao">${icone('chat')} O pregoeiro escreveu: “${esc(pz.textoSugestao)}” → <b>${esc(dataHora(pz.sugerido))}</b>
+      <button type="button" class="btn btn--pequeno" data-prazo-confirmar="${id}" data-iso="${esc(pz.sugerido)}">Usar este prazo</button></p>` : '';
+    return `${sugestao}<div class="robo-prazo robo-prazo--vazio"><label>${icone('relogio')} Prazo de envio
+      <input type="datetime-local" data-prazo-campo="${id}" ${pz?.sugerido ? `value="${esc(paraCampoData(pz.sugerido))}"` : ''}></label>
+      <button type="button" class="btn btn--pequeno" data-prazo-salvar="${id}">Salvar prazo</button></div>`;
+  }
+  function realinhadaHtml(itens) {
+    const grupos = gruposGanhos(itens);
+    if (!grupos.length) return '';
+    return `<section class="robo-real" aria-label="Proposta realinhada e prazo de envio">
+      <h3>${icone('arquivo')} Proposta realinhada e prazo de envio</h3>
+      ${grupos.map((g, k) => `<div class="robo-real__grupo">
+        <div class="robo-real__topo"><b>${esc(g.nome)}</b><span class="fraco">${g.lote ? `Lote ${esc(g.lote)} · redução proporcional` : 'Por item · lance final'}</span>
+          <button type="button" class="btn btn--pequeno btn--primario" data-realinhar="${k}">${icone('arquivo')} Gerar proposta realinhada</button></div>
+        ${prazoHtml(g)}
+      </div>`).join('')}
+      <p class="fraco" style="font-size:.76rem">${icone('info')} O prazo fica salvo neste navegador. Faltando 30 min, o robô avisa com o alerta sonoro.</p>
+    </section>`;
+  }
+
   const SELO = { ganho: 'robo-res--ganho', perdido: 'robo-res--perdido', em_disputa: 'robo-res--disputa', sem_lance: 'robo-res--sem' };
   const ICONE = { ganho: 'check', perdido: 'fechar', em_disputa: 'relogio', sem_lance: 'info' };
 
@@ -135,6 +231,7 @@ window.LH = window.LH || {};
         const visiveis = itens.filter((i) => !filtro
           || (filtro === 'risco' ? i.resultado !== 'perdido' && apuracao.riscoPreco(i).emRisco : i.resultado === filtro));
         corpo.innerHTML = `${resumoHtml(apuracao.resumoGanhos(itens))}
+          ${D().realinhada ? realinhadaHtml(itens) : ''}
           <div class="robo-res__barra">
             <div class="robo-triagem-filtro" role="group" aria-label="Filtrar resultados">
               ${[['', 'Todos'], ['ganho', 'Ganhos'], ['perdido', 'Perdidos'], ['risco', 'Em risco']].map(([v, r]) => `<button type="button" class="chip-portal${filtro === v ? ' ativo' : ''}" aria-pressed="${filtro === v}" data-res-filtro="${v}">${r}</button>`).join('')}
@@ -144,6 +241,7 @@ window.LH = window.LH || {};
           ${tabelaHtml(visiveis)}
           <p class="fraco" style="font-size:.78rem">${icone('info')} O resultado vem do fechamento da disputa gravado pelo robô${LH.roboAoVivo.modo() === 'simulada' ? ' (na sala simulada, guardado só neste navegador)' : ''}. Sem fechamento, o item aparece como "em disputa" (com o lance atual) ou "sem lance".</p>`;
         corpo._visiveis = visiveis;
+        corpo._grupos = D().realinhada ? gruposGanhos(itens) : [];
       };
 
       const trocarAba = (a) => {
@@ -172,6 +270,29 @@ window.LH = window.LH || {};
         if (a) { trocarAba(a); return; }
         const f = e.target.closest('[data-res-filtro]');
         if (f) { filtro = f.dataset.resFiltro; desenhar(); return; }
+        const rl = e.target.closest('[data-realinhar]');
+        if (rl) {
+          const g = corpo._grupos?.[Number(rl.dataset.realinhar)];
+          if (!g) return;
+          rl.disabled = true;
+          gerarRealinhada(g).catch((erro) => LH.aviso(erro.message, 'perigo')).finally(() => { rl.disabled = false; });
+          return;
+        }
+        const pc = e.target.closest('[data-prazo-confirmar]');
+        if (pc) { LH.roboTriagem.prazos.confirmar(pc.dataset.prazoConfirmar, pc.dataset.iso, 'chat'); desenhar(); return; }
+        const ps = e.target.closest('[data-prazo-salvar]');
+        if (ps) {
+          const campo = corpo.querySelector(`[data-prazo-campo="${CSS.escape(ps.dataset.prazoSalvar)}"]`);
+          try {
+            if (!campo?.value) throw new Error('Informe a data e a hora do prazo de envio.');
+            LH.roboTriagem.prazos.confirmar(ps.dataset.prazoSalvar, new Date(campo.value).toISOString(), 'manual');
+            LH.aviso('Prazo de envio salvo.', 'sucesso');
+            desenhar();
+          } catch (erro) { LH.aviso(erro.message, 'alerta'); }
+          return;
+        }
+        const pr = e.target.closest('[data-prazo-remover]');
+        if (pr) { LH.roboTriagem.prazos.remover(pr.dataset.prazoRemover); desenhar(); return; }
         const c = e.target.closest('[data-res-csv]');
         if (c) {
           if (c.dataset.resCsv === 'historico') baixar(`historico-robo-${hoje()}.csv`, D().historico.exportarCsv(acoesBanco || D().historico.listar()));
@@ -179,6 +300,11 @@ window.LH = window.LH || {};
         }
       });
 
+      // Contagem regressiva ao vivo enquanto a janela estiver aberta.
+      const relogio = setInterval(() => {
+        if (!raiz.isConnected) { clearInterval(relogio); return; }
+        raiz.querySelectorAll('[data-prazo-envio]').forEach((el) => { el.textContent = D().realinhada.contagemRegressiva(el.dataset.prazoEnvio).texto; });
+      }, 1000);
       montarItens()
         .then((l) => { itens = l; desenhar(); })
         .catch((e) => { if (aba === 'resultados') corpo.innerHTML = LH.erroHtml(e); });
