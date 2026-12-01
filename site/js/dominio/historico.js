@@ -3,8 +3,8 @@
    Quem chama: dominio/mensagens.js (mensagem_lida, mensagens_todas_lidas),
    dominio/alertas.js (som_silenciado, som_ativado), robo-ao-vivo.js (robo_iniciado,
    robo_pausado, robo_parado, disputa_encerrada) e modulos/robo.js (limites_alterados).
-   Grava na persistência local, por usuário, com limite de registros.
-   TODO(integração): tabela de histórico no Supabase (hoje fica só neste navegador).
+   Grava na persistência local (por usuário, com limite) e, no modo real, também
+   na tabela public.robo_acoes (supabase/atualizar-robo-acoes.sql), append-only.
    Testes: testes/dominio-historico.test.js
    ============================================================================= */
 window.LH = window.LH || {};
@@ -90,7 +90,14 @@ window.LH = window.LH || {};
   LH.dominio = LH.dominio || {};
   LH.dominio.historico = {
     ACOES, criarHistorico, resumoValor, exportarCsv,
-    registrar: (dados) => instancia().registrar(dados),
+    /** Grava local e, no modo real, também na tabela robo_acoes (sem bloquear quem chamou). */
+    registrar(dados) {
+      const reg = instancia().registrar(dados);
+      if (reg && LH.repo?.modo === 'real' && LH.repo.registrarAcaoRobo) {
+        Promise.resolve().then(() => LH.repo.registrarAcaoRobo(reg)).catch((e) => console.warn('[histórico]', e?.message || e));
+      }
+      return reg;
+    },
     listar: (filtro) => instancia().listar(filtro),
   };
 }());

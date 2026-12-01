@@ -73,7 +73,7 @@ Observação sobre `paraCentavos`: um texto **com vírgula** é lido no formato 
 ## Saúde
 | Verificação | Antes | Depois da Parte 1 |
 |---|---|---|
-| Testes | 227/227 | 235/235 (Parte 1) · 253/253 (Parte 2) · 265/265 (Parte 3) |
+| Testes | 227/227 | 235/235 (Parte 1) · 253/253 (Parte 2) · 265/265 (Parte 3) · 266/266 (tabela robo_acoes) |
 | Lint / typecheck / build | não existem | não existem |
 | `node --check` (domínio) | — | ok |
 
@@ -140,7 +140,7 @@ LH.dominio.mensagens.classificarEvento(eventoDisputa, identidadeEmpresa);  // pu
 
 **Ficou com mock ou `TODO(integração)`**
 - Marca do item (não existe em `robo_itens`): aparece "—".
-- Histórico só no navegador (`licitahub:<usuário>:historico`). Falta a tabela no Supabase.
+- ~~Histórico só no navegador~~ → tabela `public.robo_acoes` criada em `supabase/atualizar-robo-acoes.sql` (também no `schema.sql` e no `limpar-projeto-agendamentos.sql`). É append-only, com RLS por organização e `user_id = auth.uid()`. No modo real, o site grava nela (`repo.registrarAcaoRobo`) e a aba Histórico lê dela (`repo.roboAcoes`). Sem a tabela, cai no histórico local. **Pendente:** rodar o SQL no projeto Supabase `licitahub` (a aplicação automática foi recusada na permissão).
 - O fechamento da sala simulada fica só no navegador (`licitahub:<usuário>:robo:fechamentos-simulados`).
 
 ## Próxima parte: Parte 4 (busca, filtros salvos e destaque)

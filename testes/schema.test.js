@@ -636,3 +636,28 @@ test('robô x Cadastro de Fornecedor: empresa da mesma organização, snapshot e
   const r = await db.query(`select empresa_id, empresa_snapshot->>'razao_social' as razao from public.robo_sessoes where robo_item_id = $1`, [itemB]);
   assert.deepEqual(r.rows[0], { empresa_id: null, razao: 'SARAY LIMA GIVIGI' });
 });
+
+test('robo_acoes: membros registram e leem; outra organização não vê; ninguém altera nem apaga', async () => {
+  // Usuários próprios: a Ana foi apagada no teste da LGPD.
+  const u1 = await criarUsuario('acoes1@exemplo.com', { nome: 'Caio' });
+  const u2 = await criarUsuario('acoes2@exemplo.com', { nome: 'Dora' });
+  const o1 = await orgDe(u1);
+  const ins = await como(u1, `insert into public.robo_acoes (organizacao_id, disputa_ref, acao, antes, depois)
+    values ($1, 'item-x', 'limites_alterados', '{"piso": 10}', '{"piso": 9}') returning id, user_id, origem`, [o1]);
+  assert.equal(ins.rows[0].user_id, u1);
+  assert.equal(ins.rows[0].origem, 'usuario');
+  const id = ins.rows[0].id;
+
+  assert.equal((await como(u1, `select id from public.robo_acoes`)).rows.length, 1);
+  assert.equal((await como(u2, `select id from public.robo_acoes`)).rows.length, 0);
+
+  // Gravar na organização de outro, ou em nome de outro usuário: bloqueado.
+  await assert.rejects(como(u2, `insert into public.robo_acoes (organizacao_id, acao) values ($1, 'robo_iniciado')`, [o1]));
+  await assert.rejects(como(u1, `insert into public.robo_acoes (organizacao_id, user_id, acao) values ($1, $2, 'robo_iniciado')`, [o1, u2]));
+  // Ação com formato inválido: bloqueada pelo CHECK.
+  await assert.rejects(como(u1, `insert into public.robo_acoes (organizacao_id, acao) values ($1, 'DROP TABLE')`, [o1]));
+
+  // Append-only: nem alterar nem apagar.
+  await assert.rejects(como(u1, `update public.robo_acoes set acao = 'robo_parado' where id = $1`, [id]));
+  await assert.rejects(como(u1, `delete from public.robo_acoes where id = $1`, [id]));
+});

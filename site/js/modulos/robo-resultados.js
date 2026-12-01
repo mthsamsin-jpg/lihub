@@ -85,7 +85,7 @@ window.LH = window.LH || {};
         return `<tr><td>${esc(dataHora(r.dataHora))}</td><td>${r.origem === 'sistema' ? 'Sistema' : 'Você'}</td><td>${esc(H.ACOES[r.acao] || r.acao)}</td>
           <td>${esc(it?.descricao || r.licitacaoId || '—')}</td><td>${esc(H.resumoValor(r.antes))}</td><td>${esc(H.resumoValor(r.depois))}</td></tr>`;
       }).join('')}</tbody></table></div>
-      <p class="fraco" style="font-size:.78rem">${icone('info')} O histórico fica salvo neste navegador por enquanto.</p>`;
+      <p class="fraco" style="font-size:.78rem">${icone('info')} ${LH.repo.modo === 'real' ? 'Histórico da sua organização, guardado no servidor.' : 'Modo demonstração: o histórico fica só neste navegador.'}</p>`;
   }
 
   function baixar(nome, conteudo) {
@@ -117,11 +117,16 @@ window.LH = window.LH || {};
       let aba = 'resultados';
       let filtro = '';
       let itens = null;
+      let acoesBanco = null;
+      if (LH.repo.modo === 'real' && LH.repo.roboAcoes) {
+        LH.repo.roboAcoes().then((l) => { acoesBanco = l; if (aba === 'historico') desenhar(); }).catch(() => {});
+      }
 
       const desenhar = () => {
         const { apuracao } = D();
         if (aba === 'historico') {
-          const regs = D().historico.listar();
+          // Modo real: o histórico da organização vem do banco (robo_acoes); sem tabela, o local.
+          const regs = acoesBanco || D().historico.listar();
           corpo.innerHTML = `<div class="robo-res__barra"><span class="fraco">${regs.length} registro(s)</span>
             <button type="button" class="btn btn--pequeno" data-res-csv="historico" ${regs.length ? '' : 'disabled'}>${icone('baixar')} Exportar CSV</button></div>${historicoHtml(regs)}`;
           return;
@@ -153,7 +158,7 @@ window.LH = window.LH || {};
         if (f) { filtro = f.dataset.resFiltro; desenhar(); return; }
         const c = e.target.closest('[data-res-csv]');
         if (c) {
-          if (c.dataset.resCsv === 'historico') baixar(`historico-robo-${hoje()}.csv`, D().historico.exportarCsv(D().historico.listar()));
+          if (c.dataset.resCsv === 'historico') baixar(`historico-robo-${hoje()}.csv`, D().historico.exportarCsv(acoesBanco || D().historico.listar()));
           else baixar(`resultados-robo-${hoje()}.csv`, D().apuracao.exportarCsv(corpo._visiveis || []));
         }
       });

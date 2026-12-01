@@ -745,6 +745,25 @@ window.LH = window.LH || {};
         precoFechamento: numOuNulo(h.preco_fechamento), vencemos: h.vencemos ?? null, encerradoEm: h.encerrado_em,
       }));
     },
+    /** Histórico de ações do robô (robo_acoes, append-only). Falha não atrapalha o robô. */
+    async registrarAcaoRobo(r) {
+      const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+      const { error } = await db().from('robo_acoes').insert({
+        organizacao_id: ctx().organizacao.id, origem: r.origem, acao: r.acao,
+        robo_item_id: uuid.test(r.licitacaoId || '') ? r.licitacaoId : null,
+        disputa_ref: r.licitacaoId ? String(r.licitacaoId).slice(0, 120) : null,
+        antes: r.antes ?? null, depois: r.depois ?? null, // criado_em: sempre o relógio do banco
+      });
+      if (error && error.code !== '42P01' && error.code !== 'PGRST205') throw erroBanco(error, 'Não consegui gravar o histórico do robô');
+    },
+    /** Últimas ações da organização (mais recente primeiro), no formato RegistroHistorico. */
+    async roboAcoes() {
+      const { data, error } = await db().from('robo_acoes').select('id, disputa_ref, origem, acao, antes, depois, criado_em')
+        .eq('organizacao_id', ctx().organizacao.id).order('criado_em', { ascending: false }).limit(500);
+      if (error?.code === '42P01' || error?.code === 'PGRST205') return null; // tabela ainda não criada: usa o local
+      if (error) throw erroBanco(error, 'Não consegui ler o histórico do robô');
+      return (data || []).map((r) => ({ id: `db-${r.id}`, licitacaoId: r.disputa_ref || '', dataHora: r.criado_em, origem: r.origem, acao: r.acao, antes: r.antes, depois: r.depois }));
+    },
     async roboItens() {
       const { data, error } = await db().from('robo_itens').select('*').eq('organizacao_id', ctx().organizacao.id).order('criado_em');
       if (error?.code === '42P01' || error?.code === 'PGRST205') throw new Error('Falta a tabela do Robô Turbo 2.0: rode o supabase/atualizar-robo.sql no Supabase.');

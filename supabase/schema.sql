@@ -1804,6 +1804,35 @@ create policy robo_concorrentes_membros_leem on public.robo_concorrentes for sel
   using (public.eh_membro(organizacao_id));
 revoke insert, update, delete, truncate on public.robo_concorrentes from anon, authenticated;
 
+-- Histórico de ações do robô (append-only). Ver supabase/atualizar-robo-acoes.sql.
+create table if not exists public.robo_acoes (
+  id              bigint generated always as identity primary key,
+  organizacao_id  uuid not null references public.organizacoes (id) on delete cascade,
+  user_id         uuid default auth.uid() references auth.users (id) on delete set null,
+  -- Item do robô (quando a ação é de um item); o item pode ser apagado depois.
+  robo_item_id    uuid references public.robo_itens (id) on delete set null,
+  -- Referência livre da disputa (id do item, "portal:pregão"...), para não perder o rastro.
+  disputa_ref     text check (disputa_ref is null or char_length(disputa_ref) <= 120),
+  origem          text not null default 'usuario' check (origem in ('usuario', 'sistema')),
+  acao            text not null check (acao ~ '^[a-z_]{1,60}$'),
+  antes           jsonb check (antes is null or pg_column_size(antes) <= 4000),
+  depois          jsonb check (depois is null or pg_column_size(depois) <= 4000),
+  criado_em       timestamptz not null default now()
+);
+create index if not exists robo_acoes_org_idx on public.robo_acoes (organizacao_id, criado_em desc);
+create index if not exists robo_acoes_item_idx on public.robo_acoes (robo_item_id) where robo_item_id is not null;
+
+alter table public.robo_acoes enable row level security;
+drop policy if exists robo_acoes_membros_leem on public.robo_acoes;
+create policy robo_acoes_membros_leem on public.robo_acoes for select to authenticated
+  using (public.eh_membro(organizacao_id));
+drop policy if exists robo_acoes_membros_registram on public.robo_acoes;
+create policy robo_acoes_membros_registram on public.robo_acoes for insert to authenticated
+  with check (public.eh_membro(organizacao_id) and user_id = (select auth.uid()));
+revoke update, delete, truncate on public.robo_acoes from anon, authenticated;
+revoke all on public.robo_acoes from anon;
+grant select, insert on public.robo_acoes to authenticated;
+
 -- Alertas do robô por e-mail (o da conta). Cada pessoa escolhe se quer receber
 -- (desligado até ela pedir).
 alter table public.perfis add column if not exists alerta_email boolean not null default false;
