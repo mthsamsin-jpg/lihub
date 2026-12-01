@@ -10,34 +10,54 @@ LH.vistas = LH.vistas || {};
 (function () {
   const { esc, icone, fmt } = LH;
 
-  function banner() {
-    const assinante = LH.repo.modo === 'real' && LH.nuvem.ctx?.organizacao?.plano !== 'gratuito';
+  /** Saudação dinâmica pelo horário + nome de quem está logado, com a data por extenso. */
+  function saudacao() {
+    const h = new Date().getHours();
+    const parte = h >= 5 && h < 12 ? 'Bom dia' : h >= 12 && h < 18 ? 'Boa tarde' : 'Boa noite';
+    const nome = (LH.nuvem?.ctx?.perfil?.nome || '').trim().split(/\s+/)[0] || '';
+    const hoje = LH.datas.hoje();
+    const diaSemana = fmt.diaSemana(hoje);
+    const dataExtenso = fmt.dataLonga(hoje).replace(/ de \d{4}$/, ''); // "1 de dezembro"
+    const capital = diaSemana.charAt(0).toUpperCase() + diaSemana.slice(1);
     return `
-    <section class="destaque" aria-labelledby="destaque-titulo">
+    <section class="home2__saudacao" aria-label="Saudação" data-reveal>
+      <h1>${parte}${nome ? `, ${esc(nome)}` : ''}</h1>
+      <div class="home2__sub">
+        <span class="home2__data">${esc(capital)}, ${esc(dataExtenso)}</span>
+        <span class="home2__status">${icone('check')} Tudo em dia</span>
+      </div>
+    </section>`;
+  }
+
+  /** Bloco de IA enxuto: título curto, uma frase e o botão principal. */
+  function banner() {
+    return `
+    <section class="destaque home2__ia" aria-labelledby="destaque-titulo">
       <div class="destaque__card spot" data-reveal="escala">
         <span class="destaque__rotulo">${icone('brilho')} Inteligência artificial para editais</span>
-        <h1 id="destaque-titulo">Leia editais em minutos, <span class="destaque-texto">não em horas</span>.</h1>
-        <p>O Uso LicitaHub encontra as licitações certas para a sua empresa, lê o edital com IA e organiza prazos, documentos e propostas num só lugar.</p>
-        <ul class="destaque__beneficios">
-          <li>${icone('check')} Resumo, prazos e exigências de habilitação</li>
-          <li>${icone('check')} Riscos e divergências apontados no edital</li>
-          <li>${icone('check')} Radar com alertas no computador e no Telegram</li>
-          <li>${icone('check')} Propostas e declarações prontas para revisar</li>
-        </ul>
+        <h1 id="destaque-titulo">Leia editais em minutos.</h1>
+        <p>A IA resume o edital, aponta riscos e organiza prazos e documentos.</p>
+        <a class="btn btn--primario" href="#/ia/leitor">${icone('brilho')} Ler um edital com IA</a>
       </div>
+    </section>`;
+  }
 
-      <aside class="destaque__preco card--vidro" data-reveal="escala" style="--atraso:120ms" aria-label="Plano Max">
-        <span class="selo selo--beta">Mais popular</span>
-        <p>Plano <strong>Max</strong> · Robô Turbo 2.0</p>
-        <div class="preco" aria-label="197 reais por mês">
-          <span class="preco__moeda">R$</span><span class="preco__valor">197</span><span class="preco__periodo">/mês</span>
+  /** Plano Max — vai para o rodapé da Home (só aparece ao rolar até o fim). */
+  function planoMax() {
+    const assinante = LH.repo.modo === 'real' && LH.nuvem.ctx?.organizacao?.plano !== 'gratuito';
+    return `
+    <section class="home2__plano" aria-label="Plano Max" data-reveal>
+      <div class="card card--vidro home2__plano-card">
+        <div class="home2__plano-txt">
+          <span class="selo selo--beta">Mais popular</span>
+          <h2>Plano Max · Robô Turbo 2.0</h2>
+          <p>Tudo liberado: Robô Turbo 2.0, até 20 empresas e 60 leituras por IA por mês. Cancele quando quiser, sem multa.</p>
         </div>
-        <p>Tudo liberado: Robô Turbo 2.0, até 20 empresas e 60 leituras por IA por mês.</p>
-        <a class="btn btn--primario btn--bloco btn--grande" href="${assinante ? "#/perfil" : "#/perfil?assinar=max"}">${assinante ? 'Ver minha assinatura' : 'Assinar o Max'}</a>
-        <p class="destaque__garantia">Cancele quando quiser, sem multa.</p>
-      </aside>
-
-      <div class="flutuante card--vidro" aria-hidden="true">${icone('raio')} Edital de 63 páginas lido em pouco mais de 2 minutos</div>
+        <div class="home2__plano-preco">
+          <div class="preco" aria-label="197 reais por mês"><span class="preco__moeda">R$</span><span class="preco__valor">197</span><span class="preco__periodo">/mês</span></div>
+          <a class="btn btn--primario btn--grande" href="${assinante ? '#/perfil' : '#/perfil?assinar=max'}">${assinante ? 'Ver minha assinatura' : 'Assinar o Max'}</a>
+        </div>
+      </div>
     </section>`;
   }
 
@@ -118,27 +138,31 @@ LH.vistas = LH.vistas || {};
   LH.vistas.home = {
     titulo: 'Home',
     render: () => `
-      ${banner()}
-      <a class="card acesso-rapido" href="#/robo" data-reveal>
-        <span class="acesso-rapido__icone">${icone('alvo')}</span>
-        <span class="acesso-rapido__texto">
-          <small>Acesso rápido</small>
-          <strong>Robô Turbo 2.0</strong>
-          <span>Cobre os concorrentes por centavos e para no seu preço mínimo. Escolha o portal e acompanhe a sala ao vivo.</span>
-        </span>
-        <span class="btn btn--primario acesso-rapido__botao">Abrir a sala de disputa ${icone('setaDir')}</span>
-      </a>
-      ${kpis()}
-      <section class="grade grade--2" style="margin-top:22px">
-        <article class="card spot" data-reveal>
-          <div class="card__titulo">
-            <h2>${icone('calendario')} Calendário de licitações</h2>
-            <a class="btn btn--pequeno" href="#/calendario">Abrir calendário</a>
-          </div>
-          <div id="home-calendario">${LH.carregando('Carregando a agenda...')}</div>
-        </article>
-        <article class="card spot" data-reveal style="--atraso:100ms" id="home-documentos">${documentos(null)}</article>
-      </section>`,
+      <div class="home2">
+        ${saudacao()}
+        <a class="card acesso-rapido" href="#/robo" data-reveal>
+          <span class="acesso-rapido__icone">${icone('alvo')}</span>
+          <span class="acesso-rapido__texto">
+            <small>Acesso rápido</small>
+            <strong>Robô Turbo 2.0</strong>
+            <span>Cobre os concorrentes por centavos e para no seu preço mínimo. Escolha o portal e acompanhe a sala ao vivo.</span>
+          </span>
+          <span class="btn btn--primario acesso-rapido__botao">Abrir a sala de disputa ${icone('setaDir')}</span>
+        </a>
+        ${kpis()}
+        ${banner()}
+        <section class="grade grade--2">
+          <article class="card spot" data-reveal>
+            <div class="card__titulo">
+              <h2>${icone('calendario')} Calendário de licitações</h2>
+              <a class="btn btn--pequeno" href="#/calendario">Abrir calendário</a>
+            </div>
+            <div id="home-calendario">${LH.carregando('Carregando a agenda...')}</div>
+          </article>
+          <article class="card spot" data-reveal style="--atraso:100ms" id="home-documentos">${documentos(null)}</article>
+        </section>
+        ${planoMax()}
+      </div>`,
     async montar(raiz) {
       LH.repo.documentos()
         .then((r) => { raiz.querySelector('#home-documentos').innerHTML = documentos(r); })
