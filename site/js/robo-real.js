@@ -294,7 +294,8 @@ window.LH = window.LH || {};
         .subscribe();
       // O que chegou antes da assinatura ficar pronta.
       const { data } = await db.from('auction_live_bids').select('*').eq('sessao_id', this.sessao.id).order('id');
-      (data || []).forEach((ev) => this.aplicar(ev));
+      this.reenviando = true;
+      try { (data || []).forEach((ev) => this.aplicar(ev)); } finally { this.reenviando = false; }
       this.h.mudar(id, { status: 'running', real: { sessaoId: this.sessao.id, modo: this.sessao.modo, status: this.sessao.status } });
     }
 
@@ -304,31 +305,34 @@ window.LH = window.LH || {};
       const id = this.item.id;
       const nome = this.item.descricao;
       const valor = ev.valor == null ? null : Number(ev.valor);
+      // Id do evento no banco (auction_live_bids.id): a mensagem mantém a mesma identidade ao
+      // recarregar a página (lida continua lida). "historico" = reenviada na reconexão: sem alerta.
+      const falar = (autor, texto, tipo, extra = {}) => this.h.falar(autor, texto, tipo, { ...extra, origemId: ev.id, historico: !!this.reenviando });
       const posicao = (autor) => this.ranking().find((x) => x.autor === autor)?.posicao ?? null;
       if (ev.tipo === 'lance' && valor != null) {
         if (ev.autor === 'nos') {
           this.nossoLance = this.nossoLance == null ? valor : Math.min(this.nossoLance, valor);
           this.h.mudar(id, { nossoLance: this.nossoLance });
-          this.h.falar('Robô (nós)', ev.texto || nome, 'robo-chat__msg--nos', { porte: this.item.nossoPorte || 'demais', posicao: posicao('nos'), valor, quantidade: this.item.quantidade || 1, itemId: id });
+          falar('Robô (nós)', ev.texto || nome, 'robo-chat__msg--nos', { porte: this.item.nossoPorte || 'demais', posicao: posicao('nos'), valor, quantidade: this.item.quantidade || 1, itemId: id });
         } else {
           const atual = this.lances.get(ev.autor);
           if (!atual || valor < atual.valor) this.lances.set(ev.autor, { autor: ev.autor, valor, porte: ev.porte || 'demais' });
           const melhor = Math.min(...[...this.lances.values()].map((x) => x.valor));
           this.h.mudar(id, { melhorLance: melhor });
-          this.h.falar(ev.autor || 'Concorrente', nome, '', { porte: ev.porte || 'demais', posicao: posicao(ev.autor), valor, quantidade: this.item.quantidade || 1, itemId: id });
+          falar(ev.autor || 'Concorrente', nome, '', { porte: ev.porte || 'demais', posicao: posicao(ev.autor), valor, quantidade: this.item.quantidade || 1, itemId: id });
         }
       } else if (ev.tipo === 'fase' && ev.fase) {
         this.h.mudar(id, { fase: ev.fase, fimEm: null });
       } else if (ev.tipo === 'mensagem') {
-        this.h.falar(ev.autor || 'Pregoeiro', ev.texto || '', 'robo-chat__msg--oficial', { itemId: id });
+        falar(ev.autor || 'Pregoeiro', ev.texto || '', 'robo-chat__msg--oficial', { itemId: id });
       } else if (ev.tipo === 'alerta') {
         const piso = /Preço mínimo atingido/i.test(ev.texto || '');
         if (piso) { this.status = 'stopped_at_floor'; this.h.mudar(id, { status: 'stopped_at_floor', alertaPiso: ev.texto }); LH.aviso(`Preço mínimo atingido · ${nome}`, 'perigo', 7000); }
-        this.h.falar(piso ? 'Preço mínimo atingido' : 'Robô (modo real)', ev.texto || '', 'robo-chat__msg--alerta', { itemId: id });
+        falar(piso ? 'Preço mínimo atingido' : 'Robô (modo real)', ev.texto || '', 'robo-chat__msg--alerta', { itemId: id });
       } else if (ev.tipo === 'status') {
-        this.h.falar('Sistema', ev.texto || '', 'robo-chat__msg--sistema', { itemId: id });
+        falar('Sistema', ev.texto || '', 'robo-chat__msg--sistema', { itemId: id });
       } else if (ev.tipo === 'decisao') {
-        this.h.falar('Robô (decisão)', ev.texto || '', 'robo-chat__msg--decisao', { itemId: id });
+        falar('Robô (decisão)', ev.texto || '', 'robo-chat__msg--decisao', { itemId: id });
       }
     }
 

@@ -1245,14 +1245,14 @@ mark.marca-termo {
 .segmentado legend { width: 100%; margin-bottom: 6px; }
 .segmentado label { position: relative; }
 .segmentado input { position: absolute; opacity: 0; pointer-events: none; }
-.segmentado span {
+.segmentado label > span {
   display: inline-flex; align-items: center; gap: 6px; cursor: pointer;
   padding: 7px 14px; border-radius: 999px; font-size: 0.86rem; font-weight: 600;
   color: var(--texto-2); border: 1px solid var(--card-borda); background: var(--vidro);
   transition: all 0.2s ease;
 }
-.segmentado span svg { width: 15px; height: 15px; }
-.segmentado span:hover { color: var(--texto); border-color: var(--ciano); }
+.segmentado label > span svg { width: 15px; height: 15px; }
+.segmentado label > span:hover { color: var(--texto); border-color: var(--ciano); }
 .segmentado input:checked + span { color: #04121f; background: var(--gradiente); border-color: transparent; }
 .segmentado input:focus-visible + span { outline: 2px solid var(--ciano); outline-offset: 2px; }
 
@@ -1559,3 +1559,4 @@ li.item--termo { box-shadow: inset 3px 0 0 #facc15; border-radius: 8px; }
 }
 .licitacao__so-itens svg { width: 14px; height: 14px; flex: none; }
 .licitacao__so-itens .link-botao { margin-left: auto; }
+.chip-filtro:focus-visible, .robo-chat__ler:focus-visible, .robo-som-aviso:focus-visible { outline: 2px solid var(--ciano); outline-offset: 2px; }

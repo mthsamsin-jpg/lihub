@@ -26,7 +26,7 @@ gerar proposta realinhada e catálogo → assinar e enviar dentro do prazo.
 ## Plano: 10 partes em 2 fases
 Cada parte: leitura e plano → aguarda "ok" → implementa → testa → atualiza `STATUS.md`.
 
-### Fase 1: Robô / Disputas (organização e controle)
+### Fase 1: Robô / Disputas (organização e controle) · **concluída em 01/12/2026** ([FASE1.md](FASE1.md))
 1. **Leitura e base**: mapear o projeto; criar tipos, utilitários, mocks e o `STATUS.md`. Sem mudança visível.
 2. **Priorização de mensagens e alertas**: chat em vermelho (chamaram minha empresa), verde (aviso geral) e lido; som só para o crítico; botão de silenciar.
 3. **Ganhos, margem e histórico**: resumo de ganhos/perdas, valor ganho, margem, alerta de preço perigosamente baixo, exportação e histórico de ações.

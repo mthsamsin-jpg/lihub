@@ -295,6 +295,13 @@ LH.vistas = LH.vistas || {};
           acoes: [{ rotulo: 'Cancelar', classe: 'btn--fantasma', acao: (fechar) => { fechar(); responder(null); } },
             { rotulo: 'Salvar', classe: 'btn--primario', acao: (fechar, janela) => { const n = janela.querySelector('[data-nome-filtro]').value; fechar(); responder(n); } }],
         });
+        // Enter no campo salva (como o botão "Salvar").
+        const campo = document.querySelector('.modal-fundo:last-of-type [data-nome-filtro]');
+        campo?.addEventListener('keydown', (e) => {
+          if (e.key !== 'Enter') return;
+          e.preventDefault();
+          campo.closest('.modal')?.querySelector('.btn--primario')?.click();
+        });
       });
       raiz.querySelector('.busca-salvos')?.addEventListener('click', async (e) => {
         const b = e.target.closest('[data-salvo]');

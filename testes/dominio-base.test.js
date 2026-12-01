@@ -111,3 +111,13 @@ test('mocks nunca são carregados pelo app', () => {
   const html = readFileSync(new URL('../site/app.html', import.meta.url), 'utf8');
   assert.ok(!/\.mock\.js/.test(html));
 });
+
+test('modo real: id da mensagem vem do evento do banco, não da hora em que chegou', () => {
+  const a = LH.dominio.adaptadores;
+  const m1 = { autor: 'Pregoeiro', texto: 'Fornecedor 6', hora: '09:31:05', itemId: 'i1', origemId: 42 };
+  const m2 = { ...m1, hora: '15:02:11' }; // a mesma mensagem reenviada depois de recarregar
+  assert.equal(a.eventoDaSala(m1, 'i1').id, 'live-42');
+  assert.equal(a.eventoDaSala(m2, 'i1').id, a.eventoDaSala(m1, 'i1').id);
+  // Sem origem (sala simulada): continua o hash estável de antes.
+  assert.match(a.eventoDaSala({ ...m1, origemId: undefined }, 'i1').id, /^sala-/);
+});

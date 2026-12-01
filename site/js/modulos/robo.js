@@ -746,7 +746,12 @@ LH.vistas = LH.vistas || {};
           botaoSom.innerHTML = icone(mudo ? 'somMudo' : 'som');
         }
         botaoSom.classList.toggle('robo-som--mudo', mudo);
-        avisoSom.hidden = mudo || !triagem.som.bloqueado();
+        const bloqueado = !mudo && triagem.som.bloqueado();
+        // Leitor de tela também fica sabendo que o som está bloqueado (só na mudança).
+        if (bloqueado && avisoSom.hidden && anuncio && raiz.querySelector('#robo-chat')?.children.length) {
+          anuncio.textContent = 'O navegador bloqueou o som dos alertas. Clique na página para ativar.';
+        }
+        avisoSom.hidden = !bloqueado;
       };
       botaoSom?.addEventListener('click', () => { triagem?.som.alternar(); });
       raiz.querySelector('[data-resultados]')?.addEventListener('click', () => LH.roboResultados?.abrir());

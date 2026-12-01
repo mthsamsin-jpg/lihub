@@ -8,7 +8,7 @@
 | 2. Priorização de mensagens e alerta sonoro | **Concluída** (01/12/2026) |
 | 3. Ganhos, margem e histórico | **Concluída** (01/12/2026) |
 | 4. Busca, filtros salvos e destaque | **Concluída** (01/12/2026) |
-| 5. Revisão final | Próxima |
+| 5. Revisão final | **Concluída** (01/12/2026) · resumo em [FASE1.md](FASE1.md) |
 
 ## Mapeamento do projeto
 
@@ -73,7 +73,7 @@ Observação sobre `paraCentavos`: um texto **com vírgula** é lido no formato 
 ## Saúde
 | Verificação | Antes | Depois da Parte 1 |
 |---|---|---|
-| Testes | 227/227 | 235/235 (Parte 1) · 253/253 (Parte 2) · 265/265 (Parte 3) · 266/266 (tabela robo_acoes) · 272/272 (Parte 4) |
+| Testes | 227/227 | 235/235 (Parte 1) · 253/253 (Parte 2) · 265/265 (Parte 3) · 266/266 (tabela robo_acoes) · 272/272 (Parte 4) · 273/273 (Parte 5) |
 | Lint / typecheck / build | não existem | não existem |
 | `node --check` (domínio) | — | ok |
 
@@ -164,8 +164,12 @@ LH.dominio.mensagens.classificarEvento(eventoDisputa, identidadeEmpresa);  // pu
 - Para mostrar o trecho do item direto no card, a função `buscar_licitacoes` teria que devolver o trecho encontrado.
 - **A tabela `robo_acoes` ainda não foi aplicada no Supabase** (a permissão foi recusada duas vezes). Rodar `supabase/atualizar-robo-acoes.sql` no SQL Editor.
 
-## Próxima parte: Parte 5 (revisão final da Fase 1)
-- **Revisar:** `site/js/dominio/*`, `robo-triagem.js`, `som-alerta.js`, `modulos/robo.js` (blocos das Partes 2 e 3), `modulos/robo-resultados.js`, `modulos/licitacoes.js` (bloco da Parte 4) e `repo.js` (`roboFechamentos`, `registrarAcaoRobo`, `roboAcoes`).
-- **Segurança:** todo texto vindo do portal ou do usuário passa por `LH.esc` / `destacarHtml`. CSV com proteção contra fórmula. RLS de `robo_acoes`.
-- **Acessibilidade:** `aria-live` da sala, `aria-pressed` do som e dos filtros, contraste dos selos, foco nos modais de nome de filtro.
-- **Lacunas de teste conhecidas:** não há testes automáticos de tela (só a verificação manual com Playwright + Edge, no scratchpad).
+## Parte 5: concluída
+- **Correções:** id estável das mensagens no modo real (`robo-real.js` passa `origemId`/`historico`; `adaptadores.eventoDaSala` usa `live-<id>`); reenvio na reconexão sem som; lances fora dos contadores (`robo-triagem.js`); Enter salva o filtro; CSS do `.segmentado` restrito a `label > span`; abas acessíveis em Resultados; foco visível; aviso de som bloqueado no `aria-live`.
+- **Teste novo:** `dominio-base.test.js` (id estável no modo real).
+- **Documentação:** [FASE1.md](FASE1.md) (entrega, segurança, pendências e roteiro de teste).
+
+## Próxima fase: Fase 2 (tudo dentro da plataforma)
+Ordem combinada na [VISAO.md](VISAO.md). Sugestão já registrada: fazer a Parte 8 (cadastro de proposta + Excel) antes da 6, e o modo simulação do robô junto da 9.
+- **Antes de começar:** criar a tabela `robo_acoes` no Supabase.
+- **Reaproveitar:** `dominio/apuracao.js` (itens ganhos, preço final, margem) para a proposta realinhada; `propostas-regras.js` (declarações, `lerPlanilha`, centavos) para o cadastro e o Excel; `robo_historico` e `robo_pos_disputa` (prazos) para a contagem regressiva do envio.

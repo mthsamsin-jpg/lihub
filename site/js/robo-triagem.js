@@ -17,7 +17,10 @@ window.LH = window.LH || {};
   if (!D?.mensagens || !D?.alertas || !vivo) return;
 
   // Mensagens do próprio robô (lances nossos, decisões, previsões) não são do pregão: sem selo.
-  const AUTORES_INTERNOS = new Set(['Robô (nós)', 'Robô · decisão', 'Previsão do robô', 'Preço mínimo atingido']);
+  const AUTORES_INTERNOS = new Set(['Robô (nós)', 'Robô · decisão', 'Robô (decisão)', 'Robô (modo real)', 'Previsão do robô', 'Preço mínimo atingido']);
+  // Lances aparecem com o selo verde, mas NÃO entram nos contadores nem no filtro "Não lidas"
+  // (numa sala movimentada seriam centenas de "avisos"). Decisão da Parte 5.
+  const ehLance = (m) => m.valor != null;
   const ehInterna = (m) => AUTORES_INTERNOS.has(m.autor) || /robo-chat__msg--(nos|decisao|previsao)/.test(m.tipo || '');
 
   const usuario = () => LH.nuvem?.usuario?.id || 'local';
@@ -65,6 +68,7 @@ window.LH = window.LH || {};
     const c = { criticos: 0, gerais: 0, naoLidos: 0 };
     for (const { m, t } of todas()) {
       if (disputa != null && disputaDe(m) !== String(disputa)) continue;
+      if (ehLance(m)) continue;
       if (t.nivel === 'critico') c.criticos += 1;
       if (t.nivel === 'geral') c.gerais += 1;
       if (t.nivel !== 'lido') c.naoLidos += 1;
@@ -79,7 +83,8 @@ window.LH = window.LH || {};
     if (tipo !== 'chat') return;
     const t = triar(m);
     if (!t || t.nivel !== 'critico') return;
-    const r = alerta().avaliar([{ id: t.evento.id, nivel: t.nivel }]);
+    // Reenviada na reconexão (modo real): histórico, marca como notificada sem tocar.
+    const r = alerta().avaliar([{ id: t.evento.id, nivel: t.nivel }], { inicial: !!m.historico });
     if (r.novos) {
       emitir('critico', { m, ...t });
       if (prefs() && document.visibilityState !== 'visible') LH.notificar?.('Chamaram a sua empresa no pregão', m.texto.slice(0, 140));

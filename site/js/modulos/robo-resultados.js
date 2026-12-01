@@ -103,11 +103,11 @@ window.LH = window.LH || {};
       LH.modal({
         titulo: 'Resultados do Robô Turbo 2.0',
         html: `<div class="robo-res__janela" data-res>
-          <div class="robo-abas" role="tablist">
-            <button type="button" role="tab" class="robo-aba ativo" aria-selected="true" data-res-aba="resultados">${icone('grafico')} Ganhos e margem</button>
-            <button type="button" role="tab" class="robo-aba" aria-selected="false" data-res-aba="historico">${icone('relogio')} Histórico de ações</button>
+          <div class="robo-abas" role="tablist" aria-label="Resultados do robô">
+            <button type="button" role="tab" class="robo-aba ativo" id="res-aba-resultados" aria-controls="res-painel" aria-selected="true" tabindex="0" data-res-aba="resultados">${icone('grafico')} Ganhos e margem</button>
+            <button type="button" role="tab" class="robo-aba" id="res-aba-historico" aria-controls="res-painel" aria-selected="false" tabindex="-1" data-res-aba="historico">${icone('relogio')} Histórico de ações</button>
           </div>
-          <div data-res-corpo>${LH.carregando('Apurando resultados...')}</div>
+          <div data-res-corpo id="res-painel" role="tabpanel" aria-labelledby="res-aba-resultados" tabindex="0">${LH.carregando('Apurando resultados...')}</div>
         </div>`,
         acoes: [{ rotulo: 'Fechar' }],
       });
@@ -146,14 +146,30 @@ window.LH = window.LH || {};
         corpo._visiveis = visiveis;
       };
 
+      const trocarAba = (a) => {
+        aba = a.dataset.resAba;
+        raiz.querySelectorAll('[data-res-aba]').forEach((x) => {
+          const on = x === a;
+          x.classList.toggle('ativo', on);
+          x.setAttribute('aria-selected', String(on));
+          x.tabIndex = on ? 0 : -1;
+        });
+        corpo.setAttribute('aria-labelledby', a.id);
+        desenhar();
+      };
+      // Setas esquerda/direita trocam de aba (padrão de abas acessíveis).
+      raiz.querySelector('[role="tablist"]').addEventListener('keydown', (e) => {
+        if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+        const abas = [...raiz.querySelectorAll('[data-res-aba]')];
+        const i = abas.findIndex((x) => x.dataset.resAba === aba);
+        const prox = abas[(i + (e.key === 'ArrowRight' ? 1 : abas.length - 1)) % abas.length];
+        prox.focus();
+        trocarAba(prox);
+        e.preventDefault();
+      });
       raiz.addEventListener('click', (e) => {
         const a = e.target.closest('[data-res-aba]');
-        if (a) {
-          aba = a.dataset.resAba;
-          raiz.querySelectorAll('[data-res-aba]').forEach((x) => { const on = x === a; x.classList.toggle('ativo', on); x.setAttribute('aria-selected', String(on)); });
-          desenhar();
-          return;
-        }
+        if (a) { trocarAba(a); return; }
         const f = e.target.closest('[data-res-filtro]');
         if (f) { filtro = f.dataset.resFiltro; desenhar(); return; }
         const c = e.target.closest('[data-res-csv]');

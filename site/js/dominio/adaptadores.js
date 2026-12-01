@@ -52,7 +52,8 @@ window.LH = window.LH || {};
     const d = new Date(dia);
     d.setHours(h || 0, mi || 0, s || 0, 0);
     return {
-      id: `sala-${hash(`${m.itemId || ''}|${m.hora}|${m.autor}|${m.texto}`)}`,
+      // Com id de origem (evento do banco, modo real) a identidade não depende da hora em que chegou.
+      id: m.origemId != null ? `live-${m.origemId}` : `sala-${hash(`${m.itemId || ''}|${m.hora}|${m.autor}|${m.texto}`)}`,
       licitacaoId: String(licitacaoId ?? m.itemId ?? ''),
       dataHora: d.toISOString(),
       autor: String(m.autor || ''),
