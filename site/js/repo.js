@@ -609,10 +609,34 @@ window.LH = window.LH || {};
       const { error } = await db().from('documentos').delete().eq('id', doc.id);
       if (error) throw erroBanco(error);
     },
-    async abrirArquivo(doc) {
-      const { data, error } = await db().storage.from('documentos').createSignedUrl(doc.arquivoPath, 120);
+    /** Link temporário do arquivo (padrão 2 min; o dossiê de catálogos pede 1 hora). */
+    async abrirArquivo(doc, segundos = 120) {
+      const { data, error } = await db().storage.from('documentos').createSignedUrl(doc.arquivoPath, Math.min(Math.max(Number(segundos) || 120, 60), 3600));
       if (error) throw erroBanco(error, 'Não consegui abrir o arquivo');
       return data.signedUrl;
+    },
+    // --- Catálogos (Fase 2 · Parte 7): tabela documentos, tipo "Catálogo"; arquivo em
+    // documentos/<organização>/catalogos/ (as regras do Storage já cobrem a pasta).
+    async catalogos() {
+      const c = ctx();
+      if (!c.empresaAtual) return { semEmpresa: true, lista: [] };
+      const { data, error } = await db().from('documentos').select('id, nome, tipo, arquivo_path, arquivo_nome, criado_em')
+        .eq('organizacao_id', c.organizacao.id).eq('empresa_id', c.empresaAtual).eq('tipo', 'Catálogo').order('nome');
+      if (error) throw erroBanco(error, 'Não consegui carregar os catálogos');
+      return { lista: data.map((d) => ({ id: d.id, nome: d.nome, tipo: d.tipo, arquivo: d.arquivo_nome || '', arquivoPath: d.arquivo_path })) };
+    },
+    async salvarCatalogo(nome, arquivo) {
+      const c = ctx();
+      if (!c.empresaAtual) throw Object.assign(new Error('Cadastre a sua empresa antes de guardar catálogos.'), { codigo: 'sem_empresa' });
+      if (!arquivo) throw new Error('Escolha o arquivo do catálogo (PDF, PNG ou JPG de até 10 MB).');
+      const limpo = sem(arquivo.name).replace(/[^\w.-]+/g, '-').slice(-80) || 'catalogo.pdf';
+      const caminho = `${c.organizacao.id}/catalogos/${Date.now()}-${limpo}`;
+      const up = await db().storage.from('documentos').upload(caminho, arquivo, { contentType: arquivo.type || 'application/pdf' });
+      if (up.error) throw erroBanco(up.error, 'Não consegui enviar o catálogo (PDF, PNG ou JPG de até 10 MB)');
+      const { error } = await db().from('documentos').insert({
+        organizacao_id: c.organizacao.id, empresa_id: c.empresaAtual, nome, tipo: 'Catálogo', arquivo_path: caminho, arquivo_nome: arquivo.name.slice(0, 200),
+      });
+      if (error) { await db().storage.from('documentos').remove([caminho]); throw erroBanco(error, 'Não consegui salvar o catálogo'); }
     },
 
     // --- Propostas -------------------------------------------------------------
@@ -1004,6 +1028,12 @@ window.LH = window.LH || {};
     },
     async removerDocumento(doc) { LH.estado.salvar('documentos', LH.estado.obter('documentos').filter((d) => d.id !== doc.id)); },
     abrirArquivo: async () => { throw new Error('Na demonstração o arquivo não fica guardado.'); },
+    // Demonstração: a ficha do catálogo fica no navegador; o arquivo não é guardado.
+    catalogos: async () => ({ lista: (LH.estado.obter('documentos') || []).filter((d) => d.tipo === 'Catálogo') }),
+    async salvarCatalogo(nome, arquivo) {
+      const novo = { id: `cat-${Date.now()}`, nome, tipo: 'Catálogo', emissao: null, validade: null, arquivo: arquivo?.name || '' };
+      LH.estado.salvar('documentos', [...(LH.estado.obter('documentos') || []), novo]);
+    },
 
     async licitacaoPorCodigo(texto) {
       const t = String(texto || '').trim();

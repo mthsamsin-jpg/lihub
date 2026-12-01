@@ -424,6 +424,7 @@ LH.vistas = LH.vistas || {};
               <button class="btn" type="button" data-acao="pdf">${icone('impressora')} Baixar PDF</button>
               <button class="btn" type="button" data-acao="word">${icone('arquivo')} Baixar Word</button>
             </span>
+            <button class="btn" type="button" data-acao="catalogos">${icone('pasta')} Catálogos dos itens</button>
           </div>
           <p class="fraco nao-imprimir">PDF: na janela de impressão, escolha <b>Salvar como PDF</b>. Word: o arquivo .doc abre no Word, LibreOffice ou Google Docs para ajustes finais.</p>
         </section>
@@ -877,6 +878,10 @@ LH.vistas = LH.vistas || {};
               LH.aviso('Dados da empresa atualizados. Salve a proposta para guardar.', 'sucesso');
             } catch (erro) { b.disabled = false; LH.aviso(erro.message, 'perigo'); }
           })();
+        }
+        if (acao === 'catalogos') {
+          const d = ler();
+          LH.catalogosUI?.dossie({ itens: d.itens, titulo: `Proposta ${numero || ''}`.trim(), objeto: d.licitacao?.objeto || '' });
         }
         if (acao === 'buscar-licitacao') buscarCodigo();
         if (acao === 'decl-padrao') desenharDeclaracoes(declaracoesPadrao());

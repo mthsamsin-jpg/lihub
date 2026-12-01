@@ -171,6 +171,7 @@ LH.vistas = LH.vistas || {};
           </table>
         </div>
       </section>
+      <section class="card cat-secao" id="catalogos-secao" data-reveal style="margin-top:18px"></section>
       <p class="nota" data-reveal style="margin-top:18px">${icone('info')} Onde emitir: CND Federal na Receita Federal/PGFN, CND FGTS na Caixa, CNDT no Tribunal Superior do Trabalho e a Certidão Correcional na CGU. Confira sempre a validade exigida no edital.</p>`,
     montar(raiz) {
       let filtro = 'todos';
@@ -189,7 +190,8 @@ LH.vistas = LH.vistas || {};
             'Os documentos são guardados por empresa (CNPJ).', '<a class="btn btn--primario" href="#/crm/empresa">Cadastrar empresa</a>')}</td></tr>`;
           return;
         }
-        docs = r.lista.map((d) => ({ ...d, sit: LH.situacaoDocumento(d) }));
+        // Catálogos (Parte 7) têm seção própria e não contam como documento de habilitação.
+        docs = r.lista.filter((d) => d.tipo !== 'Catálogo').map((d) => ({ ...d, sit: LH.situacaoDocumento(d) }));
         const conta = (c) => docs.filter((d) => d.sit.chave === c).length;
         raiz.querySelector('#doc-contadores').innerHTML = `
           <div class="contador contador--perigo"><strong>${conta('vencido')}</strong><span>Vencidos</span></div>
@@ -273,6 +275,7 @@ LH.vistas = LH.vistas || {};
         desenhar();
       });
       desenhar();
+      LH.catalogosUI?.secao(raiz.querySelector('#catalogos-secao'));
     },
   };
 })();

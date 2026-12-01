@@ -10,7 +10,8 @@
 | 4. Busca, filtros salvos e destaque | **Concluída** (01/12/2026) |
 | 5. Revisão final | **Concluída** (01/12/2026) · resumo em [FASE1.md](FASE1.md) |
 | 6. Proposta realinhada (Fase 2) | **Concluída** (01/12/2026) |
-| 7. Biblioteca de catálogos | Próxima |
+| 7. Biblioteca de catálogos | **Concluída** (01/12/2026) |
+| 8. Cadastro de proposta + Excel | Próxima |
 
 ## Mapeamento do projeto
 
@@ -75,7 +76,7 @@ Observação sobre `paraCentavos`: um texto **com vírgula** é lido no formato 
 ## Saúde
 | Verificação | Antes | Depois da Parte 1 |
 |---|---|---|
-| Testes | 227/227 | 235/235 (Parte 1) · 253/253 (Parte 2) · 265/265 (Parte 3) · 266/266 (tabela robo_acoes) · 272/272 (Parte 4) · 273/273 (Parte 5) · 282/282 (Parte 6) |
+| Testes | 227/227 | 235/235 (Parte 1) · 253/253 (Parte 2) · 265/265 (Parte 3) · 266/266 (tabela robo_acoes) · 272/272 (Parte 4) · 273/273 (Parte 5) · 282/282 (Parte 6) · 288/288 (Parte 7) |
 | Lint / typecheck / build | não existem | não existem |
 | `node --check` (domínio) | — | ok |
 
@@ -196,8 +197,27 @@ LH.dominio.mensagens.classificarEvento(eventoDisputa, identidadeEmpresa);  // pu
 - Prazo de envio só no navegador (`licitahub:<usuário>:prazos-envio`). O lugar no banco é `robo_pos_disputa`, que ainda não existe no Supabase (o SQL está fora do Git, por decisão do responsável).
 - Disputa por lote com itens de mais de um lote na mesma licitação: hoje todos os itens da proposta entram no lote.
 
-## Próxima parte: Parte 7 (biblioteca de catálogos)
-- Guardar o catálogo do fabricante uma vez (PDF/imagem) por produto/marca; sugerir o catálogo certo para cada item ganho (por marca + descrição, com `normalizarTexto`/`LH.termos`); gerar um PDF com os catálogos dos itens da realinhada.
-- **Reaproveitar:** os itens da realinhada (`LH.propostaPendente` / proposta salva), o upload de documentos que já existe ("Gestor de documentos": `documentos` + Storage `documentos`), `LH.modal`, impressão via `window.print`.
-- **Decidir antes:** onde guardar os arquivos (bucket `documentos` com pasta `catalogos/`, ou bucket novo) e se juntar PDFs exige uma biblioteca (pdf-lib), o que seria uma dependência nova e precisa de aprovação.
-- **Antes de começar:** criar `robo_acoes` no Supabase (pendente desde a Parte 3).
+## Parte 7: concluída
+
+**Decisões do responsável:** arquivos na **pasta `catalogos/`** do armazenamento `documentos`. Sem dependência nova (a pdf-lib não foi aprovada): o dossiê é uma página para imprimir ou salvar em PDF, e os catálogos em PDF vão como arquivos à parte.
+
+**Arquivos**
+| Arquivo | O que faz |
+|---|---|
+| `site/js/dominio/catalogos.js` | `nomeCatalogo`/`lerNomeCatalogo` ("Marca · Produto"), `notaCatalogo`, `sugerirCatalogo` (marca igual = 50 + palavras do produto na descrição até 50; nota mínima 25; nada parecido = sem sugestão), `montarDossie` (sugestão, escolha manual, "nenhum", catálogos sem repetir), `ehImagem` |
+| `site/js/repo.js` | `catalogos()` e `salvarCatalogo(nome, arquivo)`: tabela `documentos` com tipo "Catálogo", arquivo em `documentos/<org>/catalogos/` (as políticas do Storage já cobrem; sem migração). `abrirArquivo(doc, segundos)`: link de 1 min a 1 h. Demonstração: só a ficha, sem arquivo |
+| `site/js/modulos/catalogos.js` | `LH.catalogosUI.secao` (Gestor de documentos: enviar, buscar, abrir, excluir), `dossie` (catálogo por item, trocar, enviar novo e gerar a página do dossiê), `enviarCatalogo` |
+| `site/js/modulos/agenda.js` | Catálogos fora da tabela e dos contadores de habilitação; seção própria no Gestor de documentos |
+| `site/js/modulos/propostas.js` | Botão **Catálogos dos itens** no Gerador de proposta (vale também para a realinhada) |
+| `site/app.html` | Carrega `dominio/catalogos.js` e `modulos/catalogos.js` |
+| `testes/dominio-catalogos.test.js` | 6 testes |
+
+**Limitações**
+- Não junta os PDFs num arquivo só (isso exigiria a pdf-lib). As imagens (PNG/JPG) vão dentro da página do dossiê. Os PDFs têm link no índice, válido por 1 hora.
+- O nome "Marca · Produto" fica no campo `nome` de `documentos`. Uma coluna própria seria mais limpa (`TODO(integração)`, se um dia houver migração).
+- Os catálogos são por empresa (como os documentos), não por organização.
+
+## Próxima parte: Parte 8 (cadastro de proposta + Excel)
+- **O Gerador de proposta já tem** marca, unitário, itens do edital, `lerPlanilha` (importa planilha colada ou CSV) e saída em PDF/Word.
+- **Falta para a visão:** preço mínimo e custo por item na proposta (hoje só existem no robô) e a ligação proposta → robô (criar ou atualizar os itens do robô a partir da proposta, sem redigitar); exportar a proposta em planilha (CSV com `;`, como `apuracao.montarCsv`); importar `.xlsx` de verdade, que exigiria biblioteca (SheetJS), ou só CSV/colar.
+- **Reaproveitar:** `propostas-regras.js` (`lerPlanilha`, `totalLinha`, centavos), `apuracao.montarCsv/celula`, `repo.salvarRoboItem`, `LH.robo.validarLimites`.
