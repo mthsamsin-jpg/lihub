@@ -1510,3 +1510,29 @@ li.item--termo { box-shadow: inset 3px 0 0 #facc15; border-radius: 8px; }
 }
 .robo-som-aviso[hidden] { display: none; }
 .robo-som-aviso svg { width: 14px; height: 14px; }
+
+/* =============================================================================
+   Robô · Resultados (Parte 3): ganhos, margem, risco e histórico
+   ============================================================================= */
+.modal.modal--largo { width: min(1100px, 100%); }
+.robo-res__janela { display: grid; gap: 12px; }
+.robo-res__kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+.robo-res__kpi { display: grid; gap: 2px; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--linha); background: rgba(4, 11, 22, 0.45); }
+.robo-res__kpi span { font-size: 0.74rem; color: var(--texto-2); }
+.robo-res__kpi strong { font-size: 1.25rem; color: var(--texto); font-variant-numeric: tabular-nums; }
+.robo-res__kpi small { font-size: 0.7rem; color: var(--texto-3); }
+.robo-res__barra { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.robo-res__barra .robo-triagem-filtro { margin: 0; }
+.robo-res__tabela td, .robo-res__tabela th { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.robo-res__tabela td:first-child { white-space: normal; min-width: 220px; }
+.robo-res__risco td { background: rgba(220, 38, 38, 0.08); }
+.robo-res { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: 999px; font-size: 0.72rem; font-weight: 700; border: 1px solid transparent; }
+.robo-res svg { width: 12px; height: 12px; }
+.robo-res--ganho { color: #a7f3d0; background: rgba(16, 185, 129, 0.16); border-color: rgba(52, 211, 153, 0.45); }
+.robo-res--perdido { color: #fecaca; background: rgba(220, 38, 38, 0.2); border-color: rgba(248, 113, 113, 0.55); }
+.robo-res--disputa { color: #fde68a; background: rgba(251, 191, 36, 0.12); border-color: rgba(251, 191, 36, 0.4); }
+.robo-res--sem { color: var(--texto-2); background: rgba(148, 163, 184, 0.12); border-color: rgba(148, 163, 184, 0.3); }
+.modal--largo .modal__corpo { grid-template-columns: minmax(0, 1fr); }
+.robo-res__janela { min-width: 0; grid-template-columns: minmax(0, 1fr); }
+.robo-res__janela .tabela-rolagem { overflow-x: auto; max-width: 100%; }
+.robo-res__janela .robo-abas { display: grid; grid-template-columns: 1fr 1fr; }

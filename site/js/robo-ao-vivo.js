@@ -100,8 +100,23 @@ window.LH = window.LH || {};
     alimentarPreditivo(autor, extra);
   };
 
+  // --- Histórico de ações (Parte 3) e fechamentos da sala simulada -----------------
+  const registrar = (dados) => { try { LH.dominio?.historico?.registrar(dados); } catch { /* histórico nunca quebra o robô */ } };
+  // Sala simulada: o fechamento fica neste navegador (no modo real o worker grava em robo_historico).
+  const persistSim = () => LH.dominio?.util?.persistenciaLocal(LH.nuvem?.usuario?.id || 'local');
+  function guardarFechamentoSimulado(i, vencemos) {
+    const preco = vencemos ? i.nossoLance : (i.melhorLance ?? i.nossoLance);
+    if (preco == null) return;
+    const f = { roboItemId: i.id, descricao: i.descricao, teto: i.teto, precoFechamento: preco, vencemos, encerradoEm: new Date().toISOString(), simulado: true };
+    const p = persistSim();
+    if (p) p.salvar('robo:fechamentos-simulados', [...(p.obter('robo:fechamentos-simulados', []) || []).filter((x) => x.roboItemId !== i.id), f].slice(-200));
+    registrar({ licitacaoId: i.id, origem: 'sistema', acao: 'disputa_encerrada', antes: null, depois: { vencemos, preco, simulada: true } });
+  }
+
   const api = {
     INTERVALO_SIMULACAO_MS,
+    /** Fechamentos guardados da sala simulada (só deste navegador). */
+    fechamentosSimulados: () => persistSim()?.obter('robo:fechamentos-simulados', []) || [],
     ouvir(fn) { ouvintes.add(fn); return () => ouvintes.delete(fn); },
     modo: () => modo,
     /** Troca o modo da sala. Só com todos os robôs parados. */
@@ -153,7 +168,8 @@ window.LH = window.LH || {};
       const i = item(id);
       if (!i) return;
       const existente = disputas.get(id);
-      if (existente && existente.status === 'paused') { existente.retomar(); return; }
+      if (existente && existente.status === 'paused') { existente.retomar(); registrar({ licitacaoId: id, acao: 'robo_iniciado', antes: { status: 'paused' }, depois: { status: 'running' } }); return; }
+      registrar({ licitacaoId: id, acao: 'robo_iniciado', antes: { status: i.status }, depois: { status: 'running', modo, piso: i.piso, teto: i.teto } });
       // Disputa nova: previsão do zero (com o histórico de fechamentos da organização).
       novoPreditivo(id);
       if (historico == null) {
@@ -209,6 +225,7 @@ window.LH = window.LH || {};
           if (motivo === 'encerrada') {
             const x = item(id);
             const venceu = x && x.nossoLance != null && x.nossoLance <= (x.melhorLance ?? Infinity);
+            if (x) guardarFechamentoSimulado(x, !!venceu);
             falar('Sistema', `Disputa encerrada · ${nome}. ${venceu ? 'Terminamos na frente.' : 'Não ficamos com o melhor lance.'}`, 'robo-chat__msg--sistema', { itemId: id });
           }
         },
@@ -238,6 +255,7 @@ window.LH = window.LH || {};
       const d = disputas.get(id);
       if (d?.status !== 'running') return;
       d.pausar();
+      registrar({ licitacaoId: id, acao: 'robo_pausado', antes: { status: 'running' }, depois: { status: 'paused' } });
       falar('Sistema', `Robô pausado · ${item(id)?.descricao}`, 'robo-chat__msg--sistema', { itemId: id });
     },
     /** Pausa de emergência: pausa todos os robôs ativos. */
@@ -248,6 +266,7 @@ window.LH = window.LH || {};
     },
     parar(id) {
       const d = disputas.get(id);
+      registrar({ licitacaoId: id, acao: 'robo_parado', antes: { status: item(id)?.status ?? null }, depois: { status: 'idle' } });
       if (d) d.parar(); else mudar(id, { status: 'idle' });
       disputas.delete(id);
     },

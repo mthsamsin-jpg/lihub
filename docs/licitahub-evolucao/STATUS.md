@@ -6,8 +6,8 @@
 |---|---|
 | 1. Leitura, plano e base compartilhada | **Concluída** (01/12/2026) |
 | 2. Priorização de mensagens e alerta sonoro | **Concluída** (01/12/2026) |
-| 3. Ganhos, margem e histórico | Próxima |
-| 4. Busca, filtros salvos e destaque | — |
+| 3. Ganhos, margem e histórico | **Concluída** (01/12/2026) |
+| 4. Busca, filtros salvos e destaque | Próxima |
 | 5. Revisão final | — |
 
 ## Mapeamento do projeto
@@ -73,7 +73,7 @@ Observação sobre `paraCentavos`: um texto **com vírgula** é lido no formato 
 ## Saúde
 | Verificação | Antes | Depois da Parte 1 |
 |---|---|---|
-| Testes | 227/227 | 235/235 (Parte 1) · 253/253 (Parte 2) |
+| Testes | 227/227 | 235/235 (Parte 1) · 253/253 (Parte 2) · 265/265 (Parte 3) |
 | Lint / typecheck / build | não existem | não existem |
 | `node --check` (domínio) | — | ok |
 
@@ -115,9 +115,37 @@ LH.roboTriagem.som.alternar();              // silenciar/ligar
 LH.dominio.mensagens.classificarEvento(eventoDisputa, identidadeEmpresa);  // puro
 ```
 
-## Próxima parte: Parte 3 (ganhos, margem e histórico)
-- **Histórico:** substituir `site/js/dominio/historico.js` pela versão completa (gravar com `persistenciaLocal`, listar e exportar). Ele já é chamado com as ações `mensagem_lida`, `mensagens_todas_lidas`, `som_silenciado` e `som_ativado`.
-- **Tipos:** `ItemLicitacao` e `ResultadoItem` (`site/js/dominio/tipos.js`); `adaptadores.itemDoRobo` converte o item do robô.
-- **Onde estão os preços:** `robo_itens.max_price` (referência/teto), `min_floor_price` (mínimo), `supplier_cost` (custo), `nosso_lance` e `melhor_lance`; na tela, `teto`, `piso`, `custo`, `nossoLance` e `melhorLance` (`repo.js → roboParaTela`). A margem atual já aparece no card (`robo.js`, "Margem sobre o custo"), mas é calculada com números decimais. A Parte 3 deve passar a usar centavos.
-- **Faltam no backend:** resultado do item, preço final e marca (mock: `LH.mocks.disputas.itens`). `robo_pos_disputa` e `robo_historico` (fechamentos) podem servir de fonte parcial.
-- **Cuidados:** não mexer na ordem nova dos cards nem no bloco de triagem. Exportação em CSV sem dependência nova.
+## Parte 3: concluída
+
+**Arquivos**
+| Arquivo | O que faz |
+|---|---|
+| `site/js/dominio/apuracao.js` | `resultadoDoItem`, `margemItem`, `riscoPreco`, `resumoGanhos`, `valorTotal`, `exportarCsv`, `montarCsv`, `fechamentoPorItem`. Tudo em centavos |
+| `site/js/dominio/historico.js` | Versão completa: `criarHistorico(persistencia)` (registrar, listar, limpar, limite de 1.000), `exportarCsv`, `ACOES` (rótulos) e a instância do navegador `LH.dominio.historico.registrar/listar`, por usuário |
+| `site/js/modulos/robo-resultados.js` | `LH.roboResultados.abrir()`: janela com KPIs, filtro Todos / Ganhos / Perdidos / Em risco, tabela, aba "Histórico de ações" e exportação CSV |
+| `site/js/repo.js` | `roboFechamentos()`, só leitura, de `robo_historico` (`origem = 'disputa'`). No modo demonstração devolve `[]` |
+| `site/js/robo-ao-vivo.js` | Registra no histórico robô iniciado, pausado, parado e disputa encerrada. Guarda o fechamento da sala simulada (`fechamentosSimulados()`) |
+| `site/js/modulos/robo.js` | Botão "Resultados" no cabeçalho, selo "Preço em risco" no card, margem do card calculada em centavos, `limites_alterados` no histórico. **Correção da Parte 2:** o 1º clique real no botão de som era perdido (o ícone era trocado no meio do clique) |
+| `site/css/modulos.css` | Bloco "Resultados (Parte 3)" e `.modal--largo` |
+| `site/app.html` | Carrega `dominio/apuracao.js` (antes de `historico.js`) e `modulos/robo-resultados.js` |
+| `testes/dominio-apuracao.test.js`, `testes/dominio-historico.test.js` | 12 testes |
+
+**Decisões**
+- O resultado vem do **fechamento** (`robo_historico.vencemos` + `preco_fechamento`, gravado pelo worker). Sem fechamento, o item fica "em disputa" (se tem lance) ou "sem lance".
+- Item perdido: o preço exibido é o do vencedor. Margem e valor total não se aplicam.
+- Margem = (preço − custo) / preço, a mesma fórmula do card. Sem custo aparece "—", e o item fica fora da margem média, que é ponderada pelo valor.
+- Risco: abaixo do custo, abaixo do mínimo ou margem menor que 5% (`MARGEM_MINIMA_PADRAO`). Vale para itens que não foram perdidos.
+- CSV: `;`, vírgula decimal, BOM e CRLF. Células que começam com `=`, `+`, `-` ou `@` recebem `'` na frente (proteção contra injeção de fórmula).
+- Fechamento de item apagado entra como "(item apagado)", sem custo.
+
+**Ficou com mock ou `TODO(integração)`**
+- Marca do item (não existe em `robo_itens`): aparece "—".
+- Histórico só no navegador (`licitahub:<usuário>:historico`). Falta a tabela no Supabase.
+- O fechamento da sala simulada fica só no navegador (`licitahub:<usuário>:robo:fechamentos-simulados`).
+
+## Próxima parte: Parte 4 (busca, filtros salvos e destaque)
+- **Arquivos-alvo:** `site/js/modulos/licitacoes.js` (tela "Buscar Licitações": filtros, resumo dos filtros com `<mark>` na linha ~34) e `site/js/repo.js` (busca real, `atualizar-busca-camadas.sql` busca também nos itens). **Criar** `site/js/dominio/filtros.js` (salvar, listar, aplicar, renomear, excluir, normalizar).
+- **Tipos:** `FiltroBusca` e `FiltroSalvo` (`dominio/tipos.js`). Persistência: `util.persistenciaLocal`, chave `filtros-salvos`, com `TODO(integração)` para a tabela `filtros_salvos`.
+- **Destaque:** reaproveitar `LH.termos.grupos/casa/destacar` (`componentes.js`). A tabela de itens do edital já destaca o termo (`componentes.js`, linhas ~425-437). Falta o aviso "termo encontrado só nos itens" no card da licitação.
+- **Utilitários:** `util.normalizarTexto` (o `licitacoes.js` tem um `normalizar` local equivalente).
+- **Cuidados:** a Home usa componentes de `componentes.js` (cartão da licitação). Não mudar a assinatura dos componentes, só acrescentar parâmetros opcionais.

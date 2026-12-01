@@ -137,6 +137,7 @@ LH.vistas = LH.vistas || {};
                   <button type="button" role="radio" class="robo-modo__op" data-modo="simulada">${icone('play')} Sala simulada</button>
                   <button type="button" role="radio" class="robo-modo__op" data-modo="real">${icone('plugue')} Modo real</button>
                 </div>
+                <button class="robo-quadro" type="button" data-resultados aria-label="Resultados: ganhos, margem e histórico" title="Resultados: ganhos, margem e histórico">${icone('grafico')}</button>
                 <button class="robo-quadro robo-som" type="button" data-som aria-pressed="true" aria-label="Som dos alertas: ligado" title="Som dos alertas: ligado">${icone('som')}</button>
                 <button class="robo-quadro" type="button" data-cofre aria-label="Credenciais dos portais" title="Credenciais dos portais">${icone('cadeado')}</button>
                 <button class="robo-quadro robo-quadro--primario" type="button" data-novo aria-label="Novo item" title="Novo item">${icone('mais')}</button>`,
@@ -375,8 +376,12 @@ LH.vistas = LH.vistas || {};
         const qtd = i.quantidade || 1;
         const folga = i.nossoLance != null && i.piso ? i.nossoLance - i.piso : null;
         // Margem do preço atual (nosso lance, ou o teto antes do 1º lance) sobre o custo.
+        // Conta em centavos (dominio/apuracao.js); sem o domínio carregado, a fórmula antiga.
         const precoAtual = i.nossoLance ?? i.teto;
-        const margem = i.custo != null && precoAtual ? ((precoAtual - i.custo) / precoAtual) * 100 : null;
+        const ap = LH.dominio?.apuracao;
+        const itemC = ap ? { ...LH.dominio.adaptadores.itemDoRobo(i), lanceAtualCentavos: LH.dominio.util.paraCentavos(precoAtual) } : null;
+        const margem = ap ? ap.margemItem(itemC).margemPct : (i.custo != null && precoAtual ? ((precoAtual - i.custo) / precoAtual) * 100 : null);
+        const risco = ap && i.nossoLance != null ? ap.riscoPreco(itemC) : { emRisco: false };
         const r = vivo.ranking(i.id);
         const nossa = r.find((x) => x.autor === 'nos');
         const cont = triagem?.contadores(i.id);
@@ -384,7 +389,7 @@ LH.vistas = LH.vistas || {};
         <article class="card robo-item ${classe}${vencendo ? ' robo-item--lider' : ''}${foco === i.id ? ' robo-item--foco' : ''}${cont?.criticos ? ' robo-item--chamado' : ''}" data-item="${esc(i.id)}">
           <header class="robo-item__topo">
             <div>
-              <div class="robo-item__selos">${portais().selo(i.plataforma)}${i.itemNumero ? `<span class="selo">Item ${esc(i.itemNumero)}</span>` : ''}<span class="selo" title="Porte da nossa empresa (LC 123)">Nós: ${PORTE[i.nossoPorte || 'demais']}</span>${i.real ? `<span class="selo-real" title="Conectado ao portal de verdade">${icone('plugue')} REAL · ${i.real.modo === 'lances' ? 'dando lances' : 'monitorando'}${i.real.status === 'iniciando' ? ' · conectando' : ''}</span>` : ''}${i.pregaoRef ? `<span class="selo" title="Pregão no portal">Pregão ${esc(i.pregaoRef)}${i.loteRef ? ` · lote ${esc(i.loteRef)}` : ''}</span>` : ''}${contadoresHtml(cont)}</div>
+              <div class="robo-item__selos">${portais().selo(i.plataforma)}${i.itemNumero ? `<span class="selo">Item ${esc(i.itemNumero)}</span>` : ''}<span class="selo" title="Porte da nossa empresa (LC 123)">Nós: ${PORTE[i.nossoPorte || 'demais']}</span>${i.real ? `<span class="selo-real" title="Conectado ao portal de verdade">${icone('plugue')} REAL · ${i.real.modo === 'lances' ? 'dando lances' : 'monitorando'}${i.real.status === 'iniciando' ? ' · conectando' : ''}</span>` : ''}${i.pregaoRef ? `<span class="selo" title="Pregão no portal">Pregão ${esc(i.pregaoRef)}${i.loteRef ? ` · lote ${esc(i.loteRef)}` : ''}</span>` : ''}${contadoresHtml(cont)}${risco.emRisco ? `<span class="robo-nivel robo-nivel--critico" title="Lance atual ${esc(ap.textoRisco(risco.motivos))}">${icone('alerta')} Preço em risco</span>` : ''}</div>
               <h3>${esc(i.descricao)}</h3>
             </div>
             <span class="robo-status ${classe}"><i aria-hidden="true"></i>${rotulo}</span>
@@ -563,6 +568,10 @@ LH.vistas = LH.vistas || {};
               try {
                 if (i?.id) vivo.atualizarLimites(i.id, { piso: dados.piso, teto: dados.teto });
                 const salvo = await LH.repo.salvarRoboItem(dados);
+                if (i?.id && (i.piso !== salvo.piso || i.teto !== salvo.teto || i.custo !== salvo.custo)) {
+                  LH.dominio?.historico?.registrar({ licitacaoId: i.id, acao: 'limites_alterados',
+                    antes: { piso: i.piso, teto: i.teto, custo: i.custo ?? null }, depois: { piso: salvo.piso, teto: salvo.teto, custo: salvo.custo ?? null } });
+                }
                 if (i?.id) {
                   const { id, status, nossoLance, melhorLance, fase, ...campos } = salvo;
                   vivo.atualizar(i.id, campos);
@@ -730,11 +739,17 @@ LH.vistas = LH.vistas || {};
         botaoSom.setAttribute('aria-pressed', String(!mudo));
         botaoSom.setAttribute('aria-label', t);
         botaoSom.title = t;
-        botaoSom.innerHTML = icone(mudo ? 'somMudo' : 'som');
+        // Só troca o ícone se o estado mudou: trocar no meio do 1º clique (que libera o
+        // áudio) tirava o alvo do clique da página e o navegador descartava o clique.
+        if (botaoSom.dataset.estado !== String(mudo)) {
+          botaoSom.dataset.estado = String(mudo);
+          botaoSom.innerHTML = icone(mudo ? 'somMudo' : 'som');
+        }
         botaoSom.classList.toggle('robo-som--mudo', mudo);
         avisoSom.hidden = mudo || !triagem.som.bloqueado();
       };
       botaoSom?.addEventListener('click', () => { triagem?.som.alternar(); });
+      raiz.querySelector('[data-resultados]')?.addEventListener('click', () => LH.roboResultados?.abrir());
       avisoSom?.addEventListener('click', () => { avisoSom.hidden = true; });
       const notif = raiz.querySelector('[data-notif-navegador]');
       if (notif && triagem) {
