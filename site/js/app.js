@@ -344,7 +344,7 @@ window.LH = window.LH || {};
           <h2>Não foi possível carregar</h2><p>${esc(texto)}</p>
           <div class="chips"><button class="btn btn--primario" data-tentar type="button">${icone('atualizar')} Tentar de novo</button>
           ${LH.nuvem.usuario ? '<button class="btn" data-sair type="button">Sair da conta</button>' : ''}</div></div>`
-      : `<div class="tela-conexao__caixa"><span class="carregador" aria-hidden="true"></span>
+      : `<div class="tela-conexao__caixa"><svg class="tela-conexao__logo" viewBox="0 0 48 48" width="68" height="68" fill="none" stroke-linejoin="round" aria-hidden="true"><g stroke="#22d3ee"><polygon points="24,3 42.19,13.5 42.19,34.5 24,45 5.81,34.5 5.81,13.5" stroke-width="2.2"/><polygon points="24,6.5 39.16,15.25 39.16,32.75 24,41.5 8.84,32.75 8.84,15.25" stroke-width="1.4" opacity=".75"/></g><g stroke="#c084fc"><polygon points="24,11.5 34.83,17.75 34.83,30.25 24,36.5 13.17,30.25 13.17,17.75" stroke-width="2"/><polygon points="24,14.5 32.23,19.25 32.23,28.75 24,33.5 15.77,28.75 15.77,19.25" stroke-width="1.3" opacity=".75"/></g><circle cx="24" cy="24" r="3.6" fill="#fff"/></svg>
           <h2>Carregando o Uso LicitaHub…</h2><p class="fraco">${esc(texto || 'Conectando ao servidor.')}</p></div>`;
     tela.querySelector('[data-tentar]')?.addEventListener('click', () => location.reload());
     tela.querySelector('[data-sair]')?.addEventListener('click', () => LH.nuvem.sair());

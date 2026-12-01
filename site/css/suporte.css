@@ -2,9 +2,21 @@
 .zap { position: fixed; right: 20px; bottom: 20px; z-index: 85; display: grid; justify-items: end; gap: 10px; font-family: inherit; }
 .zap__botao {
   width: 56px; height: 56px; border-radius: 50%; border: 0; cursor: pointer; display: grid; place-items: center;
-  background: #25d366; color: #fff; box-shadow: 0 8px 22px rgba(0, 0, 0, 0.28); transition: transform 0.15s;
+  /* Paleta do Uso LicitaHub (ciano -> azul), no lugar do verde padrão do WhatsApp. */
+  background: linear-gradient(160deg, #22d3ee, #0ea5e9 55%, #0369a1); color: #fff;
+  box-shadow: 0 8px 22px rgba(14, 165, 233, 0.38);
+  transition: transform 0.28s cubic-bezier(0.2, 0.7, 0.2, 1), box-shadow 0.28s ease, filter 0.28s ease;
 }
-.zap__botao:hover { transform: scale(1.06); }
+.zap__botao:hover, .zap__botao:focus-visible {
+  transform: translateY(-3px) scale(1.07);
+  box-shadow: 0 14px 32px rgba(14, 165, 233, 0.5);
+  filter: brightness(1.06);
+}
+.zap__botao:active { transform: translateY(-1px) scale(1.02); }
+@media (prefers-reduced-motion: reduce) {
+  .zap__botao { transition: box-shadow 0.2s ease; }
+  .zap__botao:hover, .zap__botao:focus-visible { transform: none; }
+}
 .zap__botao:focus-visible, .zap__lista a:focus-visible, .zap__fechar:focus-visible { outline: 3px solid #0284c7; outline-offset: 2px; }
 .zap__botao svg { width: 32px; height: 32px; }
 .zap__painel {

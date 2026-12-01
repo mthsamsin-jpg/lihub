@@ -413,6 +413,10 @@ input[type="date"], input[type="time"] { color-scheme: dark; }
 .tela-conexao__icone { display: inline-flex; width: 36px; height: 36px; color: var(--alerta); }
 .carregador { display: inline-block; width: 34px; height: 34px; border-radius: 50%;
   border: 3px solid var(--linha); border-top-color: var(--ciano); animation: girar .9s linear infinite; }
+/* Carregamento: a logo (emblema da marca) gira suavemente no lugar do spinner. */
+.tela-conexao__logo { display: inline-block; width: 68px; height: 68px; transform-origin: 50% 50%;
+  animation: girar 1.8s linear infinite; filter: drop-shadow(0 0 14px rgba(34, 211, 238, 0.35)); }
+@media (prefers-reduced-motion: reduce) { .tela-conexao__logo { animation: none; } }
 .erro-tentar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .erro-tentar .nota { margin: 0; flex: 1 1 240px; }
 
