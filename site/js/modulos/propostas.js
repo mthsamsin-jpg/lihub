@@ -431,6 +431,7 @@ LH.vistas = LH.vistas || {};
             <button class="btn" type="button" data-acao="catalogos">${icone('pasta')} Catálogos dos itens</button>
             <button class="btn" type="button" data-acao="exportar-planilha">${icone('baixar')} Exportar planilha</button>
             <button class="btn" type="button" data-acao="robo">${icone('alvo')} Enviar para o Robô</button>
+            <button class="btn" type="button" data-acao="portal">${icone('enviar')} Enviar ao portal</button>
           </div>
           <p class="fraco nao-imprimir">PDF: na janela de impressão, escolha <b>Salvar como PDF</b>. Word: o arquivo .doc abre no Word, LibreOffice ou Google Docs para ajustes finais.</p>
         </section>
@@ -524,6 +525,79 @@ LH.vistas = LH.vistas || {};
             },
           ],
         });
+      };
+
+      /**
+       * "Enviar ao portal" (Parte 9). Simulação: o "portal" é um simulador; mostra o que seria
+       * enviado e a conferência campo a campo. Real: bloqueado no servidor até o cadastro de
+       * proposta do portal ser mapeado e validado (os motivos aparecem na janela).
+       */
+      const enviarAoPortal = async () => {
+        const E = LH.dominio?.envioPortal;
+        if (!E) return LH.aviso('O módulo de envio ao portal não carregou. Recarregue a página.', 'alerta');
+        const real = LH.repo.modo === 'real';
+        if (real && (!atual?.id || sujo)) return LH.aviso('Salve a proposta antes de enviar ao portal (o envio usa a versão salva).', 'alerta', 7000);
+        let estado = null;
+        if (real) { try { estado = await LH.nuvem.api('/api/propostas/envio/estado'); } catch { /* sem o estado, o real fica desabilitado */ } }
+        const bll = estado?.portais?.bll;
+        const motivos = bll?.motivos?.length ? bll.motivos : ['O cadastro de proposta da BLL ainda não foi mapeado e validado numa conta real.'];
+        const fechar = LH.modal({
+          titulo: 'Enviar ao portal',
+          html: `<div data-envio>
+            <label class="campo"><span class="campo__rotulo">Portal</span><select data-envio-portal><option value="bll">BLL Compras</option></select></label>
+            <fieldset class="campo envio-modo"><legend class="campo__rotulo">Modo</legend>
+              <label class="campo--check"><input type="radio" name="envio-modo" value="simulacao" checked> <span><b>Simulação</b>: nada vai ao portal; mostra o que seria enviado e confere campo a campo.</span></label>
+              <label class="campo--check"><input type="radio" name="envio-modo" value="real" ${bll?.real ? '' : 'disabled'}> <span><b>Real</b>${bll?.real ? '' : ' <span class="selo selo--alerta">bloqueado</span>'}</span></label>
+              ${bll?.real ? `<label class="campo"><span class="campo__rotulo">No modo real, confirme digitando o número da proposta (${esc(atual?.numero || '')})</span><input data-envio-confirmacao autocomplete="off"></label>` : `<p class="fraco">${icone('cadeado')} ${esc(motivos.join(' '))}</p>`}
+            </fieldset>
+            <label class="campo--check"><input type="checkbox" data-envio-defeitos> <span>Imitar problemas do portal (arredondar o valor e cortar a marca) para ver a conferência apontando a diferença</span></label>
+            <div data-envio-resultado aria-live="polite"></div>
+          </div>`,
+          acoes: [
+            { rotulo: 'Fechar', classe: 'btn--fantasma' },
+            { rotulo: 'Enviar (simulação)', classe: 'btn--primario', acao: async (_f, janela) => { await executar(janela); } },
+          ],
+        });
+        void fechar;
+        const resultadoHtml = (preparado, conferencia) => {
+          const bloq = preparado?.bloqueios || [];
+          if (bloq.length) return `<div class="nota nota--alerta">${icone('alerta')} <div><b>Corrija antes de enviar:</b><ul>${bloq.map((b) => `<li>${esc(b.texto)}</li>`).join('')}</ul></div></div>`;
+          const linhas = conferencia.itens.flatMap((it) => it.campos.map((c) => `<tr class="${c.ok ? '' : 'envio-dif'}">
+            <td>${esc(it.numero)}</td><td>${esc(c.campo)}</td><td>${esc(c.enviado ?? '—')}</td><td>${esc(c.lido ?? '—')}</td>
+            <td>${c.ok ? `<span class="selo selo--sucesso">${icone('check')} igual</span>` : `<span class="selo selo--perigo">${icone('fechar')} diferente</span> <small>${esc(c.texto || '')}</small>`}</td></tr>`)).join('');
+          return `<p class="${conferencia.ok ? 'nota' : 'nota nota--alerta'}">${icone(conferencia.ok ? 'check' : 'alerta')} ${conferencia.ok ? 'Conferência ok: o portal (simulado) gravou exatamente o que foi enviado.' : 'A conferência encontrou diferenças: revise antes de confiar no cadastro.'}
+              ${conferencia.sobrando?.length ? ` Itens no portal que não estão na proposta: ${esc(conferencia.sobrando.join(', '))}.` : ''}</p>
+            ${(preparado.avisos || []).map((a) => `<p class="fraco">${icone('info')} ${esc(a)}</p>`).join('')}
+            <div class="tabela-rolagem"><table class="tabela"><thead><tr><th>Item</th><th>Campo</th><th>Enviado</th><th>No portal</th><th>Conferência</th></tr></thead><tbody>${linhas}</tbody></table></div>`;
+        };
+        const executar = async (janela) => {
+          const caixa = janela.querySelector('[data-envio-resultado]');
+          const comDefeitos = janela.querySelector('[data-envio-defeitos]').checked;
+          const defeitos = comDefeitos ? { casasDecimais: 0, cortarMarca: 10 } : undefined;
+          const botao = janela.querySelector('.btn--primario');
+          botao.disabled = true;
+          caixa.innerHTML = LH.carregando('Enviando ao portal simulado...');
+          try {
+            if (!real) {
+              // Demonstração: tudo no navegador (sem servidor), com as mesmas regras.
+              const regras = E.regrasDo('bll');
+              const preparado = E.prepararEnvio(ler(), regras);
+              if (preparado.bloqueios.length) { caixa.innerHTML = resultadoHtml(preparado); return; }
+              caixa.innerHTML = resultadoHtml(preparado, E.conferirCadastro(preparado.itens, E.simularPortal(preparado.itens, defeitos || {}, regras), regras));
+              return;
+            }
+            const modo = janela.querySelector('[name="envio-modo"]:checked')?.value === 'real' ? 'real' : 'simulacao';
+            const corpo = modo === 'real'
+              ? { portal: 'bll', modo, confirmacao: janela.querySelector('[data-envio-confirmacao]')?.value || '' }
+              : { portal: 'bll', modo, ...(defeitos ? { defeitos } : {}) };
+            const r = await LH.nuvem.api(`/api/propostas/${atual.id}/enviar`, { metodo: 'POST', corpo, limiteMs: 60_000 });
+            caixa.innerHTML = resultadoHtml(r.preparado, r.conferencia);
+          } catch (erro) {
+            caixa.innerHTML = erro.dados?.bloqueios ? resultadoHtml({ bloqueios: erro.dados.bloqueios })
+              : erro.dados?.motivos ? `<div class="nota nota--alerta">${icone('cadeado')} <div><b>Envio real bloqueado:</b><ul>${erro.dados.motivos.map((m) => `<li>${esc(m)}</li>`).join('')}</ul></div></div>`
+                : LH.erroHtml(erro);
+          } finally { botao.disabled = false; }
+        };
       };
 
       const garantirNumero = async () => {
@@ -961,6 +1035,7 @@ LH.vistas = LH.vistas || {};
           setTimeout(() => URL.revokeObjectURL(url), 1000);
         }
         if (acao === 'robo') enviarParaRobo(ler(), form.plataforma.value);
+        if (acao === 'portal') enviarAoPortal();
         if (acao === 'catalogos') {
           const d = ler();
           LH.catalogosUI?.dossie({ itens: d.itens, titulo: `Proposta ${numero || ''}`.trim(), objeto: d.licitacao?.objeto || '' });

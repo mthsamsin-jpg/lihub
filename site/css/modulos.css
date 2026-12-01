@@ -1594,3 +1594,8 @@ li.item--termo { box-shadow: inset 3px 0 0 #facc15; border-radius: 8px; }
 .itens-proposta .col-interno input { display: block; width: 100%; margin-bottom: 4px; font-size: 0.8rem; border-style: dashed; }
 .linha-margem { display: block; font-size: 0.7rem; color: var(--texto-2); line-height: 1.3; }
 .linha-margem--risco { color: #fecaca; font-weight: 700; }
+
+/* Fase 2 · Parte 9: envio ao portal (simulação e conferência) */
+.envio-modo { border: 0; padding: 0; margin: 0; display: grid; gap: 6px; }
+.envio-dif td { background: rgba(220, 38, 38, 0.08); }
+[data-envio] .tabela td small { display: block; color: var(--texto-2); }

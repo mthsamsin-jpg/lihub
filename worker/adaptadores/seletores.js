@@ -49,6 +49,15 @@ const PENDENTE = Object.freeze({
     linhaMensagem: null, mensagemAutor: null, mensagemTexto: null, mensagemHora: null,
   },
   lance: { campo: null, enviar: null, confirmar: null, sucesso: null, erro: null },
+  // Cadastro de proposta (Fase 2 · Parte 9). validado SEPARADO dos lances: nenhum portal
+  // recebe proposta de verdade enquanto este bloco não for mapeado numa conta real e
+  // marcado validado: true. Campos dentro de cada linha de item:
+  //   url(pregao)  tela de cadastro da proposta   linhaItem / itemNumero   cada item e o número
+  //   valor / marca / modelo / descricao           campos do item          salvar / sucesso / erro
+  proposta: {
+    validado: false, url: null, linhaItem: null, itemNumero: null,
+    valor: null, marca: null, modelo: null, descricao: null, salvar: null, sucesso: null, erro: null,
+  },
 });
 
 const pendente = (urlBase, extra = {}) => ({ ...PENDENTE, urlBase, ...extra });
@@ -115,6 +124,7 @@ export function camposPendentes(sel, grupos = ['login', 'sala', 'lance']) {
     login: ['url', 'usuario', 'senha', 'entrar', 'logado'],
     sala: ['pronta', 'linhaLance', 'lanceValor', 'lanceAutor', 'lanceNosso', 'fase'],
     lance: ['campo', 'enviar'],
+    proposta: ['url', 'linhaItem', 'itemNumero', 'valor', 'marca', 'salvar'],
   };
   for (const g of grupos) for (const k of exigidos[g] || []) if (!sel?.[g]?.[k]) faltam.push(`${g}.${k}`);
   if (grupos.includes('sala') && !sel?.sala?.url && !(sel?.sala?.busca && sel?.sala?.buscar && sel?.sala?.resultado)) faltam.push('sala.url (ou busca/buscar/resultado)');

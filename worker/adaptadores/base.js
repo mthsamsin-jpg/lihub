@@ -51,5 +51,11 @@ export class PortalAdapter {
   async placeBid(valor) { throw new ErroAdaptador(`placeBid() não implementado para ${this.portal}.`); }
   // eslint-disable-next-line no-unused-vars
   async conferirConta(cnpj) { return 'ausente'; }
+  // Cadastro de proposta (Fase 2 · Parte 9). dados = { itens (prepararEnvio), regras }.
+  // Nenhum portal real implementa ainda: o cadastro precisa ser mapeado e validado
+  // (seletores.js -> proposta.validado). O SimuladorAdapter implementa para testes e simulação.
+  // eslint-disable-next-line no-unused-vars
+  async cadastrarProposta(dados) { throw new ErroAdaptador(`O cadastro de proposta de ${this.portal} ainda não foi mapeado.`, 'seletores_pendentes'); }
+  async lerPropostaCadastrada() { throw new ErroAdaptador(`A leitura da proposta de ${this.portal} ainda não foi mapeada.`, 'seletores_pendentes'); }
   async close() {}
 }

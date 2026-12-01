@@ -12,7 +12,8 @@
 | 6. Proposta realinhada (Fase 2) | **Concluída** (01/12/2026) |
 | 7. Biblioteca de catálogos | **Concluída** (01/12/2026) |
 | 8. Cadastro de proposta + Excel | **Concluída** (01/12/2026) |
-| 9. Envio ao portal | Próxima |
+| 9. Envio ao portal | **Concluída em simulação** (01/12/2026); real bloqueado até mapear |
+| 10. Robô de lance | Próxima |
 
 ## Mapeamento do projeto
 
@@ -77,7 +78,7 @@ Observação sobre `paraCentavos`: um texto **com vírgula** é lido no formato 
 ## Saúde
 | Verificação | Antes | Depois da Parte 1 |
 |---|---|---|
-| Testes | 227/227 | 235/235 (Parte 1) · 253/253 (Parte 2) · 265/265 (Parte 3) · 266/266 (tabela robo_acoes) · 272/272 (Parte 4) · 273/273 (Parte 5) · 282/282 (Parte 6) · 288/288 (Parte 7) · 295/295 (Parte 8) |
+| Testes | 227/227 | 235/235 (Parte 1) · 253/253 (Parte 2) · 265/265 (Parte 3) · 266/266 (tabela robo_acoes) · 272/272 (Parte 4) · 273/273 (Parte 5) · 282/282 (Parte 6) · 288/288 (Parte 7) · 295/295 (Parte 8) · 306/306 (Parte 9) |
 | Lint / typecheck / build | não existem | não existem |
 | `node --check` (domínio) | — | ok |
 
@@ -233,7 +234,24 @@ LH.dominio.mensagens.classificarEvento(eventoDisputa, identidadeEmpresa);  // pu
 
 **Dados:** custo e mínimo ficam dentro de `propostas.itens` (jsonb), **sem migração**. Propostas antigas abrem iguais.
 
-## Próxima parte: Parte 9 (envio ao portal)
-- **Segurança primeiro (VISAO):** credenciais e certificados protegidos, respeito às regras e aos termos de cada portal, **modo simulação antes do real** e **nada no portal real sem autorização** do responsável.
-- **O que existe:** `worker/` com Playwright e o adaptador **BLL** (`worker/adaptadores/BllAdapter.js`, `seletores.js`, `mapear-portal.js`), cofre de credenciais (`src/cofre.js`, tabela `portal_credentials`), sessões do robô (`robo_sessoes`, `auction_live_bids`), `src/api/modo-real.js` e os documentos `docs/PORTAIS-E-PROPOSTA.md` e `docs/PLANO-AUTOMACAO.md`.
-- **Plano sugerido:** (1) ler a documentação e o adaptador BLL; (2) "cadastrar proposta" em **modo simulação** (formulário gravado/HTML de teste, sem portal real) e conferência campo a campo (o que foi enviado x o que a tela mostra); (3) só depois, com autorização explícita, um teste no portal real.
+## Parte 9: concluída em simulação
+
+**Situação real:** o cadastro de proposta da BLL **nunca foi mapeado** (só o login está conferido) e não há conta para mapear. A Parte 9 entrega o fluxo inteiro em simulação e deixa o envio real **bloqueado no servidor**, com o roteiro para ligar em `docs/PORTAIS-E-PROPOSTA.md`.
+
+**Arquivos**
+| Arquivo | O que faz |
+|---|---|
+| `site/js/dominio/envio-portal.js` | **ESM único** (servidor + navegador via `<script type="module">`, expõe `LH.dominio.envioPortal`): `REGRAS_PORTAL`, `prepararEnvio` (bloqueia em vez de arredondar ou cortar), `conferirCadastro` (campo a campo; detecta arredondamento, corte de texto, item ausente ou sobrando), `simularPortal` (defeitos opcionais) |
+| `worker/adaptadores/base.js` | Contrato: `cadastrarProposta(dados)` e `lerPropostaCadastrada()` (por padrão, erro "não mapeado") |
+| `worker/adaptadores/SimuladorAdapter.js` | Portal simulado (não abre navegador; não envia lance) |
+| `worker/adaptadores/seletores.js` | Bloco `proposta` (todos `null`, `validado: false`, separado dos lances) + `camposPendentes(sel, ['proposta'])` |
+| `src/api/proposta-envio.js` + `src/servidor.js` | `GET /api/propostas/envio/estado` e `POST /api/propostas/:id/enviar`: membro da organização; pendências → 422; simulação → 200 com a conferência; real → **403** (seletor não validado, `PROPOSTA_ENVIO_REAL`, confirmação pelo número). Histórico em `robo_acoes` (`proposta_enviada_simulacao`, `proposta_envio_real_bloqueado`) |
+| `site/js/nuvem.js` | O erro da API leva o corpo (`erro.dados`) para a tela mostrar bloqueios e motivos |
+| `site/js/modulos/propostas.js` | Botão **Enviar ao portal**: modo Simulação (padrão), Real desabilitado com o motivo, "imitar problemas do portal" e a tabela de conferência. Na demonstração roda no navegador; no modo real usa a API (com a proposta salva) |
+| `.env.exemplo`, `docs/PORTAIS-E-PROPOSTA.md` | `PROPOSTA_ENVIO_REAL` (vazio) e o roteiro para mapear |
+| `testes/envio-portal.test.js` | 11 testes (regras, simulador e rota com banco falso) |
+
+## Próxima parte: Parte 10 (robô de lance)
+- **Já existe bastante:** motor com travas (`site/js/robo-motor.js`, `src/robo/motor.js`: piso intransponível, margem mínima, decremento, intervalo, LC 123), sala simulada, modo real com sessões (`worker/sessao.js`, `gerenciador.js`), `confirmo_lances_reais` na API e nenhum portal com lances validados (`validado: false`).
+- **Pedido da visão:** travas rígidas (nunca abaixo do mínimo), **parada de emergência**, **simulação** e **auditoria**. Conferir o que falta: existe `pausarTodos` (pausa de emergência na tela)? há botão global e no mini player? a auditoria de cada decisão está em `robo_eventos`/`auction_live_bids`? há teste de "nunca abaixo do piso" com valores extremos e arredondamento?
+- **Cuidados:** nada de lance real sem portal validado + confirmação. Revisar sem reescrever o motor.

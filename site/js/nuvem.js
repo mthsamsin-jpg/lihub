@@ -251,7 +251,8 @@ window.LH = window.LH || {};
       const json = await resposta.json().catch(() => ({}));
       // Paywall: o servidor recusou por plano -> convite para o upgrade.
       if (resposta.status === 402 && json.codigo === 'plano_insuficiente') LH.plano?.pedirUpgrade(json.exigido);
-      if (!resposta.ok) throw Object.assign(new Error(json.erro || `O servidor respondeu ${resposta.status}.`), { status: resposta.status, codigo: json.codigo });
+      // `dados`: o corpo da resposta de erro (ex.: bloqueios e motivos do envio ao portal).
+      if (!resposta.ok) throw Object.assign(new Error(json.erro || `O servidor respondeu ${resposta.status}.`), { status: resposta.status, codigo: json.codigo, dados: json });
       return json;
     },
   };

@@ -33,3 +33,22 @@ A **Sala Simulada** funciona com todos os portais. O **modo real** (o robô do s
 - **Word:** o logo pode não aparecer no arquivo .doc, porque o Word não abre imagens embutidas desse jeito. No PDF ele aparece.
 
 Migração: `supabase/atualizar-proposta-completa.sql` (já aplicada).
+
+## Envio da proposta ao portal (Fase 2 · Parte 9)
+
+No Gerador de proposta, **Enviar ao portal** abre a janela de envio.
+
+- **Simulação (liberada):** o "portal" é o `SimuladorAdapter` (`worker/adaptadores/SimuladorAdapter.js`). A janela mostra o que seria enviado e a **conferência campo a campo** (valor, marca, modelo, descrição). A opção "Imitar problemas do portal" arredonda o valor e corta a marca, para mostrar a conferência pegando a diferença. Nada sai do servidor.
+- **Real (bloqueado):** `POST /api/propostas/:id/enviar` com `modo: "real"` responde **403** até valerem as três condições juntas:
+  1. `SELETORES.<portal>.proposta.validado === true` (`worker/adaptadores/seletores.js`);
+  2. `PROPOSTA_ENVIO_REAL=permitir` no ambiente do servidor (vazio por padrão);
+  3. o usuário digitar o número da proposta na janela.
+  Mesmo assim, nenhum adaptador real implementa `cadastrarProposta` ainda: o próximo passo é mapear.
+- **Regras puras:** `site/js/dominio/envio-portal.js` (o mesmo arquivo ESM no servidor e no navegador): `prepararEnvio` **bloqueia em vez de arredondar ou cortar** (valor com mais casas do que o portal aceita, marca obrigatória vazia, texto longo demais, item repetido) e `conferirCadastro` compara o enviado com o lido.
+- **Regras do portal:** `REGRAS_PORTAL.bll` usa o padrão conservador (2 casas, marca obrigatória) até ser conferido no portal real (`conferido: false`).
+
+### Como mapear o cadastro de proposta da BLL (com a sua conta, uma vez)
+1. `npm run mapear` com `ROBO_REAL_HEADLESS=nao` e abra a tela de cadastro de proposta de um pregão **de teste** ou ainda aberto.
+2. Copie os seletores para `SELETORES.bll.proposta` (`url`, `linhaItem`, `itemNumero`, `valor`, `marca`, `modelo`, `descricao`, `salvar`, `sucesso`, `erro`). Confira também as casas decimais e os limites de texto e ajuste `REGRAS_PORTAL.bll` (`conferido: true`).
+3. Implemente `cadastrarProposta` / `lerPropostaCadastrada` no `BllAdapter` e teste **só lendo** (`lerPropostaCadastrada` numa proposta já cadastrada à mão).
+4. Só então marque `proposta.validado: true` e, no servidor, `PROPOSTA_ENVIO_REAL=permitir`. O envio final no portal continua com a confirmação humana.

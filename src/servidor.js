@@ -24,6 +24,7 @@ import { criarClienteAdmin, criarClienteDoUsuario } from './supabase.js';
 import { criarLog } from './util.js';
 import { criarCofre } from './cofre.js';
 import { ligarModoReal } from './api/modo-real.js';
+import { ligarEnvioProposta } from './api/proposta-envio.js';
 import { ligarPncpAoVivo } from './api/pncp-ao-vivo.js';
 import { criarGerenciador } from '../worker/gerenciador.js';
 import { criarVigiaPropostas } from '../worker/vigia-propostas.js';
@@ -116,6 +117,8 @@ ligarModoReal(app, {
   admin, cofre, gerenciador: gerenciadorReal,
   navegadorDisponivel: async () => { try { await import('playwright'); return true; } catch { return false; } },
 });
+// Envio da proposta ao portal (Fase 2 · Parte 9): simulação liberada; real bloqueado até validar.
+ligarEnvioProposta(app, { admin });
 
 // Durabilidade (Fase 4): no boot, sessões que ficaram "ativas" no banco são fantasmas
 // (o processo que as tocava morreu no reinício). Reconcilia: marca erro e libera o item.
