@@ -21,6 +21,8 @@
 //   login.botaoCertificado   botão "entrar com certificado"
 //   login.logado             algo que só aparece depois de entrar
 //   login.erro               mensagem de erro de login
+//   login.conta              onde o portal mostra o CNPJ da conta logada (conferência do fornecedor)
+//   sala.identificacao       onde a sala mostra o número do pregão (conferência antes do lance)
 //   sala.url(pregao, lote)   URL direta da sala (ou null para usar a busca)
 //   sala.busca / sala.buscar / sala.resultado   caminho pela busca do portal
 //   sala.pronta              algo que aparece quando a sala carregou
@@ -39,9 +41,9 @@ const PENDENTE = Object.freeze({
   validado: false,
   etapa: 'mapeamento',
   urlBase: null,
-  login: { url: null, urlCertificado: null, usuario: null, senha: null, entrar: null, botaoCertificado: null, logado: null, erro: null },
+  login: { url: null, urlCertificado: null, usuario: null, senha: null, entrar: null, botaoCertificado: null, logado: null, erro: null, conta: null },
   sala: {
-    url: null, busca: null, buscar: null, resultado: null, pronta: null,
+    url: null, busca: null, buscar: null, resultado: null, pronta: null, identificacao: null,
     linhaLance: null, lanceValor: null, lanceAutor: null, lancePorte: null, lanceHora: null, lanceNosso: null,
     fase: null, tempo: null, fases: [],
     linhaMensagem: null, mensagemAutor: null, mensagemTexto: null, mensagemHora: null,
@@ -80,7 +82,12 @@ export const SELETORES = {
       senha: '#Contador', // campo visível do teclado virtual; quem digita é o BllAdapter
       tecladoVirtual: 'input[type="button"][name*=" ou "]',
       entrar: 'button:has-text("Entrar")',
-      logado: null, // a mapear: elemento que só existe logado (ex.: menu do fornecedor)
+      // Conferidos em 29/11/2026 (perfil REPRESENTANTE LEGAL, /Representant/Participants):
+      logado: 'a[href="/Home/Logout"]', // link "Desconectar": só existe logado
+      conta: 'table.table-data', // tabela de participantes com razão social e CNPJ
+      // Conferido em 29/11/2026: depois do login a BLL abre o modal "Escolha de perfil";
+      // cada perfil ATIVO tem um link para /Home/ProfileChooser (inativos ficam ocultos).
+      perfil: 'a[href*="/Home/ProfileChooser"]',
       erro: '.validation-summary-errors, .alert-danger, .text-danger',
     },
     sala: { ...PENDENTE.sala, fases: FASES_COMUNS },

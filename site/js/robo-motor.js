@@ -48,10 +48,22 @@
   }
 
   /**
+   * Passo da cobertura em centavos: quanto abaixo do melhor lance (m) o robô vai.
+   * 'minima' = o decremento (d). 'percentual' = reducaoValor% de m. 'valor_fixo' = reducaoValor reais.
+   * Nunca menor que d (o decremento é o passo mínimo legal do edital).
+   */
+  function passoReducao({ m, d, reducaoTipo = 'minima', reducaoValor = null }) {
+    const v = Number(reducaoValor);
+    if (reducaoTipo === 'percentual' && v > 0) return Math.max(d, Math.round((m * v) / 100));
+    if (reducaoTipo === 'valor_fixo' && v > 0) return Math.max(d, centavos(v) ?? d);
+    return d;
+  }
+
+  /**
    * Decide o próximo passo. Não envia nada: só calcula.
    * @returns {{acao:'lance', valor:number} | {acao:'aguardar', motivo:string} | {acao:'parar', motivo:'piso'}}
    */
-  function decidir({ melhorConcorrente, nossoLance, piso, teto, decremento = 0.01, fase = null, nossoPorte = 'demais', melhorMeEpp = null, fugirEmpate = false }) {
+  function decidir({ melhorConcorrente, nossoLance, piso, teto, decremento = 0.01, fase = null, nossoPorte = 'demais', melhorMeEpp = null, fugirEmpate = false, reducaoTipo = 'minima', reducaoValor = null }) {
     const m = centavos(melhorConcorrente); const n = centavos(nossoLance);
     const p = centavos(piso); const t = centavos(teto); const d = centavos(decremento);
     if (!p || !t || !d || p > t) return { acao: 'parar', motivo: 'limites' };
@@ -71,7 +83,8 @@
     if (m == null) return n == null ? { acao: 'lance', valor: reais(t) } : { acao: 'aguardar', motivo: 'sem_concorrente' };
     // Já estamos na frente: não mexe.
     if (n != null && n < m) return { acao: 'aguardar', motivo: 'vencendo' };
-    let alvo = Math.min(m - d, t);
+    const passo = passoReducao({ m, d, reducaoTipo, reducaoValor });
+    let alvo = Math.min(m - passo, t);
     // Não dá para cobrir sem passar do piso: tenta o próprio piso (se ainda cobre), senão para.
     if (alvo < p) {
       if (p < m && (n == null || p < n)) alvo = p;
@@ -108,7 +121,7 @@
    *          aoAlerta(texto), aoMensagem({ autor, texto, hora })
    */
   class Disputa {
-    constructor({ sala, piso, teto, custo = null, decremento = 0.01, intervaloMs = 0, nossoLance = null, nossoPorte = 'demais', fugirEmpate = false, observar = false, sniperMs = 0, margemMinPct = null, agora = () => Date.now(), esperar, ...eventos }) {
+    constructor({ sala, piso, teto, custo = null, decremento = 0.01, reducaoTipo = 'minima', reducaoValor = null, intervaloMs = 0, nossoLance = null, nossoPorte = 'demais', fugirEmpate = false, observar = false, sniperMs = 0, margemMinPct = null, agora = () => Date.now(), esperar, ...eventos }) {
       const erros = validarLimites({ teto, custo, piso, decremento });
       if (erros.length) throw new Error(erros[0]);
       // observar: só acompanha a sala (lances, fases, chat) e nunca decide nem envia lance.
@@ -116,7 +129,7 @@
       //   (descontada a latência medida do envio) e dispara nos segundos finais.
       // margemMinPct: margem de lucro mínima sobre o custo; vira um piso efetivo
       //   (o maior entre o piso e custo × (1 + margem)) que nenhum lance fura.
-      Object.assign(this, { sala, piso, teto, custo, decremento, intervaloMs, nossoLance, nossoPorte, fugirEmpate, observar, sniperMs: Math.max(0, Number(sniperMs) || 0), margemMinPct, agora, eventos });
+      Object.assign(this, { sala, piso, teto, custo, decremento, reducaoTipo, reducaoValor, intervaloMs, nossoLance, nossoPorte, fugirEmpate, observar, sniperMs: Math.max(0, Number(sniperMs) || 0), margemMinPct, agora, eventos });
       this.fimEm = null;
       this.timerSniper = null;
       this.cadeia = Promise.resolve();
@@ -127,11 +140,22 @@
       this.lances = new Map(); // autor -> { autor, valor, porte } (o menor lance de cada um)
       this.status = STATUS.PARADO;
       this.ultimoLanceEm = -Infinity;
+      this.ultimaDecisao = null; // última decisão de ESPERA transmitida (evita repetir no feed)
     }
 
     mudarStatus(status, motivo) {
       this.status = status;
       this.eventos.aoStatus?.(status, motivo);
+    }
+
+    /**
+     * Transparência: por que o robô NÃO está cobrindo agora (está vencendo, fora da fase,
+     * sozinho na praça...). Só avisa quando o motivo muda, para não repetir no feed.
+     */
+    anunciarDecisao(motivo) {
+      if (this.ultimaDecisao === motivo) return;
+      this.ultimaDecisao = motivo;
+      this.eventos.aoDecisao?.(motivo, { melhorConcorrente: this.melhorConcorrente, nossoLance: this.nossoLance, piso: this.pisoEfetivo() });
     }
 
     atualizarLimites({ piso = this.piso, teto = this.teto }) {
@@ -191,6 +215,7 @@
         return;
       }
       if (d.acao !== 'lance') {
+        this.anunciarDecisao(d.motivo);
         if (d.motivo === 'empate_inevitavel' && this.avisoEmpate !== this.melhorMeEpp) {
           this.avisoEmpate = this.melhorMeEpp;
           this.eventos.aoAviso?.(`Uma ME/EPP está a até ${MARGEM_LC123}% do nosso lance e o piso não permite sair da faixa: ela poderá cobrir no desempate.`);
@@ -226,6 +251,7 @@
       }
       this.nossoLance = nova.valor;
       this.ultimoLanceEm = this.agora();
+      this.ultimaDecisao = null; // acabou de lançar: a próxima espera volta a ser anunciada
       this.eventos.aoLance?.(nova.valor, nova.motivo);
       // Depois de cobrir, confere na hora se ficamos na faixa de 5% de uma ME/EPP
       // (sem esperar o próximo lance da praça). O intervalo mínimo continua valendo.

@@ -5,7 +5,7 @@
 import { criarAdaptador, situacaoDosPortais } from './adaptadores/index.js';
 import { SessaoReal } from './sessao.js';
 import { canaisDoAmbiente, criarNotificador } from './notificacoes.js';
-import { cautelaInicial, classificarFalhaLogin, podeConectar } from './fases.js';
+import { cautelaInicial, classificarFalhaLogin, conferirFornecedor, podeConectar, snapshotFornecedor } from './fases.js';
 
 export class ErroModoReal extends Error {
   constructor(mensagem, status = 400, codigo = 'modo_real') {
@@ -35,8 +35,9 @@ export function historicoParecido(descricao, linhas, minimo = 0.4) {
 const itemDoBanco = (r) => ({
   id: r.id, organizacaoId: r.organizacao_id, plataforma: r.plataforma, descricao: r.descricao,
   teto: num(r.max_price), custo: num(r.supplier_cost), piso: num(r.min_floor_price), decremento: num(r.decremento) ?? 0.01,
+  reducaoTipo: r.reducao_tipo || 'minima', reducaoValor: num(r.reducao_valor),
   intervaloSeg: r.intervalo_seg ?? 20, nossoPorte: r.nosso_porte || 'demais', fugirEmpate: !!r.fugir_empate, quantidade: r.quantidade || 1,
-  sniperSeg: r.sniper_seg ?? 0, margemMinPct: num(r.margem_min_pct),
+  sniperSeg: r.sniper_seg ?? 0, margemMinPct: num(r.margem_min_pct), empresaId: r.empresa_id ?? null,
 });
 
 /**
@@ -62,7 +63,7 @@ export function criarGerenciador({
 
   async function linhaCredencial(userId, portal) {
     if (!cofre) throw new ErroModoReal('O cofre de credenciais não está configurado no servidor (CREDENCIAIS_CHAVE).', 503, 'sem_cofre');
-    const linha = await falhaBanco(admin.from('portal_credentials').select('id, segredo_cifrado, situacao').eq('user_id', userId).eq('portal', portal).maybeSingle(), 'Falha ao ler o cofre');
+    const linha = await falhaBanco(admin.from('portal_credentials').select('id, segredo_cifrado, situacao, login_mascarado').eq('user_id', userId).eq('portal', portal).maybeSingle(), 'Falha ao ler o cofre');
     if (!linha) throw new ErroModoReal('Salve a credencial deste portal no cofre antes de conectar.', 409, 'sem_credencial');
     return linha;
   }
@@ -101,7 +102,7 @@ export function criarGerenciador({
     situacao: () => ({ ativas: ativas.size, maxSessoes, portais: situacaoDosPortais() }),
 
     /** Conecta um item do robô a um pregão real. Quem chama já conferiu que o usuário é membro da organização. */
-    async iniciar({ usuario, item: linhaItem, pregao, lote = null, modo = 'monitorar' }) {
+    async iniciar({ usuario, item: linhaItem, pregao, lote = null, modo = 'monitorar', empresaId = null }) {
       if (ativas.size >= maxSessoes) throw new ErroModoReal(`O servidor já está com ${maxSessoes} sessões reais abertas. Encerre uma antes.`, 429, 'limite');
       for (const s of ativas.values()) {
         if (s.sessao.robo_item_id === linhaItem.id) throw new ErroModoReal('Este item já está conectado a uma sala.', 409, 'ja_conectado');
@@ -112,6 +113,13 @@ export function criarGerenciador({
       const linhaCred = await linhaCredencial(usuario.id, item.plataforma);
       const pode = podeConectar({ etapaPortal: etapaDe(item.plataforma), situacaoCredencial: linhaCred.situacao || 'nao_testada', modo, permitirNaoValidado });
       if (!pode.ok) throw new ErroModoReal(pode.mensagem, pode.status, pode.codigo);
+      // Cadastro de Fornecedor: a empresa que disputa (do pedido ou já vinculada ao item).
+      const idEmpresa = empresaId || item.empresaId;
+      const empresa = idEmpresa ? await falhaBanco(admin.from('empresas')
+        .select('id, organizacao_id, cnpj, razao_social, nome_fantasia, porte, ativo')
+        .eq('id', idEmpresa).eq('organizacao_id', item.organizacaoId).maybeSingle(), 'Falha ao ler a empresa') : null;
+      const forn = conferirFornecedor({ empresa, item, modo });
+      if (!forn.ok) throw new ErroModoReal(forn.mensagem, forn.status, forn.codigo);
       if (modo === 'lances') {
         const { count } = await admin.from('robo_sessoes').select('id', { count: 'exact', head: true })
           .eq('organizacao_id', item.organizacaoId).eq('modo', 'lances').eq('status', 'encerrada').is('erro', null);
@@ -120,13 +128,14 @@ export function criarGerenciador({
       }
       const credencial = await abrirSegredo(linhaCred, usuario.id, item.plataforma);
 
-      await falhaBanco(admin.from('robo_itens').update({ pregao_ref: pregao, lote_ref: lote }).eq('id', item.id), 'Falha ao gravar o pregão no item');
+      const fornecedor = snapshotFornecedor(empresa, { situacaoCredencial: linhaCred.situacao || 'nao_testada', loginMascarado: linhaCred.login_mascarado || null });
+      await falhaBanco(admin.from('robo_itens').update({ pregao_ref: pregao, lote_ref: lote, empresa_id: empresa.id }).eq('id', item.id), 'Falha ao gravar o pregão no item');
       const sessao = await falhaBanco(admin.from('robo_sessoes').insert({
         organizacao_id: item.organizacaoId, robo_item_id: item.id, user_id: usuario.id, portal: item.plataforma,
-        pregao_ref: pregao, lote_ref: lote, modo,
+        pregao_ref: pregao, lote_ref: lote, modo, empresa_id: empresa.id, empresa_snapshot: fornecedor,
       }).select('*').single(), 'Falha ao criar a sessão');
 
-      const adaptador = vigiarLogin(fabricaAdaptador(item.plataforma, { credencial, carregarPlaywright, permitirNaoValidado, headless, executavel, log }), usuario.id, item.plataforma);
+      const adaptador = vigiarLogin(fabricaAdaptador(item.plataforma, { credencial, carregarPlaywright, permitirNaoValidado, headless, executavel, log, cnpjEsperado: fornecedor.cnpj }), usuario.id, item.plataforma);
       // Camada preditiva: histórico de fechamentos parecidos com o item.
       const { data: linhasHist } = await admin.from('robo_historico').select('descricao, desagio_pct')
         .eq('organizacao_id', item.organizacaoId).order('encerrado_em', { ascending: false }).limit(500);
@@ -136,7 +145,7 @@ export function criarGerenciador({
       const notificar = criarNotificador({ email: usuario.email || null, alertaEmail: !!perfil?.alerta_email }, canais, { log });
       const base = { sessao_id: sessao.id, organizacao_id: item.organizacaoId, robo_item_id: item.id };
       const s = new SessaoReal({
-        sessao, item, adaptador, log,
+        sessao, item, adaptador, log, fornecedor,
         gravar: (ev) => falhaBanco(admin.from('auction_live_bids').insert({
           ...base, tipo: ev.tipo, autor: ev.autor ?? null, porte: ev.porte ?? null, valor: ev.valor ?? null, fase: ev.fase ?? null, texto: ev.texto ?? null,
         }), 'Falha ao gravar o evento'),
@@ -239,6 +248,29 @@ export function criarGerenciador({
     /** Desligamento do servidor: fecha os navegadores. */
     async encerrarTudo() {
       await Promise.all([...ativas.values()].map((s) => s.encerrar('Servidor reiniciado: sessão encerrada.')));
+    },
+
+    /**
+     * No boot, nenhuma sessão pode estar viva (o processo que a tocava morreu no reinício/queda):
+     * sessões ainda "ativas" no banco são fantasmas. Marca-as como erro, libera o item e avisa.
+     * Pressupõe um único servidor por banco (o deploy atual). Devolve quantas reconciliou.
+     */
+    async reconciliarAoIniciar() {
+      const ativosNoBanco = ['iniciando', 'conectado', 'reconectando', 'pausado'];
+      const { data: orfas, error } = await admin.from('robo_sessoes').select('id, robo_item_id').in('status', ativosNoBanco);
+      if (error) { log.erro?.(`Robô (reconciliar no boot): ${error.message}`); return 0; }
+      if (!orfas?.length) return 0;
+      const agora = new Date().toISOString();
+      await admin.from('robo_sessoes')
+        .update({ status: 'erro', erro: 'O servidor reiniciou durante a sessão. Reconecte o robô para continuar.', encerrado_em: agora })
+        .in('id', orfas.map((o) => o.id));
+      // Libera os itens dessas sessões (sem apagar o sinal de "parou no piso").
+      const itens = [...new Set(orfas.map((o) => o.robo_item_id).filter(Boolean))];
+      if (itens.length) {
+        await admin.from('robo_itens').update({ bid_status: 'idle' }).in('id', itens).neq('bid_status', 'stopped_at_floor');
+      }
+      log.info?.(`Robô: ${orfas.length} sessão(ões) órfã(s) reconciliada(s) no boot.`);
+      return orfas.length;
     },
   };
 }

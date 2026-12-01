@@ -106,3 +106,61 @@ export function cautelaInicial({ teto, quantidade = 1, sessoesConcluidas = 0, li
     mensagem: `Nas ${sessoesMinimas} primeiras disputas com lances reais, o robô só opera itens de até ${reais(limite)} no total (teto x quantidade). Este item soma ${reais(total)}. Comece por um item menor e acompanhe a disputa.`,
   };
 }
+
+// --- Fornecedor (Cadastro de Fornecedor <-> robô <-> credencial do portal) ---
+
+const soDigitos = (v) => String(v ?? '').toUpperCase().replace(/[^0-9A-Z]/g, '');
+const PORTES_ME_EPP = new Set(['MEI', 'ME', 'EPP']);
+
+/**
+ * Confere se a empresa (Cadastro de Fornecedor) pode operar este item.
+ * Devolve { ok: true } ou { ok: false, status, codigo, mensagem }.
+ */
+export function conferirFornecedor({ empresa, item, modo = 'monitorar' }) {
+  if (!empresa) {
+    return { ok: false, status: 409, codigo: 'sem_fornecedor', mensagem: 'Escolha a empresa (Cadastro de Fornecedor) que vai disputar este item antes de conectar o robô.' };
+  }
+  if (empresa.organizacao_id && item?.organizacaoId && empresa.organizacao_id !== item.organizacaoId) {
+    return { ok: false, status: 404, codigo: 'sem_fornecedor', mensagem: 'Empresa não encontrada.' };
+  }
+  if (empresa.ativo === false) {
+    return { ok: false, status: 409, codigo: 'fornecedor_inativo', mensagem: 'Esta empresa está desativada no Cadastro de Fornecedor.' };
+  }
+  if (soDigitos(empresa.cnpj).length !== 14) {
+    return { ok: false, status: 409, codigo: 'fornecedor_cnpj', mensagem: 'O CNPJ da empresa no Cadastro de Fornecedor está incompleto.' };
+  }
+  // Benefício da LC 123 (ME/EPP) nunca é presumido: só vale se o cadastro diz que a empresa é ME/EPP.
+  if (modo === 'lances' && ['me', 'epp'].includes(item?.nossoPorte) && !PORTES_ME_EPP.has(String(empresa.porte || '').toUpperCase())) {
+    return { ok: false, status: 409, codigo: 'porte_divergente', mensagem: 'O item está marcado como ME/EPP, mas o Cadastro de Fornecedor não declara esse porte. Ajuste o porte do item para "demais" ou o cadastro da empresa.' };
+  }
+  return { ok: true };
+}
+
+/** Foto da empresa e da credencial no momento em que a sessão foi aberta (auditoria). */
+export function snapshotFornecedor(empresa, { situacaoCredencial = null, loginMascarado = null, agora = new Date() } = {}) {
+  return {
+    empresa_id: empresa.id,
+    cnpj: soDigitos(empresa.cnpj),
+    razao_social: String(empresa.razao_social || '').trim(),
+    nome_fantasia: empresa.nome_fantasia || null,
+    porte: empresa.porte || null,
+    // A declaração ME/EPP nunca vai marcada por padrão: precisa de ação explícita na proposta.
+    declaracao_me_epp: false,
+    credencial_situacao: situacaoCredencial,
+    credencial_login: loginMascarado,
+    em: agora.toISOString(),
+  };
+}
+
+/**
+ * Procura o CNPJ esperado no texto da página do portal (logado).
+ * 'ok' achou o CNPJ esperado | 'divergente' só há outro(s) CNPJ | 'ausente' nenhum CNPJ na página.
+ */
+export function cnpjNaPagina(texto, cnpjEsperado) {
+  const alvo = soDigitos(cnpjEsperado);
+  // Só CNPJ formatado (00.000.000/0000-00, também alfanumérico) ou 14 dígitos seguidos.
+  const achados = (String(texto || '').toUpperCase().match(/\b[0-9A-Z]{2}\.[0-9A-Z]{3}\.[0-9A-Z]{3}\/[0-9A-Z]{4}-\d{2}\b|\b\d{14}\b/g) || [])
+    .map(soDigitos);
+  if (achados.includes(alvo)) return 'ok';
+  return achados.length ? 'divergente' : 'ausente';
+}

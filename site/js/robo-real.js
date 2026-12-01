@@ -218,6 +218,9 @@ window.LH = window.LH || {};
     return new Promise((resolver) => {
       let escolhido = null;
       const f = fasesDoPortal(i.plataforma, cred);
+      // Cadastro de Fornecedor: a empresa (CNPJ) em nome de quem o robô entra e disputa.
+      const empresas = (LH.repo?.empresas?.() || []).filter((e) => e.id);
+      const empresaSel = i.empresaId || (empresas.length === 1 ? empresas[0].id : '');
       LH.modal({
         titulo: 'Conectar ao pregão real',
         html: `<form class="form" onsubmit="return false">
@@ -226,6 +229,10 @@ window.LH = window.LH || {};
           ${f.monitorar ? '' : `<p class="nota nota--alerta">${icone('alerta')} <span>${f.situacao === 'aguardando_validacao' ? 'Sua conta neste portal ainda está em validação. Quando o portal aprovar, use <b>Testar login</b> no cofre.'
             : f.situacao === 'bloqueada' ? 'O último login foi recusado. Confira a senha no cofre e use <b>Testar login</b>.'
             : 'O acompanhamento ao vivo deste portal ainda não foi liberado: a sala de disputa está sendo mapeada. Enquanto isso, teste o login no cofre e use a <b>Sala Simulada</b>.'} Nenhum lance é enviado.</span></p>`}
+          <label class="campo"><span class="campo__rotulo">Empresa (Cadastro de Fornecedor)</span><select name="empresa" required>
+            <option value="">Escolha a empresa...</option>
+            ${empresas.map((e) => `<option value="${esc(e.id)}"${String(e.id) === String(empresaSel) ? ' selected' : ''}>${esc(e.razao)} · ${esc(e.cnpj)}</option>`).join('')}
+          </select></label>
           <div class="form__linha">
             <label class="campo"><span class="campo__rotulo">Nº do pregão / processo no portal</span><input name="pregao" required maxlength="120" value="${esc(i.pregaoRef || '')}" placeholder="ex.: 90012/2026"></label>
             <label class="campo"><span class="campo__rotulo">Lote / item</span><input name="lote" maxlength="40" value="${esc(i.loteRef || i.itemNumero || '')}"></label>
@@ -244,9 +251,10 @@ window.LH = window.LH || {};
             const erro = janela.querySelector('[data-erro]');
             const modo = f.modo.value;
             if (!fasesDoPortal(i.plataforma, cred).monitorar) { erro.textContent = 'Este portal ainda não pode ser conectado: veja as fases acima.'; erro.hidden = false; return; }
+            if (!f.empresa.value) { erro.textContent = 'Escolha a empresa que vai disputar (Cadastro de Fornecedor).'; erro.hidden = false; return; }
             if (!f.pregao.value.trim()) { erro.textContent = 'Informe o número do pregão.'; erro.hidden = false; return; }
             if (modo === 'lances' && !f.confirmo.checked) { erro.textContent = 'Confirme que o robô vai enviar lances reais.'; erro.hidden = false; return; }
-            escolhido = { pregao: f.pregao.value.trim(), lote: f.lote.value.trim() || undefined, modo, confirmo_lances_reais: modo === 'lances' ? true : undefined };
+            escolhido = { empresa_id: f.empresa.value, pregao: f.pregao.value.trim(), lote: f.lote.value.trim() || undefined, modo, confirmo_lances_reais: modo === 'lances' ? true : undefined };
             fechar();
           } },
         ],
@@ -319,6 +327,8 @@ window.LH = window.LH || {};
         this.h.falar(piso ? 'Preço mínimo atingido' : 'Robô (modo real)', ev.texto || '', 'robo-chat__msg--alerta', { itemId: id });
       } else if (ev.tipo === 'status') {
         this.h.falar('Sistema', ev.texto || '', 'robo-chat__msg--sistema', { itemId: id });
+      } else if (ev.tipo === 'decisao') {
+        this.h.falar('Robô (decisão)', ev.texto || '', 'robo-chat__msg--decisao', { itemId: id });
       }
     }
 
@@ -327,7 +337,7 @@ window.LH = window.LH || {};
       this.sessao = { ...this.sessao, ...s };
       const real = { sessaoId: s.id, modo: s.modo, status: s.status };
       if (s.status === 'pausado') { this.status = 'paused'; this.h.mudar(id, { status: 'paused', real }); }
-      else if (s.status === 'conectado' || s.status === 'iniciando') { if (this.status !== 'stopped_at_floor') this.status = 'running'; this.h.mudar(id, { status: this.status, real }); }
+      else if (s.status === 'conectado' || s.status === 'iniciando' || s.status === 'reconectando') { if (this.status !== 'stopped_at_floor') this.status = 'running'; this.h.mudar(id, { status: this.status, real, reconectando: s.status === 'reconectando' }); }
       else {
         // encerrada ou erro: desliga o tempo real e libera o item.
         const final = this.status === 'stopped_at_floor' ? 'stopped_at_floor' : 'idle';
@@ -379,7 +389,7 @@ window.LH = window.LH || {};
     if (!pedido) return;
     try {
       const { sessao } = await LH.nuvem.api('/api/robo/sessoes', { metodo: 'POST', corpo: { robo_item_id: i.id, ...pedido } });
-      h.mudar(i.id, { pregaoRef: pedido.pregao, loteRef: pedido.lote || null, nossoLance: null, melhorLance: null, fase: null, alertaPiso: null });
+      h.mudar(i.id, { empresaId: pedido.empresa_id, pregaoRef: pedido.pregao, loteRef: pedido.lote || null, nossoLance: null, melhorLance: null, fase: null, alertaPiso: null });
       const d = new DisputaRemota({ sessao, item: i, h });
       h.prender(i.id, d);
       h.falar('Sistema', `Modo real · ${LH.portaisRobo.de(i.plataforma).nome} · pregão ${pedido.pregao}${pedido.lote ? `, lote ${pedido.lote}` : ''} · ${pedido.modo === 'lances' ? 'robô dando lances' : 'só monitorando'}. Conectando...`, 'robo-chat__msg--sistema', { itemId: i.id });

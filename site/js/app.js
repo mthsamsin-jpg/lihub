@@ -21,6 +21,7 @@ window.LH = window.LH || {};
       { id: 'favoritas', rotulo: 'Licitações favoritas' },
     ] },
     { etapa: 2, id: 'robo', rotulo: 'Robô Turbo 2.0', icone: 'alvo' },
+    { id: 'disputas', rotulo: 'Central de Disputas', icone: 'chat', tag: 'Novo' },
     { etapa: 3, rotulo: 'Análise do edital', icone: 'brilho', filhos: [
       { id: 'ia/leitor', rotulo: 'Leitor de Edital IA' },
       { id: 'ia/dossie', rotulo: 'Dossiê Jurídico IA' },

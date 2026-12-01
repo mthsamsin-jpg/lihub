@@ -10,6 +10,7 @@
 //   lerSala()                     foto da sala agora: { fase, fimEm, lances[], mensagens[] }
 //   watchBids(callback)           acompanha a sala; chama callback(evento) a cada novidade
 //                                 e devolve uma função para parar de acompanhar
+//   conferirConta(cnpj)           a conta logada é da empresa esperada? 'ok' | 'divergente' | 'ausente'
 //   placeBid(valor)               envia UM lance (valor unitário, em reais)
 //   close()                       fecha tudo
 //
@@ -48,5 +49,7 @@ export class PortalAdapter {
   watchBids(callback) { throw new ErroAdaptador(`watchBids() não implementado para ${this.portal}.`); }
   // eslint-disable-next-line no-unused-vars
   async placeBid(valor) { throw new ErroAdaptador(`placeBid() não implementado para ${this.portal}.`); }
+  // eslint-disable-next-line no-unused-vars
+  async conferirConta(cnpj) { return 'ausente'; }
   async close() {}
 }

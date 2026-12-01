@@ -594,6 +594,10 @@ create table if not exists public.robo_itens (
   supplier_cost    numeric(18, 2) check (supplier_cost is null or supplier_cost >= 0), -- custo do fornecedor
   min_floor_price  numeric(18, 2) not null check (min_floor_price > 0),    -- piso de segurança
   decremento       numeric(18, 2) not null default 0.01 check (decremento >= 0.01),
+  -- Fase 2: modo de redução do lance. 'minima' = pelo decremento; 'percentual'/'valor_fixo'
+  -- cobrem mais agressivo (mas o decremento continua sendo o passo mínimo). reducao_valor em % ou R$.
+  reducao_tipo     text not null default 'minima' check (reducao_tipo in ('minima', 'percentual', 'valor_fixo')),
+  reducao_valor    numeric(18, 2) check (reducao_valor is null or reducao_valor > 0),
   intervalo_seg    int not null default 20 check (intervalo_seg between 0 and 600),
   bid_status       text not null default 'idle'
                    check (bid_status in ('idle', 'running', 'paused', 'stopped_at_floor')),
@@ -1670,7 +1674,7 @@ create table if not exists public.robo_sessoes (
   -- "monitorar": só lê a sala. "lances": o robô envia lances de verdade.
   modo            text not null default 'monitorar' check (modo in ('monitorar', 'lances')),
   status          text not null default 'iniciando'
-                  check (status in ('iniciando', 'conectado', 'pausado', 'erro', 'encerrada')),
+                  check (status in ('iniciando', 'conectado', 'reconectando', 'pausado', 'erro', 'encerrada')),
   erro            text check (erro is null or char_length(erro) <= 1000),
   iniciado_em     timestamptz not null default now(),
   atualizado_em   timestamptz not null default now(),
@@ -1687,13 +1691,41 @@ drop trigger if exists tocar_atualizado_em on public.robo_sessoes;
 create trigger tocar_atualizado_em before update on public.robo_sessoes
   for each row execute function public.tocar_atualizado_em();
 
+-- Vínculo com o Cadastro de Fornecedor (atualizar-robo-fornecedor.sql).
+alter table public.robo_itens add column if not exists empresa_id uuid;
+alter table public.robo_itens drop constraint if exists robo_itens_empresa_fk;
+-- Chave composta: a empresa precisa ser da MESMA organização do item.
+alter table public.robo_itens add constraint robo_itens_empresa_fk
+  foreign key (empresa_id, organizacao_id) references public.empresas (id, organizacao_id) on delete set null (empresa_id);
+
+alter table public.robo_sessoes add column if not exists empresa_id uuid;
+alter table public.robo_sessoes add column if not exists empresa_snapshot jsonb;
+alter table public.robo_sessoes drop constraint if exists robo_sessoes_empresa_fk;
+alter table public.robo_sessoes add constraint robo_sessoes_empresa_fk
+  foreign key (empresa_id, organizacao_id) references public.empresas (id, organizacao_id) on delete set null (empresa_id);
+alter table public.robo_sessoes drop constraint if exists robo_sessoes_empresa_snapshot;
+alter table public.robo_sessoes add constraint robo_sessoes_empresa_snapshot
+  check (empresa_snapshot is null or (jsonb_typeof(empresa_snapshot) = 'object'
+         and pg_column_size(empresa_snapshot) <= 8192
+         and coalesce((empresa_snapshot ->> 'declaracao_me_epp')::boolean, false) = false));
+
+-- Snapshot coerente: sessão com empresa sempre tem a foto, e a foto tem CNPJ completo.
+alter table public.robo_sessoes drop constraint if exists robo_sessoes_empresa_snapshot_coerente;
+alter table public.robo_sessoes add constraint robo_sessoes_empresa_snapshot_coerente
+  check ((empresa_id is null or empresa_snapshot is not null)
+         and (empresa_snapshot is null or (empresa_snapshot ->> 'cnpj') ~ '^[0-9A-Z]{12}[0-9]{2}$'));
+
+-- Índices das chaves estrangeiras (exclusão de empresa e filtros por fornecedor).
+create index if not exists robo_itens_empresa_idx on public.robo_itens (empresa_id) where empresa_id is not null;
+create index if not exists robo_sessoes_empresa_idx on public.robo_sessoes (empresa_id) where empresa_id is not null;
+
 -- Eventos ao vivo da sala ---------------------------------------------------------
 create table if not exists public.auction_live_bids (
   id              bigint generated always as identity primary key,
   sessao_id       uuid not null references public.robo_sessoes (id) on delete cascade,
   organizacao_id  uuid not null references public.organizacoes (id) on delete cascade,
   robo_item_id    uuid not null references public.robo_itens (id) on delete cascade,
-  tipo            text not null check (tipo in ('lance', 'fase', 'mensagem', 'status', 'alerta')),
+  tipo            text not null check (tipo in ('lance', 'fase', 'mensagem', 'status', 'alerta', 'decisao')),
   autor           text check (autor is null or char_length(autor) <= 200),
   porte           text check (porte is null or porte in ('me', 'epp', 'demais', 'nos')),
   valor           numeric(18, 2) check (valor is null or valor > 0),

@@ -18,6 +18,7 @@ import { configCiclo, roboLiberado } from './pagamentos/ciclo.js';
 import { criarLogEstruturado } from './services/collectors/log.js';
 import { fecharAbandonadas } from './services/collectors/execucoes.js';
 import { timingSafeEqual } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
 import { atualizarCapag } from './capag/atualizar.js';
 import { criarClienteAdmin, criarClienteDoUsuario } from './supabase.js';
 import { criarLog } from './util.js';
@@ -25,6 +26,9 @@ import { criarCofre } from './cofre.js';
 import { ligarModoReal } from './api/modo-real.js';
 import { ligarPncpAoVivo } from './api/pncp-ao-vivo.js';
 import { criarGerenciador } from '../worker/gerenciador.js';
+import { criarVigiaPropostas } from '../worker/vigia-propostas.js';
+import { BllAdapter } from '../worker/adaptadores/BllAdapter.js';
+import { canaisDoAmbiente } from '../worker/notificacoes.js';
 import { coletarResultados } from './mercado/coletar.js';
 import { descobrirRetro, dentroDaJanela, termosRetro } from './mercado/retro.js';
 import { avisarRadares, enviadorDoAmbiente } from './radar/avisos.js';
@@ -113,6 +117,14 @@ ligarModoReal(app, {
   navegadorDisponivel: async () => { try { await import('playwright'); return true; } catch { return false; } },
 });
 
+// Durabilidade (Fase 4): no boot, sessões que ficaram "ativas" no banco são fantasmas
+// (o processo que as tocava morreu no reinício). Reconcilia: marca erro e libera o item.
+if (gerenciadorReal) {
+  gerenciadorReal.reconciliarAoIniciar()
+    .then((n) => { if (n) log.aviso(`Robô: ${n} sessão(ões) interrompida(s) por reinício foram reconciliadas.`); })
+    .catch((e) => log.erro(`Robô (reconciliar no boot): ${e.message}`));
+}
+
 // Janela do Robô Turbo 2.0: a cada minuto, fecha as sessões reais de quem saiu da janela
 // (src/pagamentos/ciclo.js). A API e o banco também recusam o robô fora da janela.
 if (gerenciadorReal) {
@@ -125,6 +137,23 @@ if (gerenciadorReal) {
       if (n) log.info(`Robô: ${n} sessão(ões) encerrada(s) no fim da janela do ciclo.`);
     } catch (e) { log.erro(`Robô (janela do ciclo): ${e.message}`); }
   }, 60_000).unref();
+}
+
+// Vigia de propostas (ROBO_VIGIA_PROPOSTAS=sim): lê a página "Propostas" da BLL de cada
+// credencial credencial_ok e avisa por e-mail quando uma disputa está marcada, chegando ou começou.
+// Só leitura do portal. Horário: ROBO_VIGIA_CRON (padrão a cada 15 min, 6h-21h, seg-sáb).
+if (cofre && (process.env.ROBO_VIGIA_PROPOSTAS || '').toLowerCase() === 'sim') {
+  const logVigia = criarLog('vigia');
+  const vigia = criarVigiaPropostas({
+    admin, cofre, canais: canaisDoAmbiente(), log: logVigia,
+    arquivoEstado: fileURLToPath(new URL('../.dados/vigia-propostas.json', import.meta.url)),
+    criarAdaptador: (credencial) => new BllAdapter({
+      credencial, carregarPlaywright: () => import('playwright'), headless: true,
+      executavel: config.roboReal.executavel, log: logVigia,
+    }),
+  });
+  agendarCron(process.env.ROBO_VIGIA_CRON || '*/15 6-21 * * 1-6', () => vigia.verificar(), { log: logVigia });
+  logVigia.info('Vigia de propostas ligado (BLL).');
 }
 
 const logColeta = criarLogEstruturado('coleta');

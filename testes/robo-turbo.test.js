@@ -197,3 +197,45 @@ test('BLL: senha pelo teclado virtual (cada botão "a ou b", ordem muda a cada c
   assert.throws(() => teclasDaSenha('ab12', teclas), /numérica/);
   assert.throws(() => teclasDaSenha('1', ['0 ou 2']), /não mostrou o dígito 1/);
 });
+
+test('Disputa: anuncia a decisão de espera (vencendo) e não repete', async () => {
+  const { Disputa } = await import('../src/robo/motor.js');
+  const decisoes = [];
+  let fila = [{ tipo: 'lance', autor: 'F2', valor: 95 }];
+  let espera = null;
+  const sala = {
+    enviarLance: async () => {},
+    empurrar(ev) { if (espera) { const r = espera; espera = null; r(ev); } else fila.push(ev); },
+    proximoEvento() { return fila.length ? Promise.resolve(fila.shift()) : new Promise((r) => { espera = r; }); },
+    fechar() { this.empurrar({ tipo: 'encerrada' }); },
+  };
+  // nossoLance 94,99 já cobre o concorrente 95: a decisão é "vencendo".
+  const d = new Disputa({ sala, piso: 90, teto: 100, decremento: 0.01, nossoLance: 94.99, aoDecisao: (m) => decisoes.push(m) });
+  const p = d.iniciar();
+  sala.empurrar({ tipo: 'lance', autor: 'F3', valor: 96 }); // continua vencendo: NÃO repete o aviso
+  sala.fechar();
+  await p;
+  assert.equal(decisoes.at(-1), 'vencendo');
+  assert.equal(decisoes.filter((m) => m === 'vencendo').length, 1, 'não repete "vencendo" enquanto o motivo não muda');
+  for (let i = 1; i < decisoes.length; i += 1) assert.notEqual(decisoes[i], decisoes[i - 1], 'nunca dois iguais seguidos');
+});
+
+test('Disputa: fora da fase de lances anuncia "fase"', async () => {
+  const { Disputa, FASES } = await import('../src/robo/motor.js');
+  const decisoes = [];
+  let fila = []; let espera = null;
+  const sala = {
+    enviarLance: async () => {},
+    empurrar(ev) { if (espera) { const r = espera; espera = null; r(ev); } else fila.push(ev); },
+    proximoEvento() { return fila.length ? Promise.resolve(fila.shift()) : new Promise((r) => { espera = r; }); },
+    fechar() { this.empurrar({ tipo: 'encerrada' }); },
+  };
+  const d = new Disputa({ sala, piso: 90, teto: 100, decremento: 0.01 });
+  d.fase = FASES.HABILITACAO;
+  d.eventos.aoDecisao = (m) => decisoes.push(m);
+  const p = d.iniciar();
+  sala.empurrar({ tipo: 'lance', autor: 'F2', valor: 95 });
+  sala.fechar();
+  await p;
+  assert.ok(decisoes.includes('fase'), 'avisa que está fora da fase de lances');
+});

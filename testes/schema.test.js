@@ -606,3 +606,33 @@ test('propostas: numeração única por organização, sem repetir depois de exc
   assert.equal(foto.extras.empresa.banco, 'Banco 1');
   assert.equal(foto.extras.empresa.id, emp);
 });
+
+test('robô x Cadastro de Fornecedor: empresa da mesma organização, snapshot e ME/EPP desmarcada', async () => {
+  // Fornecedor de teste na organização B (gravado pelo dono, como pela tela).
+  const emp = await como(ids.b, `insert into public.empresas (organizacao_id, cnpj, razao_social, porte)
+    values ($1, '60.320.593/0001-03', 'SARAY LIMA GIVIGI', 'ME') returning id, cnpj`, [ids.orgB]);
+  const empB = emp.rows[0].id;
+  assert.equal(emp.rows[0].cnpj, '60320593000103');
+  // Itens gravados como servidor (a política exige plano com o robô liberado).
+  const item = await db.query(`insert into public.robo_itens (organizacao_id, descricao, max_price, min_floor_price, plataforma, empresa_id)
+    values ($1, 'Item teste', 10, 5, 'bll', $2) returning id`, [ids.orgB, empB]);
+  const itemB = item.rows[0].id;
+  // Acesso cruzado: item de outra organização não pode apontar para empresa da B.
+  const outra = await db.query(`insert into public.organizacoes (nome) values ('Outra organização') returning id`);
+  const itemA = await db.query(`insert into public.robo_itens (organizacao_id, descricao, max_price, min_floor_price, plataforma)
+    values ($1, 'Item de outra organização', 10, 5, 'bll') returning id`, [outra.rows[0].id]);
+  await assert.rejects(db.query(`update public.robo_itens set empresa_id = $1 where id = $2`, [empB, itemA.rows[0].id]), /robo_itens_empresa_fk/);
+  // Sessões: só o servidor grava; o navegador não.
+  const sessao = (snap) => db.query(`insert into public.robo_sessoes (organizacao_id, robo_item_id, user_id, portal, pregao_ref, empresa_id, empresa_snapshot)
+    values ($1, $2, $3, 'bll', '1/2026', $4, $5)`, [ids.orgB, itemB, ids.b, empB, snap]);
+  await assert.rejects(sessao(null), /robo_sessoes_empresa_snapshot_coerente/);
+  await assert.rejects(sessao({ cnpj: '60320593000103', declaracao_me_epp: true }), /robo_sessoes_empresa_snapshot/);
+  await assert.rejects(sessao({ cnpj: '123', declaracao_me_epp: false }), /robo_sessoes_empresa_snapshot_coerente/);
+  await sessao({ cnpj: '60320593000103', razao_social: 'SARAY LIMA GIVIGI', declaracao_me_epp: false });
+  await assert.rejects(como(ids.b, `insert into public.robo_sessoes (organizacao_id, robo_item_id, user_id, portal, pregao_ref)
+    values ($1, $2, $3, 'bll', 'x')`, [ids.orgB, itemB, ids.b]), /permission denied/);
+  // Excluir a empresa não apaga o histórico: a sessão fica com o snapshot.
+  await db.query(`delete from public.empresas where id = $1`, [empB]);
+  const r = await db.query(`select empresa_id, empresa_snapshot->>'razao_social' as razao from public.robo_sessoes where robo_item_id = $1`, [itemB]);
+  assert.deepEqual(r.rows[0], { empresa_id: null, razao: 'SARAY LIMA GIVIGI' });
+});
