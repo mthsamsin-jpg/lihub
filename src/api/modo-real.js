@@ -7,6 +7,7 @@
 //   POST   /api/portais/credenciais/:portal/situacao   o usuário avisa: conta em análise no portal (ou desfaz)
 //   POST   /api/robo/sessoes                     conecta um item a um pregão real (monitorar ou dar lances)
 //   POST   /api/robo/sessoes/:id/:acao           pausar | retomar | parar | limites
+//   POST   /api/robo/emergencia                  { acao: 'pausar' | 'parar' } TODAS as sessões das organizações do usuário
 import { bodyLimit } from 'hono/body-limit';
 import * as z from 'zod/v4';
 import { ErroCofre, mascararLogin, validarCertificado } from '../cofre.js';
@@ -164,6 +165,21 @@ export function ligarModoReal(app, { admin, cofre, gerenciador, navegadorDisponi
       const item = await itemDoMembro(c, p.robo_item_id);
       const sessao = await gerenciador.iniciar({ usuario: c.get('usuario'), item, pregao: p.pregao, lote: p.lote, modo: p.modo, empresaId: p.empresa_id || null });
       return c.json({ sessao }, 201);
+    } catch (e) { return responderErro(c, e); }
+  });
+
+  // Parada de emergência (Parte 10). Sem o modo real ligado, responde 0 afetadas (nada a parar).
+  app.post('/api/robo/emergencia', async (c) => {
+    try {
+      const { acao } = await lerJson(c, z.object({ acao: z.enum(['pausar', 'parar']).default('pausar') }));
+      if (!gerenciador) return c.json({ afetadas: 0, falhas: [] });
+      const { data, error } = await admin.from('membros').select('organizacao_id').eq('user_id', c.get('usuario').id);
+      if (error) return c.json({ erro: 'Não consegui ler as suas organizações.' }, 500);
+      const r = await gerenciador.emergencia((data || []).map((m) => m.organizacao_id), acao);
+      for (const m of data || []) {
+        try { await admin.from('robo_acoes').insert({ organizacao_id: m.organizacao_id, user_id: c.get('usuario').id, origem: 'usuario', acao: acao === 'parar' ? 'emergencia_parar' : 'emergencia_pausar', depois: { afetadas: r.afetadas } }); } catch { /* histórico opcional */ }
+      }
+      return c.json(r);
     } catch (e) { return responderErro(c, e); }
   });
 

@@ -788,6 +788,13 @@ window.LH = window.LH || {};
       if (error) throw erroBanco(error, 'Não consegui ler o histórico do robô');
       return (data || []).map((r) => ({ id: `db-${r.id}`, licitacaoId: r.disputa_ref || '', dataHora: r.criado_em, origem: r.origem, acao: r.acao, antes: r.antes, depois: r.depois }));
     },
+    /** Auditoria do modo real: eventos gravados pelo worker (lances, fases, mensagens, decisões). */
+    async roboEventos(roboItemId) {
+      const { data, error } = await db().from('auction_live_bids').select('tipo, autor, porte, valor, fase, texto, criado_em')
+        .eq('robo_item_id', roboItemId).order('id', { ascending: false }).limit(1000);
+      if (error) throw erroBanco(error, 'Não consegui ler a auditoria do robô');
+      return data || [];
+    },
     async roboItens() {
       const { data, error } = await db().from('robo_itens').select('*').eq('organizacao_id', ctx().organizacao.id).order('criado_em');
       if (error?.code === '42P01' || error?.code === 'PGRST205') throw new Error('Falta a tabela do Robô Turbo 2.0: rode o supabase/atualizar-robo.sql no Supabase.');
@@ -1076,6 +1083,7 @@ window.LH = window.LH || {};
     // Robô Turbo 2.0 (demonstração: neste navegador)
     roboItens: async () => LH.estado.obter('robo') || [],
     roboHistorico: async () => [],
+    roboEventos: async () => [],
     // Demonstração: sem banco. Os fechamentos da sala simulada ficam no robo-ao-vivo (local).
     roboFechamentos: async () => [],
     alertasRobo: async () => ({ email: false, enderecoEmail: 'voce@empresa.com.br', ...(LH.estado.obter('alertasRobo') || {}) }),

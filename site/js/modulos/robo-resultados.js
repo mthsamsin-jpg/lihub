@@ -202,6 +202,7 @@ window.LH = window.LH || {};
           <div class="robo-abas" role="tablist" aria-label="Resultados do robô">
             <button type="button" role="tab" class="robo-aba ativo" id="res-aba-resultados" aria-controls="res-painel" aria-selected="true" tabindex="0" data-res-aba="resultados">${icone('grafico')} Ganhos e margem</button>
             <button type="button" role="tab" class="robo-aba" id="res-aba-historico" aria-controls="res-painel" aria-selected="false" tabindex="-1" data-res-aba="historico">${icone('relogio')} Histórico de ações</button>
+            <button type="button" role="tab" class="robo-aba" id="res-aba-auditoria" aria-controls="res-painel" aria-selected="false" tabindex="-1" data-res-aba="auditoria">${icone('escudo')} Auditoria do robô</button>
           </div>
           <div data-res-corpo id="res-painel" role="tabpanel" aria-labelledby="res-aba-resultados" tabindex="0">${LH.carregando('Apurando resultados...')}</div>
         </div>`,
@@ -220,6 +221,7 @@ window.LH = window.LH || {};
 
       const desenhar = () => {
         const { apuracao } = D();
+        if (aba === 'auditoria') { desenharAuditoria(); return; }
         if (aba === 'historico') {
           // Modo real: o histórico da organização vem do banco (robo_acoes); sem tabela, o local.
           const regs = acoesBanco || D().historico.listar();
@@ -243,6 +245,30 @@ window.LH = window.LH || {};
         corpo._visiveis = visiveis;
         corpo._grupos = D().realinhada ? gruposGanhos(itens) : [];
       };
+
+      // --- Auditoria (Parte 10): cada decisão, lance, fase e mensagem do item ---
+      let auditItem = LH.roboAoVivo.lista()[0]?.id || '';
+      let auditLinhas = [];
+      const desenharAuditoria = async () => {
+        const SR = D().segurancaRobo;
+        const itensRobo = LH.roboAoVivo.lista();
+        if (!SR || !itensRobo.length) { corpo.innerHTML = LH.vazio('escudo', 'Nada para auditar', 'Os itens do robô aparecem aqui com cada decisão tomada.'); return; }
+        corpo.innerHTML = LH.carregando('Lendo a auditoria...');
+        const local = LH.roboAoVivo.auditoria(auditItem);
+        let real = [];
+        if (LH.repo.modo === 'real') { try { real = (await LH.repo.roboEventos(auditItem)).map(SR.deEventoReal); } catch (e) { LH.aviso(e.message, 'alerta'); } }
+        auditLinhas = [...real, ...local].sort((a, b) => String(b.dataHora).localeCompare(String(a.dataHora)));
+        const dec = (v) => (v == null ? '—' : LH.fmt.moeda(v));
+        const linhas = auditLinhas.slice(0, 500).map((l) => `<tr${l.tipo === 'emergencia' ? ' class="robo-res__risco"' : ''}><td>${esc(dataHora(l.dataHora))}</td><td>${esc(SR.ROTULO[l.tipo] || l.tipo)}${l.autor ? ` <small class="fraco">${esc(l.autor)}</small>` : ''}</td><td>${dec(l.valor)}</td><td>${dec(l.piso)}</td><td>${esc(SR.textoMotivo(l.motivo) || l.texto || '')}</td></tr>`).join('');
+        corpo.innerHTML = `<div class="robo-res__barra">
+            <label class="campo" style="grid-auto-flow:column;align-items:center;gap:8px"><span class="campo__rotulo">Item</span>
+              <select data-audit-item>${itensRobo.map((x) => `<option value="${esc(x.id)}"${x.id === auditItem ? ' selected' : ''}>${esc(x.descricao.slice(0, 60))}</option>`).join('')}</select></label>
+            <button type="button" class="btn btn--pequeno" data-res-csv="auditoria" ${auditLinhas.length ? '' : 'disabled'}>${icone('baixar')} Exportar CSV</button></div>
+          ${auditLinhas.length ? `<div class="tabela-rolagem"><table class="tabela robo-res__tabela"><thead><tr><th>Quando</th><th>Tipo</th><th>Valor</th><th>Piso vigente</th><th>Motivo / texto</th></tr></thead><tbody>${linhas}</tbody></table></div>`
+            : LH.vazio('escudo', 'Sem registros para este item', 'Inicie o robô (na Sala Simulada ou no modo real) para registrar as decisões.')}
+          <p class="fraco" style="font-size:.76rem">${icone('info')} ${LH.repo.modo === 'real' ? 'Modo real: eventos gravados pelo servidor + registros desta tela.' : 'Sala simulada: registros guardados neste navegador.'}</p>`;
+      };
+      corpo.addEventListener('change', (e) => { const s = e.target.closest('[data-audit-item]'); if (s) { auditItem = s.value; desenharAuditoria(); } });
 
       const trocarAba = (a) => {
         aba = a.dataset.resAba;
@@ -295,6 +321,7 @@ window.LH = window.LH || {};
         if (pr) { LH.roboTriagem.prazos.remover(pr.dataset.prazoRemover); desenhar(); return; }
         const c = e.target.closest('[data-res-csv]');
         if (c) {
+          if (c.dataset.resCsv === 'auditoria') { baixar(`auditoria-robo-${hoje()}.csv`, D().segurancaRobo.exportarAuditoriaCsv(auditLinhas)); return; }
           if (c.dataset.resCsv === 'historico') baixar(`historico-robo-${hoje()}.csv`, D().historico.exportarCsv(acoesBanco || D().historico.listar()));
           else baixar(`resultados-robo-${hoje()}.csv`, D().apuracao.exportarCsv(corpo._visiveis || []));
         }

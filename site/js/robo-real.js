@@ -218,6 +218,8 @@ window.LH = window.LH || {};
     return new Promise((resolver) => {
       let escolhido = null;
       const f = fasesDoPortal(i.plataforma, cred);
+      // Parte 10: simulação antes do real (mesmos limites); sem o domínio, não bloqueia.
+      const ensaio = LH.roboAoVivo?.ensaio?.(i) || { ok: true };
       // Cadastro de Fornecedor: a empresa (CNPJ) em nome de quem o robô entra e disputa.
       const empresas = (LH.repo?.empresas?.() || []).filter((e) => e.id);
       const empresaSel = i.empresaId || (empresas.length === 1 ? empresas[0].id : '');
@@ -239,7 +241,7 @@ window.LH = window.LH || {};
           </div>
           <fieldset class="robo-conectar__modos">
             <label class="campo--check"><input type="radio" name="modo" value="monitorar" checked><span><b>Só monitorar</b>: o robô acompanha a sala ao vivo (lances, fases, chat) e não envia nada. Recomendado para começar.</span></label>
-            <label class="campo--check${f.lances ? '' : ' campo--travado'}"><input type="radio" name="modo" value="lances" ${f.lances ? '' : 'disabled'}><span><b>Robô dá lances de verdade</b>: cobre a praça por ${moeda(i.decremento ?? 0.01)}, entre o mínimo de ${moeda(i.piso)} e o teto de ${moeda(i.teto)}.${f.lances ? ' Nas primeiras disputas, só itens de valor baixo.' : ' <i>(travado até a fase 3)</i>'}</span></label>
+            <label class="campo--check${f.lances && ensaio.ok ? '' : ' campo--travado'}"><input type="radio" name="modo" value="lances" ${f.lances && ensaio.ok ? '' : 'disabled'}><span><b>Robô dá lances de verdade</b>: cobre a praça por ${moeda(i.decremento ?? 0.01)}, entre o mínimo de ${moeda(i.piso)} e o teto de ${moeda(i.teto)}.${!f.lances ? ' <i>(travado até a fase 3)</i>' : !ensaio.ok ? ` <i>(travado: ${esc(ensaio.motivo)})</i>` : ' Nas primeiras disputas, só itens de valor baixo.'}</span></label>
           </fieldset>
           <label class="campo--check robo-conectar__confirma" data-confirma hidden><input type="checkbox" name="confirmo"><span>Entendo que o robô vai <b>enviar lances reais</b> no portal, em nome da empresa, e que posso parar a qualquer momento.</span></label>
           <p class="texto-perigo" data-erro hidden></p>
@@ -253,6 +255,7 @@ window.LH = window.LH || {};
             if (!fasesDoPortal(i.plataforma, cred).monitorar) { erro.textContent = 'Este portal ainda não pode ser conectado: veja as fases acima.'; erro.hidden = false; return; }
             if (!f.empresa.value) { erro.textContent = 'Escolha a empresa que vai disputar (Cadastro de Fornecedor).'; erro.hidden = false; return; }
             if (!f.pregao.value.trim()) { erro.textContent = 'Informe o número do pregão.'; erro.hidden = false; return; }
+            if (modo === 'lances' && !ensaio.ok) { erro.textContent = ensaio.motivo; erro.hidden = false; return; }
             if (modo === 'lances' && !f.confirmo.checked) { erro.textContent = 'Confirme que o robô vai enviar lances reais.'; erro.hidden = false; return; }
             escolhido = { empresa_id: f.empresa.value, pregao: f.pregao.value.trim(), lote: f.lote.value.trim() || undefined, modo, confirmo_lances_reais: modo === 'lances' ? true : undefined };
             fechar();

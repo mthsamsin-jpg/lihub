@@ -113,8 +113,41 @@ window.LH = window.LH || {};
     registrar({ licitacaoId: i.id, origem: 'sistema', acao: 'disputa_encerrada', antes: null, depois: { vencemos, preco, simulada: true } });
   }
 
+  // --- Segurança (Fase 2 · Parte 10): auditoria local e simulação antes do real ----------
+  const SR = () => LH.dominio?.segurancaRobo;
+  let segDono = null; let ensaiosInst = null; let auditoriaInst = null;
+  const seg = () => {
+    const p = persistSim();
+    const dono = LH.nuvem?.usuario?.id || 'local';
+    if (!SR() || !p) return null;
+    if (segDono !== dono) { segDono = dono; ensaiosInst = SR().criarEnsaios(p); auditoriaInst = SR().criarAuditoria(p); }
+    return { ensaios: ensaiosInst, auditoria: auditoriaInst };
+  };
+  const auditar = (id, linha) => { try { seg()?.auditoria.registrar(id, linha); } catch { /* auditoria nunca derruba o robô */ } };
+
   const api = {
     INTERVALO_SIMULACAO_MS,
+    /** Linhas de auditoria locais do item (mais recente primeiro). */
+    auditoria: (id) => seg()?.auditoria.listar(id) || [],
+    /** Simulação antes do real: { ok, motivo }. */
+    ensaio: (i) => seg()?.ensaios.situacao(i) || { ok: true },
+    /**
+     * PARADA DE EMERGÊNCIA: pausa (ou para) todos os robôs desta tela e, no modo real,
+     * todas as sessões da organização no servidor. Devolve quantos foram afetados aqui.
+     */
+    async emergencia(acao = 'pausar') {
+      const alvo = api.vivos().filter((x) => x.status === 'running' || (acao === 'parar' && x.status === 'paused'));
+      for (const x of alvo) {
+        if (acao === 'parar') api.parar(x.id); else api.pausar(x.id);
+        auditar(x.id, { tipo: 'emergencia', texto: acao === 'parar' ? 'parada de emergência: robô parado' : 'parada de emergência: robô pausado' });
+      }
+      registrar({ licitacaoId: '', acao: acao === 'parar' ? 'emergencia_parar' : 'emergencia_pausar', depois: { afetados: alvo.length } });
+      let servidor = null;
+      if (LH.repo?.modo === 'real' && LH.nuvem?.api) {
+        try { servidor = await LH.nuvem.api('/api/robo/emergencia', { metodo: 'POST', corpo: { acao } }); } catch (e) { servidor = { erro: e.message }; }
+      }
+      return { locais: alvo.length, servidor };
+    },
     /** Fechamentos guardados da sala simulada (só deste navegador). */
     fechamentosSimulados: () => persistSim()?.obter('robo:fechamentos-simulados', []) || [],
     ouvir(fn) { ouvintes.add(fn); return () => ouvintes.delete(fn); },
@@ -202,6 +235,7 @@ window.LH = window.LH || {};
         // "Monitorar" (feed) ou piso = teto: a sala simulada roda, mas o robô não dá lances.
         observar: monitorando,
         aoFase: (fase, ev) => {
+          auditar(id, { tipo: 'fase', texto: `fase: ${fase}` });
           mudar(id, { fase, fimEm: ev.fimEm ?? null });
           if (fase === 'negociacao' && d.ranking()[0]?.autor === 'nos') {
             LH.aviso(`Negociação aberta: o pregoeiro pede contraproposta · ${nome}`, 'alerta');
@@ -212,6 +246,7 @@ window.LH = window.LH || {};
         aoAviso: (texto) => falar('Robô (nós)', texto, 'robo-chat__msg--alerta', { itemId: id }),
         // Fase 1: transparência da decisão — por que o robô não está cobrindo agora.
         aoDecisao: (motivo) => {
+          auditar(id, { tipo: 'decisao', motivo, piso: pisoEfetivo(item(id) || i), teto: i.teto });
           const textos = {
             vencendo: `Em 1º lugar: aguardando alguém cobrir para responder · ${nome}`,
             sem_concorrente: `Sem concorrência ainda: o robô aguarda para reagir · ${nome}`,
@@ -226,15 +261,20 @@ window.LH = window.LH || {};
             const x = item(id);
             const venceu = x && x.nossoLance != null && x.nossoLance <= (x.melhorLance ?? Infinity);
             if (x) guardarFechamentoSimulado(x, !!venceu);
+            // Simulação completa com o robô disputando de verdade (não só observando): libera o real.
+            if (x && !monitorando) { try { seg()?.ensaios.registrar(x); } catch { /* sem armazenamento */ } }
+            auditar(id, { tipo: 'status', texto: `disputa encerrada (${venceu ? 'terminamos na frente' : 'não ficamos com o melhor lance'})` });
             falar('Sistema', `Disputa encerrada · ${nome}. ${venceu ? 'Terminamos na frente.' : 'Não ficamos com o melhor lance.'}`, 'robo-chat__msg--sistema', { itemId: id });
           }
         },
         aoLance: (v, motivo) => {
+          auditar(id, { tipo: 'lance', valor: v, piso: pisoEfetivo(item(id) || i), teto: i.teto, motivo: motivo || null });
           mudar(id, { nossoLance: v });
           falar('Robô (nós)', motivo === 'fuga_empate' ? `Lance para sair da faixa de 5% da ME/EPP · ${nome}` : nome, 'robo-chat__msg--nos',
             { porte: i.nossoPorte || 'demais', posicao: posicaoDe('nos'), valor: v, quantidade: qtd, itemId: id });
         },
         aoConcorrente: (v, autor, porte) => {
+          auditar(id, { tipo: 'concorrente', valor: v, autor });
           mudar(id, { melhorLance: d.melhorConcorrente });
           falar(autor, nome, '', { porte: porte || 'demais', posicao: posicaoDe(autor), valor: v, quantidade: qtd, itemId: id });
         },

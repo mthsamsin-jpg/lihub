@@ -13,7 +13,7 @@
 | 7. Biblioteca de catálogos | **Concluída** (01/12/2026) |
 | 8. Cadastro de proposta + Excel | **Concluída** (01/12/2026) |
 | 9. Envio ao portal | **Concluída em simulação** (01/12/2026); real bloqueado até mapear |
-| 10. Robô de lance | Próxima |
+| 10. Robô de lance | **Concluída** (01/12/2026) · Fase 2 encerrada |
 
 ## Mapeamento do projeto
 
@@ -78,7 +78,7 @@ Observação sobre `paraCentavos`: um texto **com vírgula** é lido no formato 
 ## Saúde
 | Verificação | Antes | Depois da Parte 1 |
 |---|---|---|
-| Testes | 227/227 | 235/235 (Parte 1) · 253/253 (Parte 2) · 265/265 (Parte 3) · 266/266 (tabela robo_acoes) · 272/272 (Parte 4) · 273/273 (Parte 5) · 282/282 (Parte 6) · 288/288 (Parte 7) · 295/295 (Parte 8) · 306/306 (Parte 9) |
+| Testes | 227/227 | 235/235 (Parte 1) · 253/253 (Parte 2) · 265/265 (Parte 3) · 266/266 (tabela robo_acoes) · 272/272 (Parte 4) · 273/273 (Parte 5) · 282/282 (Parte 6) · 288/288 (Parte 7) · 295/295 (Parte 8) · 306/306 (Parte 9) · 312/312 (Parte 10) |
 | Lint / typecheck / build | não existem | não existem |
 | `node --check` (domínio) | — | ok |
 
@@ -251,7 +251,26 @@ LH.dominio.mensagens.classificarEvento(eventoDisputa, identidadeEmpresa);  // pu
 | `.env.exemplo`, `docs/PORTAIS-E-PROPOSTA.md` | `PROPOSTA_ENVIO_REAL` (vazio) e o roteiro para mapear |
 | `testes/envio-portal.test.js` | 11 testes (regras, simulador e rota com banco falso) |
 
-## Próxima parte: Parte 10 (robô de lance)
-- **Já existe bastante:** motor com travas (`site/js/robo-motor.js`, `src/robo/motor.js`: piso intransponível, margem mínima, decremento, intervalo, LC 123), sala simulada, modo real com sessões (`worker/sessao.js`, `gerenciador.js`), `confirmo_lances_reais` na API e nenhum portal com lances validados (`validado: false`).
-- **Pedido da visão:** travas rígidas (nunca abaixo do mínimo), **parada de emergência**, **simulação** e **auditoria**. Conferir o que falta: existe `pausarTodos` (pausa de emergência na tela)? há botão global e no mini player? a auditoria de cada decisão está em `robo_eventos`/`auction_live_bids`? há teste de "nunca abaixo do piso" com valores extremos e arredondamento?
-- **Cuidados:** nada de lance real sem portal validado + confirmação. Revisar sem reescrever o motor.
+## Parte 10: concluída
+
+**Revisão:** o motor já tinha a trava do piso em 3 camadas (decisão no motor, de novo antes do `placeBid` em `worker/sessao.js` e o gatilho `robo_conferir_lance` no banco), margem mínima, decremento, intervalo, LC 123, "só monitorar", sala simulada e a auditoria do modo real em `auction_live_bids`. **O motor não foi alterado.**
+
+**Arquivos**
+| Arquivo | O que faz |
+|---|---|
+| `site/js/dominio/seguranca-robo.js` | `assinaturaLimites`, `criarEnsaios` (**simulação antes do real**: mesmos limites em centavos), `criarAuditoria` (local, limite 1.000), `deEventoReal` (auction_live_bids → linha), `exportarAuditoriaCsv` |
+| `worker/gerenciador.js` | `emergenciaNasSessoes` (puro, testado) + `gerenciador.emergencia(orgs, acao)` |
+| `src/api/modo-real.js` | `POST /api/robo/emergencia` `{ acao: 'pausar' \| 'parar' }`: todas as sessões das organizações do usuário; histórico `emergencia_pausar`/`emergencia_parar` |
+| `site/js/robo-ao-vivo.js` | Auditoria de cada lance, lance concorrente, decisão, fase e encerramento (sala simulada); registra o ensaio ao fim de uma simulação com o robô disputando; `api.emergencia()`, `api.auditoria(id)`, `api.ensaio(item)` |
+| `site/js/robo-real.js` | "Robô dá lances de verdade" travado até haver simulação com os mesmos limites (com o motivo) |
+| `site/js/modulos/robo.js` | Botão vermelho **Parar tudo** no cabeçalho + atalho **Ctrl+Shift+P**; depois oferece "Parar e desconectar" |
+| `site/js/modulos/robo-resultados.js` + `repo.js` (`roboEventos`) | Aba **Auditoria do robô** (item, quando, tipo, valor, piso vigente, motivo) + CSV |
+| `testes/seguranca-robo.test.js` | **20.000 cenários aleatórios** de `decidir` (nenhum lance < piso, > teto ou com fração de centavo), 30 disputas completas com margem mínima, emergência, ensaio e auditoria |
+
+**Decisão:** a simulação antes do real é **exigida** (princípio "simulação antes do real"). `TODO(integração)`: conferir também no servidor (precisa de uma coluna em `robo_itens`); hoje a exigência fica na tela.
+
+## Fase 2 encerrada: pendências que dependem do responsável
+1. **Tabela `robo_acoes`** no Supabase (`supabase/atualizar-robo-acoes.sql`).
+2. **Mapear a BLL** numa disputa real (páginas salvas da sala: lances, campo de lance, chat). Depois: "só monitorar" → teste de lance real em item de valor baixo → `validado`.
+3. **Mapear o cadastro de proposta da BLL** (roteiro em `docs/PORTAIS-E-PROPOSTA.md`) para ligar o envio real da Parte 9.
+4. Dependências não aprovadas (opcionais): pdf-lib (catálogos num PDF só) e SheetJS (.xlsx).

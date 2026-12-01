@@ -47,6 +47,24 @@ const itemDoBanco = (r) => ({
  * @param {() => Promise<object>} [deps.carregarPlaywright]
  * @param {(portal: string, deps: object) => object} [deps.fabricaAdaptador]  troca nos testes
  */
+/**
+ * Parada de emergência (Fase 2 · Parte 10): pausa (ou encerra) TODAS as sessões ativas das
+ * organizações informadas. Uma falha não impede as outras. Devolve { afetadas, falhas }.
+ * @param {Iterable<{ sessao: { id, organizacao_id }, pausar: Function, encerrar: Function }>} sessoes
+ */
+export async function emergenciaNasSessoes(sessoes, organizacoes, acao = 'pausar') {
+  const orgs = new Set([...organizacoes].map(String));
+  const alvo = [...sessoes].filter((s) => orgs.has(String(s.sessao?.organizacao_id)));
+  const falhas = [];
+  for (const s of alvo) {
+    try {
+      if (acao === 'parar') await s.encerrar('Parada de emergência acionada pelo operador.');
+      else await s.pausar();
+    } catch (e) { falhas.push({ sessao: s.sessao.id, erro: e.message }); }
+  }
+  return { afetadas: alvo.length - falhas.length, falhas };
+}
+
 export function criarGerenciador({
   admin, cofre, carregarPlaywright = () => import('playwright'), fabricaAdaptador = criarAdaptador,
   maxSessoes = 3, permitirNaoValidado = false, headless = true, executavel = null, log = console, canais = canaisDoAmbiente(),
@@ -218,6 +236,8 @@ export function criarGerenciador({
 
     sessao: (id) => ativas.get(id) || null,
 
+    /** Parada de emergência: todas as sessões das organizações do usuário. */
+    emergencia: (organizacoes, acao) => emergenciaNasSessoes(ativas.values(), organizacoes, acao),
     async pausar(id) { await this.exigir(id).pausar(); },
     async retomar(id) { await this.exigir(id).retomar(); },
     async parar(id) { await this.exigir(id).encerrar('Robô desconectado pelo operador.'); },

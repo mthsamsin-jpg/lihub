@@ -33,7 +33,7 @@ Cada parte: leitura e plano → aguarda "ok" → implementa → testa → atuali
 4. **Busca e filtros**: filtros enxutos, filtros salvos, destaque do termo buscado, inclusive quando aparece só nos itens do edital.
 5. **Revisão da Fase 1**: bugs, segurança, acessibilidade, testes e documentação.
 
-### Fase 2: Tudo dentro da plataforma
+### Fase 2: Tudo dentro da plataforma · **concluída em 01/12/2026** (envio real ao portal e lances reais aguardam o mapeamento da BLL)
 6. **Proposta realinhada automática**: fechou a disputa, sai a proposta com os itens ganhos; contagem regressiva do prazo; declaração de exequibilidade.
 7. **Biblioteca de catálogos**: guardar o catálogo do fabricante uma vez, sugerir o certo para cada item ganho, gerar o PDF.
 8. **Cadastro de proposta + Excel**: marca, preço, preço mínimo, custo; importar/exportar planilhas.

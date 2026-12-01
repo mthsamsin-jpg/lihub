@@ -1535,7 +1535,7 @@ li.item--termo { box-shadow: inset 3px 0 0 #facc15; border-radius: 8px; }
 .modal--largo .modal__corpo { grid-template-columns: minmax(0, 1fr); }
 .robo-res__janela { min-width: 0; grid-template-columns: minmax(0, 1fr); }
 .robo-res__janela .tabela-rolagem { overflow-x: auto; max-width: 100%; }
-.robo-res__janela .robo-abas { display: grid; grid-template-columns: 1fr 1fr; }
+.robo-res__janela .robo-abas { display: grid; grid-template-columns: repeat(3, 1fr); }
 
 /* =============================================================================
    Busca (Parte 4): filtros em uso, filtros salvos e "termo só nos itens"
@@ -1599,3 +1599,11 @@ li.item--termo { box-shadow: inset 3px 0 0 #facc15; border-radius: 8px; }
 .envio-modo { border: 0; padding: 0; margin: 0; display: grid; gap: 6px; }
 .envio-dif td { background: rgba(220, 38, 38, 0.08); }
 [data-envio] .tabela td small { display: block; color: var(--texto-2); }
+
+/* Fase 2 · Parte 10: parada de emergência */
+.robo-emergencia {
+  display: inline-flex; align-items: center; gap: 6px; height: 44px; padding: 0 14px; border-radius: 12px; cursor: pointer;
+  font-weight: 800; font-size: 0.86rem; color: #fff; background: #b91c1c; border: 1px solid #fca5a5;
+}
+.robo-emergencia svg { width: 16px; height: 16px; }
+.robo-emergencia:hover, .robo-emergencia:focus-visible { background: #dc2626; outline: 2px solid #fecaca; outline-offset: 2px; }

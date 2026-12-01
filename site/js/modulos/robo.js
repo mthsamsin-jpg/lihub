@@ -137,6 +137,7 @@ LH.vistas = LH.vistas || {};
                   <button type="button" role="radio" class="robo-modo__op" data-modo="simulada">${icone('play')} Sala simulada</button>
                   <button type="button" role="radio" class="robo-modo__op" data-modo="real">${icone('plugue')} Modo real</button>
                 </div>
+                <button class="robo-emergencia" type="button" data-emergencia aria-keyshortcuts="Control+Shift+P" title="Parada de emergência: pausa TODOS os robôs (Ctrl+Shift+P)">${icone('escudo')} Parar tudo</button>
                 <button class="robo-quadro" type="button" data-resultados aria-label="Resultados: ganhos, margem e histórico" title="Resultados: ganhos, margem e histórico">${icone('grafico')}</button>
                 <button class="robo-quadro robo-som" type="button" data-som aria-pressed="true" aria-label="Som dos alertas: ligado" title="Som dos alertas: ligado">${icone('som')}</button>
                 <button class="robo-quadro" type="button" data-cofre aria-label="Credenciais dos portais" title="Credenciais dos portais">${icone('cadeado')}</button>
@@ -763,6 +764,25 @@ LH.vistas = LH.vistas || {};
       };
       botaoSom?.addEventListener('click', () => { triagem?.som.alternar(); });
       raiz.querySelector('[data-resultados]')?.addEventListener('click', () => LH.roboResultados?.abrir());
+
+      // --- Parada de emergência (Parte 10): pausa tudo na hora; "parar e desconectar" opcional ---
+      const emergencia = async () => {
+        const r = await vivo.emergencia('pausar');
+        const srv = r.servidor;
+        const noServidor = srv?.erro ? ` Atenção: não confirmei as sessões no servidor (${srv.erro}).` : srv ? ` Servidor: ${srv.afetadas} sessão(ões) pausada(s).` : '';
+        LH.aviso(`Parada de emergência: ${r.locais} robô(s) pausado(s) nesta tela.${noServidor}`, srv?.erro ? 'perigo' : 'sucesso', 9000);
+        if (anuncio) anuncio.textContent = 'Parada de emergência acionada: todos os robôs foram pausados.';
+        if (await LH.confirmar('Robôs pausados', 'Todos os robôs estão pausados. Quer também PARAR e desconectar todos (encerra as sessões nos portais)?', 'Parar e desconectar', true)) {
+          const p = await vivo.emergencia('parar');
+          LH.aviso(`${p.locais} robô(s) parado(s)${p.servidor && !p.servidor.erro ? ` e ${p.servidor.afetadas} sessão(ões) encerrada(s) no servidor` : ''}.`, 'sucesso', 7000);
+        }
+      };
+      raiz.querySelector('[data-emergencia]')?.addEventListener('click', emergencia);
+      const atalho = (e) => {
+        if (!raiz.isConnected) { document.removeEventListener('keydown', atalho); return; }
+        if (e.ctrlKey && e.shiftKey && (e.key === 'P' || e.key === 'p')) { e.preventDefault(); emergencia(); }
+      };
+      document.addEventListener('keydown', atalho);
       avisoSom?.addEventListener('click', () => { avisoSom.hidden = true; });
       const notif = raiz.querySelector('[data-notif-navegador]');
       if (notif && triagem) {
