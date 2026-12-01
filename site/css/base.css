@@ -46,6 +46,8 @@
   --transicao: 0.25s cubic-bezier(0.2, 0.7, 0.2, 1);
 
   --fonte: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  /* Títulos e números principais (padrão visual Plus Jakarta Sans). */
+  --fonte-titulo: "Plus Jakarta Sans", "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
 
 /* --- Reset enxuto ------------------------------------------------------------ */
@@ -69,6 +71,7 @@ body {
     linear-gradient(160deg, var(--bg-0) 0%, var(--bg-1) 55%, #071426 100%);
   background-attachment: fixed;
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
   overflow-x: hidden;
 }
 
@@ -79,7 +82,15 @@ button, input, select, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; }
 a { color: var(--ciano); text-decoration: none; }
 a:hover { text-decoration: underline; }
-h1, h2, h3, h4 { margin: 0; line-height: 1.25; letter-spacing: -0.01em; }
+h1, h2, h3, h4 { margin: 0; line-height: 1.25; font-family: var(--fonte-titulo); letter-spacing: -0.025em; }
+
+/* Números principais (métricas e cards) no padrão dos títulos. */
+.kpi__valor, .preco, .preco__valor, .preco__moeda, .preco__periodo { font-family: var(--fonte-titulo); letter-spacing: -0.025em; }
+
+/* Alinhamento fixo dos dígitos em valores monetários, cronômetros, contadores e tabelas. */
+.kpi__valor, .preco, .preco__valor, .contador strong, .contadores strong,
+.tabular, .valor, .moeda, [data-moeda], td.num, th.num, .num,
+.cronometro, .timer, .selo-numero { font-variant-numeric: tabular-nums; }
 p { margin: 0; }
 ul, ol { margin: 0; padding: 0; }
 table { border-collapse: collapse; width: 100%; }
