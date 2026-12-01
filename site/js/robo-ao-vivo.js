@@ -194,6 +194,16 @@ window.LH = window.LH || {};
         },
         aoEncerrada: () => falar('Sistema', `Disputa encerrada · ${nome}. O robô tinha parado no preço mínimo de segurança.`, 'robo-chat__msg--sistema', { itemId: id }),
         aoAviso: (texto) => falar('Robô (nós)', texto, 'robo-chat__msg--alerta', { itemId: id }),
+        // Fase 1: transparência da decisão — por que o robô não está cobrindo agora.
+        aoDecisao: (motivo) => {
+          const textos = {
+            vencendo: `Em 1º lugar: aguardando alguém cobrir para responder · ${nome}`,
+            sem_concorrente: `Sem concorrência ainda: o robô aguarda para reagir · ${nome}`,
+            fase: `Fora da fase de lances: o robô aguarda a disputa abrir · ${nome}`,
+            empate_inevitavel: `ME/EPP na faixa de 5% e o piso não deixa sair: aguardando o desempate · ${nome}`,
+          };
+          falar('Robô · decisão', textos[motivo] || `Aguardando (${motivo}) · ${nome}`, 'robo-chat__msg--decisao', { itemId: id });
+        },
         aoStatus: (status, motivo) => {
           mudar(id, { status });
           if (motivo === 'encerrada') {

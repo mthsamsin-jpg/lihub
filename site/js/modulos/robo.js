@@ -432,6 +432,7 @@ LH.vistas = LH.vistas || {};
           quantidade: Math.max(1, Math.round(n('quantidade') ?? 1)), nossoPorte: f.nossoPorte?.value || 'demais', fugirEmpate: !!f.fugirEmpate?.checked,
           teto: n('teto'), custo: n('custo'), piso: n('piso'), decremento: n('decremento') ?? 0.01, intervaloSeg: n('intervalo') ?? 20,
           sniperSeg: n('sniperSeg') ?? 0, margemMinPct: n('margemMinPct'),
+          reducaoTipo: f.reducaoTipo?.value || 'minima', reducaoValor: n('reducaoValor'),
         };
       };
       const porteDaEmpresa = async () => {
@@ -463,6 +464,12 @@ LH.vistas = LH.vistas || {};
             <div class="form__linha">${campo('teto', 'Preço teto unitário (R$)', i?.teto, 'required')}${soLimites ? '' : campo('custo', 'Custo unitário (R$)', i?.custo)}</div>
             ${campo('piso', 'Preço mínimo de segurança, unitário (R$)', i?.piso, 'required')}
             ${soLimites ? '' : `<div class="form__linha">${campo('decremento', 'Cobrir por (R$)', i?.decremento ?? 0.01)}${campo('intervalo', 'Intervalo entre lances (s)', i?.intervaloSeg ?? 20)}</div>
+            <div class="form__linha">
+              <label class="campo"><span class="campo__rotulo">Estratégia de redução</span>
+                <select name="reducaoTipo">${LH.opcoes([['minima', 'Mínima (pelo "Cobrir por")'], ['percentual', 'Percentual do melhor lance'], ['valor_fixo', 'Valor fixo a mais']], i?.reducaoTipo || 'minima')}</select></label>
+              ${campo('reducaoValor', 'Redução (% ou R$)', i?.reducaoValor ?? '', 'placeholder="só p/ percentual ou valor fixo"')}
+            </div>
+            <p class="fraco">Redução: <b>mínima</b> cobre pelo valor de "Cobrir por"; <b>percentual</b> desce essa % abaixo do melhor lance; <b>valor fixo</b> desce esse valor em reais. O "Cobrir por" continua sendo o passo mínimo e o piso nunca é furado.</p>
             <div class="form__linha">${campo('sniperSeg', 'Sniper: lance nos últimos (s)', i?.sniperSeg || '', 'placeholder="0 = desligado"')}${campo('margemMinPct', 'Margem mínima sobre o custo (%)', i?.margemMinPct ?? '', 'placeholder="opcional"')}</div>
             <p class="fraco">Sniper: o robô segura o lance e dispara só nos segundos finais da etapa (descontando o tempo de resposta do portal). Em modo aberto, lance no fim pode prorrogar a disputa. A margem mínima cria um piso automático (custo + margem) que o robô nunca fura.</p>
             <label class="campo campo--check"><input type="checkbox" name="fugirEmpate" ${i?.fugirEmpate ? 'checked' : ''}>
@@ -505,6 +512,14 @@ LH.vistas = LH.vistas || {};
           const sup = sel.closest('form')?.querySelector('[data-suporte] span');
           if (sup) sup.textContent = portais().oQueFunciona(sel.value);
         });
+        // O campo de valor da redução só vale para percentual/valor fixo; na "mínima" fica desligado.
+        const selReducao = document.querySelector('.modal select[name="reducaoTipo"], dialog select[name="reducaoTipo"]');
+        if (selReducao) {
+          const campoValor = selReducao.closest('form')?.querySelector('input[name="reducaoValor"]');
+          const ajustar = () => { if (campoValor) { campoValor.disabled = selReducao.value === 'minima'; campoValor.closest('.campo')?.classList.toggle('campo--travado', campoValor.disabled); } };
+          selReducao.addEventListener('change', ajustar);
+          ajustar();
+        }
       };
 
       // --- Modo da sala (simulada x real) ---
