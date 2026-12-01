@@ -415,3 +415,24 @@ input[type="date"], input[type="time"] { color-scheme: dark; }
   border: 3px solid var(--linha); border-top-color: var(--ciano); animation: girar .9s linear infinite; }
 .erro-tentar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .erro-tentar .nota { margin: 0; flex: 1 1 240px; }
+
+/* === Brilho ao passar o cursor (hover) em toda a plataforma =================
+   Borda iluminada + leve elevação nos elementos interativos. Só box-shadow/
+   transform/opacidade (compositado pela GPU), então não pesa a performance.
+   Componentes com glow próprio (ex.: .robo-item, .feed-vivo__card) continuam
+   com o deles, pois são definidos depois (modulos.css) e vencem por ordem. */
+.card, .btn, .menu__link, .chip-portal, .chip, .robo-aba, .robo-modo__op,
+.robo-quadro, .portal-card, .kpi, .acesso-rapido, .robo-portais__toggle,
+.lista__item, .contador {
+  transition: box-shadow 0.25s ease, border-color 0.25s ease, transform 0.25s ease, background 0.25s ease, color 0.25s ease;
+}
+.card:hover, .btn:hover, .menu__link:hover, .chip-portal:hover, .chip:hover,
+.robo-aba:hover, .robo-modo__op:hover, .robo-quadro:hover, .portal-card:hover,
+.kpi:hover, .acesso-rapido:hover, .robo-portais__toggle:hover, .lista__item:hover {
+  box-shadow: 0 0 0 1px rgba(125, 211, 252, 0.35), 0 8px 26px rgba(14, 165, 233, 0.16);
+}
+@media (prefers-reduced-motion: reduce) {
+  .card, .btn, .menu__link, .chip-portal, .chip, .robo-aba, .robo-modo__op,
+  .robo-quadro, .portal-card, .kpi, .acesso-rapido, .robo-portais__toggle,
+  .lista__item, .contador { transition: none; }
+}

@@ -261,6 +261,15 @@ window.LH = window.LH || {};
     document.querySelector('.topo__sino').insertAdjacentHTML('afterbegin', icone('sino'));
 
     menu.addEventListener('click', (e) => {
+      // Animação nas letras do item clicado (não interfere na navegação nem no submenu).
+      const link = e.target.closest('.menu__link');
+      const texto = link?.querySelector('.menu__texto');
+      if (texto) {
+        texto.classList.remove('menu__texto--anim');
+        void texto.offsetWidth; // reinicia a animação mesmo em cliques seguidos
+        texto.classList.add('menu__texto--anim');
+        texto.addEventListener('animationend', () => texto.classList.remove('menu__texto--anim'), { once: true });
+      }
       const grupo = e.target.closest('[data-grupo]');
       if (grupo) alternarGrupo(grupo);
     });
