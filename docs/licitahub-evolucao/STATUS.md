@@ -351,3 +351,10 @@ Leitura ao vivo da disputa de Sertãozinho (Dispensa 0000123/2026), perfil opera
   - a busca leva token **hCaptcha** e o login é gov.br (pode pedir 2 fatores);
   - a **sala só abre com proposta registrada**, então a sala e o lance só podem ser mapeados depois de uma proposta real.
 - Páginas e respostas salvas em `worker/mapeamentos/comprasnet/` (gitignored, têm dados pessoais).
+
+### Compras.gov.br: primeira proposta real (02/12/2026)
+
+- O responsável autorizou e salvou: Pregão 910/2027 (PMSP Educação), item 1, bola de basquete, R$ 150,00, Penalty Basquete Pro 7.0.
+- Propostas até 14/12 09:59; a disputa vem depois.
+- Fluxo e API da proposta mapeados em `seletores.js` (`comprasnet.proposta`, `validado: false`).
+- **Próximo:** na disputa, mapear a sala e o lance, que agora abrem porque há proposta.

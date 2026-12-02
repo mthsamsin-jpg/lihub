@@ -201,6 +201,25 @@ export const SELETORES = {
       urlSala: (idCompra) => `https://cnetmobile.estaleiro.serpro.gov.br/comprasnet-web/seguro/fornecedor/disputa?compra=${idCompra}`,
       semProposta: 'text=Não houve registro de proposta',
     },
+    // Proposta: conferida em 02/12/2026 com um envio REAL autorizado (Pregão 910/2027, item 1).
+    // Tela fornecedor/cadastro-propostas?compra=<id>: aceite do termo (p-checkbox) e 2 declarações
+    // de desempate (radios Sim=false/Não=true) feitas PELO RESPONSÁVEL; botão btn-expandir-proposta
+    // abre o item. Valor com máscara de moeda (currencymask): só aceita teclas reais e lê os
+    // dígitos como REAIS inteiros ("150" -> 150,0000). Salvar -> POST
+    // comprasnet-fase-externa/api/v1/compras/<id>/itens/<n>/participacao
+    //   { quantidadeOfertada, valor, marcaFabricante, modeloVersao, declaracaoConteudoNacional, modificado }
+    // validado continua false: termo e declarações são do fornecedor, não do robô.
+    proposta: {
+      ...PENDENTE.proposta,
+      validado: false,
+      url: (idCompra) => `https://cnetmobile.estaleiro.serpro.gov.br/comprasnet-web/seguro/fornecedor/cadastro-propostas?compra=${idCompra}`,
+      abrirItem: 'button[data-test=btn-expandir-proposta]',
+      valor: '[data-test=input-valor-proposta]',
+      marca: '[data-test=input-marca-fabricante]',
+      modelo: '[data-test=input-modelo-versao]',
+      salvar: 'button:has-text("Salvar")',
+      sucesso: 'text=Meu valor (unitário)',
+    },
   }),
   licitanet: pendente('https://licitanet.com.br', { login: { ...PENDENTE.login, url: 'https://licitanet.com.br' }, sala: { ...PENDENTE.sala, fases: FASES_COMUNS } }),
   pcp: pendente('https://www.portaldecompraspublicas.com.br', { login: { ...PENDENTE.login, url: 'https://operacao.portaldecompraspublicas.com.br' }, sala: { ...PENDENTE.sala, fases: FASES_COMUNS } }),
