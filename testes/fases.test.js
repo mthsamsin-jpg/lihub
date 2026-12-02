@@ -15,9 +15,9 @@ test('etapas: ordem e compatibilidade com validado: true', () => {
   assert.ok(!etapaAtinge('login', 'leitura'));
 });
 
-test('BLL: login mapeado, sala e lances ainda não', () => {
+test('BLL: login e leitura da sala mapeados, lances ainda não', () => {
   const bll = situacaoDosPortais().bll;
-  assert.equal(bll.etapa, 'login');
+  assert.equal(bll.etapa, 'leitura');
   assert.equal(bll.validado, false);
   assert.equal(situacaoDosPortais().comprasnet.etapa, 'mapeamento');
 });
@@ -121,11 +121,10 @@ test('teste de login: portal sem login mapeado é recusado antes de abrir o nave
   await assert.rejects(g.testarLogin({ usuario, portal: 'comprasnet' }), (e) => e.codigo === 'login_nao_mapeado');
 });
 
-test('conexão: BLL hoje não abre sessão (nem monitorar nem lances) e não cria linha no banco', async () => {
+test('conexão: BLL só monitora (lances travados) e conta pendente não conecta; nada vai ao banco', async () => {
   const item = { id: 'i1', organizacao_id: 'o1', plataforma: 'bll', descricao: 'X', max_price: 10, min_floor_price: 5, quantidade: 1 };
   for (const [situacao, modo, codigo] of [
     ['aguardando_validacao', 'monitorar', 'conta_pendente'],
-    ['credencial_ok', 'monitorar', 'leitura_nao_validada'],
     ['credencial_ok', 'lances', 'lances_nao_liberados'],
   ]) {
     const banco = bancoFalso({ id: 'c1', segredo_cifrado: 'x', situacao });
@@ -133,4 +132,9 @@ test('conexão: BLL hoje não abre sessão (nem monitorar nem lances) e não cri
     await assert.rejects(g.iniciar({ usuario, item, pregao: '1/2026', modo }), (e) => e.codigo === codigo, `${situacao}/${modo}`);
     assert.equal(banco.sessoes.length, 0);
   }
+});
+
+test('BLL: com o login testado, o modo "só monitorar" já pode conectar', () => {
+  assert.equal(podeConectar({ etapaPortal: situacaoDosPortais().bll.etapa, situacaoCredencial: 'credencial_ok', modo: 'monitorar' }).ok, true);
+  assert.equal(podeConectar({ etapaPortal: situacaoDosPortais().bll.etapa, situacaoCredencial: 'credencial_ok', modo: 'lances' }).codigo, 'lances_nao_liberados');
 });

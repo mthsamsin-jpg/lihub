@@ -37,3 +37,75 @@ test('BLL: lance continua travado (campo e botão não vistos, validado false)',
   assert.ok(camposPendentes(SELETORES.bll).includes('lance.campo'));
   assert.ok(camposPendentes(SELETORES.bll).includes('sala.linhaLance'));
 });
+
+// ---- Leitura da sala no adaptador (Parte A: acompanhar ao vivo, sem lance) ----
+import { BllAdapter, lerLotesBll, salaDoLote, normalizarProcesso } from '../worker/adaptadores/BllAdapter.js';
+
+const linhaReal = { lote: '1', descricao: 'CAPACETE ESCAMOTEÁVEL PARA MOT', inicio: '02/12/2026 09:26:15', faseTexto: 'JULGAMENTO', primeiroColocado: 'PARTICIPANTE 397', melhorLanceTexto: '519,00' };
+
+test('BLL: lotes lidos da tela (antes e depois da disputa de 02/12)', () => {
+  const [antes] = lerLotesBll([{ ...linhaReal, faseTexto: 'AGUARDANDO DISPUTA', primeiroColocado: 'SEM VENCEDOR', melhorLanceTexto: '0,00' }]);
+  assert.equal(antes.fase, null);
+  assert.equal(antes.melhorLance, null);
+  assert.equal(antes.primeiroColocado, null);
+  const [depois] = lerLotesBll([linhaReal]);
+  assert.equal(depois.fase, 'habilitacao'); // JULGAMENTO: lances encerrados, pregoeiro analisando
+  assert.equal(lerLotesBll([{ ...linhaReal, faseTexto: 'HOMOLOGADO' }])[0].fase, 'encerrada');
+});
+
+test('BLL: foto da sala no formato do robô', () => {
+  const sala = salaDoLote(lerLotesBll([linhaReal, { ...linhaReal, lote: '2', melhorLanceTexto: '10,00' }]), '2');
+  assert.equal(sala.lote.lote, '2');
+  assert.deepEqual(sala.lances, [{ valor: 10, autor: 'PARTICIPANTE 397', porte: 'demais', nosso: false, hora: null }]);
+  assert.equal(salaDoLote([], null).lote, null);
+});
+
+test('BLL: número do processo com ou sem zeros', () => {
+  assert.equal(normalizarProcesso('0000123/2026'), '123/2026');
+  assert.equal(normalizarProcesso('123 / 2026'), '123/2026');
+  assert.notEqual(normalizarProcesso('1123/2026'), normalizarProcesso('123/2026'));
+});
+
+function paginaFalsa({ travada = false, linhas = [linhaReal] } = {}) {
+  const ops = [];
+  return {
+    ops,
+    locator: (q) => ({ count: async () => (q === SELETORES.bll.sala.semAtualizacao && travada ? 1 : 0) }),
+    reload: async () => { ops.push('F5'); travada = false; },
+    waitForSelector: async () => {},
+    evaluate: async (fn) => { if (typeof fn === 'function' && fn.name === 'lerLotesNaPagina') return linhas; return undefined; },
+    click: async () => { ops.push('CLIQUE'); },
+    fill: async () => { ops.push('DIGITOU'); },
+  };
+}
+
+test('BLL: tela travada -> recarrega (F5) e lê; nunca clica nem digita', async () => {
+  const a = new BllAdapter({ credencial: {}, carregarPlaywright: async () => { throw new Error('x'); } });
+  a.pagina = paginaFalsa({ travada: true });
+  const sala = await a.lerSala();
+  assert.equal(sala.recarregou, true);
+  assert.deepEqual(a.pagina.ops, ['F5']);
+  assert.equal(sala.lances[0].valor, 519);
+  const deNovo = await a.lerSala();
+  assert.equal(deNovo.recarregou, false);
+  assert.deepEqual(a.pagina.ops, ['F5']);
+});
+
+test('BLL: watchBids avisa o F5, a fase e o melhor lance; para ao desligar', async () => {
+  const a = new BllAdapter({ credencial: {}, intervaloSegurancaMs: 5 });
+  a.pagina = paginaFalsa({ travada: true });
+  const ev = [];
+  const parar = a.watchBids((e) => ev.push(e));
+  await new Promise((r) => setTimeout(r, 40));
+  parar();
+  assert.equal(ev[0].tipo, 'aviso');
+  assert.ok(ev.some((e) => e.tipo === 'lance' && e.valor === 519));
+  assert.equal(ev.filter((e) => e.tipo === 'lance').length, 1); // não repete o mesmo lance
+});
+
+test('BLL: lance continua bloqueado mesmo com a leitura liberada', async () => {
+  const a = new BllAdapter({ credencial: {} });
+  a.pagina = paginaFalsa();
+  await assert.rejects(a.placeBid(100), (e) => e.codigo === 'seletores_pendentes');
+  assert.deepEqual(a.pagina.ops, []);
+});

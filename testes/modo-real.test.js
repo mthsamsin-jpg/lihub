@@ -61,7 +61,8 @@ test('adaptadores: BLL tem classe própria; nenhum portal está validado e o env
   assert.ok(camposPendentes(SELETORES.bll).includes('sala.linhaLance'));
   const a = new BllAdapter({ credencial: { tipo: 'senha', login: 'x', senha: 'y' }, carregarPlaywright: async () => { throw new Error('não deve abrir navegador'); } });
   await assert.rejects(a.placeBid(100), (e) => e.codigo === 'seletores_pendentes');
-  await assert.rejects(a.joinAuctionRoom({ pregao: '1' }), (e) => e.codigo === 'seletores_pendentes');
+  // Leitura da sala liberada: sem navegador aberto ele para antes de tocar no portal.
+  await assert.rejects(a.joinAuctionRoom({ pregao: '1' }), (e) => e.codigo === 'sem_navegador');
 });
 
 test('SalaReal: trava de novo antes do placeBid e não envia no modo monitorar', async () => {

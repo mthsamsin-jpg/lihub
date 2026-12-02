@@ -283,3 +283,15 @@ Leitura ao vivo da disputa de Sertãozinho (Dispensa 0000123/2026), perfil opera
 - **Não visto:** a tela travou em "AGUARDANDO DISPUTA" às 09:07 (a conexão ao vivo da BLL caiu e pediu F5). A disputa não apareceu, então o **campo e o botão de lance** (dentro de `#divBidButton`) e as **linhas de lance** seguem `null`. O lance continua travado.
 - Testes: `testes/bll-sala.test.js` com a fixture `testes/fixtures/bll-sala-aguardando.html`, sem tokens.
 - **Próximo:** gravar outra disputa recarregando a sala quando `#spnPushAlert` aparecer (com autorização), abrir o modal do lote e mapear lance.campo/enviar.
+
+## BLL · Parte A: acompanhar ao vivo (02/12/2026)
+
+- BLL passa para a etapa **`leitura`**: com o login testado no cofre, o Robô 2.0 conecta em **"só monitorar"**. Lances seguem travados (`lances_nao_liberados`).
+- `BllAdapter`:
+  - `joinAuctionRoom` acha a sala pelo número do processo em /Proposal/ProposalSearch, abre o link BatchList e confere "PROCESSO: nnn/aaaa".
+  - `lerSala` lê lotes, fase, melhor lance e 1º colocado.
+  - `watchBids` relê a tela a cada intervalo e **recarrega sozinho (F5)** quando aparece `#spnPushAlert`, avisando no histórico. O F5 automático foi autorizado pelo responsável em 02/12.
+- Fases da BLL: JULGAMENTO → habilitação. ADJUDICADO, HOMOLOGADO, CANCELADO e FRACASSADO → encerrada. AGUARDANDO DISPUTA → sem fase.
+- Os dados seguem o caminho existente: sessão real → `auction_live_bids` → Realtime → tela do robô.
+- **Ainda não testado contra a BLL real pelo worker:** só com o login no cofre e um pregão com proposta.
+- Testes: `testes/bll-sala.test.js` (página falsa: F5 só quando travada, nunca clica nem digita).

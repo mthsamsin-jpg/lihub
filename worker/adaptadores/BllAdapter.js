@@ -9,7 +9,7 @@
 // Por isso a senha não é "preenchida": o robô clica, dígito a dígito, no botão
 // que contém aquele dígito.
 import { ErroAdaptador } from './base.js';
-import { AdaptadorPorSeletores } from './playwright.js';
+import { AdaptadorPorSeletores, criarDiferenciador, lerFase, lerReais } from './playwright.js';
 import { SELETORES } from './seletores.js';
 
 // Verificação humana VISÍVEL (desafio do reCAPTCHA, caixa "não sou um robô", hCaptcha,
@@ -50,6 +50,50 @@ export function escolherPerfilBll(linhas, cnpjEsperado) {
   let indice = 0; let maior = -1;
   linhas.forEach((l, i) => { const v = nota(l); if (v > maior) { maior = v; indice = i; } });
   return { indice, perfil: maior >= 2 ? 'operador' : 'representante' };
+}
+
+/**
+ * Lotes da sala da BLL a partir das células lidas na página (já como texto).
+ * linhas: [{ lote, descricao, inicio, faseTexto, primeiroColocado, melhorLanceTexto }]
+ */
+export function lerLotesBll(linhas, fases = SELETORES.bll.sala.fases) {
+  return (linhas || []).map((l) => {
+    const melhor = lerReais(l.melhorLanceTexto);
+    const colocado = String(l.primeiroColocado || '').trim();
+    return {
+      lote: String(l.lote || '').trim(),
+      descricao: String(l.descricao || '').trim(),
+      inicio: String(l.inicio || '').trim() || null,
+      faseTexto: String(l.faseTexto || '').trim(),
+      fase: lerFase(l.faseTexto, fases),
+      melhorLance: melhor && melhor > 0 ? melhor : null,
+      primeiroColocado: colocado && !/sem vencedor/i.test(colocado) ? colocado : null,
+    };
+  }).filter((l) => l.lote);
+}
+
+/** Foto da sala no formato do adaptador (lerSala) para o lote pedido (ou o primeiro). */
+export function salaDoLote(lotes, lote) {
+  const alvo = lotes.find((l) => lote != null && String(l.lote) === String(lote)) || lotes[0] || null;
+  const lances = alvo?.melhorLance != null
+    ? [{ valor: alvo.melhorLance, autor: alvo.primeiroColocado || 'Concorrente', porte: 'demais', nosso: false, hora: null }]
+    : [];
+  return { fase: alvo?.fase ?? null, faseTexto: alvo?.faseTexto ?? null, fimEm: null, lances, mensagens: [], lote: alvo, lotes };
+}
+
+/** "0000123/2026" e "123/2026" -> "123/2026" (para comparar números de processo). */
+export function normalizarProcesso(v) {
+  const m = String(v ?? '').match(/(\d+)\s*\/\s*(\d{4})/);
+  return m ? `${Number(m[1])}/${m[2]}` : String(v ?? '').trim();
+}
+
+/** Roda DENTRO da página: lê cada linha de lote da sala. */
+function lerLotesNaPagina(s) {
+  const txt = (el, q) => (el.querySelector(q)?.innerText || '').replace(/\s+/g, ' ').trim();
+  return [...document.querySelectorAll(s.linhaLote)].filter((tr) => tr.querySelector(s.loteNumero)).map((tr) => ({
+    lote: txt(tr, s.loteNumero), descricao: txt(tr, s.loteDescricao), inicio: txt(tr, s.loteInicio),
+    faseTexto: txt(tr, s.fase), primeiroColocado: txt(tr, s.primeiroColocado), melhorLanceTexto: txt(tr, s.melhorLance),
+  }));
 }
 
 export class BllAdapter extends AdaptadorPorSeletores {
@@ -132,13 +176,91 @@ export class BllAdapter extends AdaptadorPorSeletores {
     await this.pagina.evaluate(() => document.querySelectorAll('.modal.show [data-dismiss="modal"]').forEach((b) => b.click())).catch(() => {});
   }
 
-  /** Salas de disputa só abrem com o perfil de operador ativo. */
-  async joinAuctionRoom(ref) {
+  /**
+   * Sala da BLL (lista de lotes). Só abre com o perfil de operador ativo. O link da sala
+   * vem da lista de propostas da empresa (/Proposal/ProposalSearch), pelo número do processo.
+   */
+  async joinAuctionRoom({ pregao, lote }) {
     if (this.perfil === 'representante') {
       throw new ErroAdaptador('Na BLL, a conta entrou como REPRESENTANTE LEGAL: para acompanhar e disputar, o perfil OPERADOR DE PARTICIPANTE do CNPJ precisa estar ativo (painel da BLL > Perfis / Gerenciar operadores).', 'conta_sem_operador');
     }
+    this.exigirSala();
+    const p = this.pagina;
+    if (!p) throw new ErroAdaptador('O navegador do robô não está aberto.', 'sem_navegador');
     await this.fecharAvisos();
-    return this.abrirSala(ref);
+    const alvo = normalizarProcesso(pregao);
+    await p.goto(`${this.sel.urlBase}/Proposal/ProposalSearch`);
+    await p.locator('table tbody tr').first().waitFor({ state: 'attached', timeout: 20_000 }).catch(() => {});
+    const linhas = await p.$$eval('table tbody tr', (trs) => trs.map((tr) => ({
+      texto: tr.innerText.replace(/\s+/g, ' '), href: tr.querySelector('a[href*="BatchList"]')?.getAttribute('href') || null,
+    }))).catch(() => []);
+    const achada = linhas.find((l) => l.href && (l.texto.match(/\d+\s*\/\s*\d{4}/g) || []).some((n) => normalizarProcesso(n) === alvo));
+    if (!achada) throw new ErroAdaptador(`Não achei o processo ${pregao} nas propostas da empresa na BLL (a sala só aparece para quem tem proposta).`, 'sala');
+    await p.goto(new URL(achada.href, this.sel.urlBase).toString());
+    await p.waitForSelector(this.sel.sala.pronta).catch(() => {
+      throw new ErroAdaptador(`A sala do processo ${pregao} não carregou na BLL.`, 'sala');
+    });
+    // Trava: a sala aberta é mesmo a do processo pedido?
+    const corpo = await p.locator('body').innerText().catch(() => '');
+    const mostrado = corpo.match(/PROCESSO:\s*([\d./-]+)/i)?.[1] || '';
+    if (normalizarProcesso(mostrado) !== alvo) {
+      throw new ErroAdaptador(`A sala aberta mostra o processo ${mostrado || '?'}, não o ${pregao}. Nada foi enviado.`, 'sala');
+    }
+    this.loteAlvo = lote ?? null;
+  }
+
+  exigirSala() {
+    const s = this.sel.sala;
+    const faltam = ['pronta', 'linhaLote', 'loteNumero', 'fase', 'melhorLance', 'semAtualizacao'].filter((k) => !s[k]);
+    if (faltam.length) throw new ErroAdaptador(`Sala da BLL incompleta no mapa (faltam: ${faltam.join(', ')}).`, 'seletores_pendentes', faltam);
+    this.exigir([], 'leitura');
+  }
+
+  /**
+   * A BLL avisa (#spnPushAlert) quando a conexão ao vivo cai e a tela PARA de atualizar.
+   * Recarregar (F5) foi autorizado pelo responsável em 02/12/2026: só recarrega, nada mais.
+   */
+  async recarregarSeTravou() {
+    const p = this.pagina;
+    const travou = await p.locator(this.sel.sala.semAtualizacao).count().catch(() => 0);
+    if (!travou) return false;
+    this.log?.info?.('BLL: a sala parou de atualizar (aviso de F5). Recarregando a página.');
+    await p.reload();
+    await p.waitForSelector(this.sel.sala.pronta).catch(() => {});
+    await this.fecharAvisos();
+    this.recarregamentos = (this.recarregamentos || 0) + 1;
+    return true;
+  }
+
+  async lerSala() {
+    const recarregou = await this.recarregarSeTravou();
+    const linhas = await this.pagina.evaluate(lerLotesNaPagina, this.sel.sala);
+    return { ...salaDoLote(lerLotesBll(linhas, this.sel.sala.fases), this.loteAlvo), recarregou };
+  }
+
+  /** A lista de lotes da BLL muda por SignalR: o robô relê a tela a cada intervalo (e recarrega se travar). */
+  watchBids(callback) {
+    const novidade = criarDiferenciador(callback);
+    let parado = false;
+    let falhas = 0;
+    let timer = null;
+    const ciclo = async () => {
+      if (parado) return;
+      try {
+        const sala = await this.lerSala();
+        if (sala.recarregou) callback({ tipo: 'aviso', texto: 'A BLL parou de atualizar a sala; o robô recarregou a página (F5).' });
+        if (!sala.lotes.length) throw new Error('nenhum lote na tela');
+        falhas = 0;
+        novidade(sala);
+      } catch (e) {
+        falhas += 1;
+        if (falhas >= 3) { callback({ tipo: 'queda', motivo: `A leitura da sala da BLL falhou ${falhas} vezes: ${e.message}` }); return; }
+        callback({ tipo: 'erro', texto: e.message });
+      }
+      if (!parado) timer = setTimeout(ciclo, this.intervaloSegurancaMs);
+    };
+    timer = setTimeout(ciclo, 0);
+    return () => { parado = true; clearTimeout(timer); };
   }
 
   /**
@@ -160,13 +282,5 @@ export class BllAdapter extends AdaptadorPorSeletores {
   async pararSeCaptcha() {
     const visivel = await this.pagina.locator(SELETOR_CAPTCHA).filter({ visible: true }).count().catch(() => 0);
     if (visivel) throw new ErroAdaptador('A BLL pediu uma verificação humana (captcha). O robô não contorna essa proteção.', 'captcha');
-  }
-
-  // Na BLL o lote costuma ser escolhido dentro da sala do processo: depois de
-  // entrar, seleciona o lote (se o seletor estiver mapeado).
-  async abrirSala({ pregao, lote }) {
-    await super.joinAuctionRoom({ pregao, lote });
-    const seletorLote = this.sel.sala.lote;
-    if (lote && seletorLote) await this.pagina.click(typeof seletorLote === 'function' ? seletorLote(lote) : seletorLote);
   }
 }

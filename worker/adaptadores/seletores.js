@@ -80,7 +80,7 @@ export const SELETORES = {
     validado: false,
     // Login conferido na página pública (e-mail + teclado virtual). A sala ainda
     // precisa ser mapeada num pregão real, só monitorando.
-    etapa: 'login',
+    etapa: 'leitura', // sala lida ao vivo em 02/12/2026; lances seguem travados
     urlBase: 'https://bllcompras.com',
     login: {
       ...PENDENTE.login,
@@ -126,7 +126,9 @@ export const SELETORES = {
       // tratar como "sala desatualizada" e recarregar (com autorização) em vez de ler.
       semAtualizacao: '#spnPushAlert:not([hidden])',
       // "AGUARDANDO DISPUTA" não é fase do LicitaHub: lerFase devolve null (sala ainda fechada).
-      fases: FASES_COMUNS,
+      // Textos de fase da BLL vistos na sala (abas: JULGAMENTO, HABILITAÇÃO, EM ADJUDICAÇÃO, ADJUDICADO,
+      // HOMOLOGADO, CANCELADO, FRACASSADO). JULGAMENTO = lances encerrados, pregoeiro analisando.
+      fases: [[/julgamento/i, 'habilitacao'], [/adjudica|homologad|cancelad|fracassad|desert/i, 'encerrada'], ...FASES_COMUNS],
     },
     lance: { ...PENDENTE.lance, area: '#divBidButton' }, // campo/botão dentro dele: não vistos ainda
     // Cadastro de proposta: lido em 02/12/2026 (perfil OPERADOR, Dispensa 2026.11.27.1,

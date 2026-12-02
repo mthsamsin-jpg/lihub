@@ -213,6 +213,7 @@ export class SessaoReal {
     if (this.encerrada) return;
     if (ev.tipo === 'queda') { this.reconectar(ev.motivo); return; }
     if (ev.tipo === 'erro') { this.avisar('alerta', { texto: `Leitura da sala: ${ev.texto}` }); return; }
+    if (ev.tipo === 'aviso') { this.avisar('status', { texto: ev.texto }); return; }
     if (ev.tipo === 'tempo') { if (this.disputa) this.sala?.empurrar(ev); return; }
     if (ev.tipo === 'fase') {
       this.atualizarItem({ fase: ev.fase }).catch(() => {});
