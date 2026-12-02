@@ -219,6 +219,9 @@ export const SELETORES = {
       modelo: '[data-test=input-modelo-versao]',
       salvar: 'button:has-text("Salvar")',
       sucesso: 'text=Meu valor (unitário)',
+      // Retirar (antes do prazo): ícone lixeira (button[data-test=botao-icone] .fa-trash-alt) ->
+      // "Confirma a exclusão da proposta para o Item n?" -> Confirmar -> DELETE .../itens/<n>/participacao
+      excluir: 'button[data-test=botao-icone]:has(.fa-trash-alt)',
     },
   }),
   licitanet: pendente('https://licitanet.com.br', { login: { ...PENDENTE.login, url: 'https://licitanet.com.br' }, sala: { ...PENDENTE.sala, fases: FASES_COMUNS } }),

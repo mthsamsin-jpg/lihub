@@ -358,3 +358,11 @@ Leitura ao vivo da disputa de Sertãozinho (Dispensa 0000123/2026), perfil opera
 - Propostas até 14/12 09:59; a disputa vem depois.
 - Fluxo e API da proposta mapeados em `seletores.js` (`comprasnet.proposta`, `validado: false`).
 - **Próximo:** na disputa, mapear a sala e o lance, que agora abrem porque há proposta.
+
+### Compras.gov.br: propostas para mapear a disputa (02/12/2026)
+
+- **Ativa:** Pregão 54/2026 UNESP Botucatu (UASG 102314), item 7, copo descartável 50 ml, R$ 9,07. Disputa em **03/12 a partir das 08:00** (Aberto/Fechado).
+- Um gravador só de leitura salva a tela e a API da sala em `worker/mapeamentos/comprasnet/ao-vivo-unesp/` (gitignored).
+- Retiradas a pedido do responsável:
+  - Pregões 625/2027 e 910/2027 (botão lixeira → "Confirma a exclusão da proposta" → `DELETE .../itens/<n>/participacao`).
+- Busca por disputas do dia: a API pública do PNCP `/api/consulta/v1/contratacoes/proposta?dataFinal=AAAAMMDD&codigoModalidadeContratacao=6&uf=SP` mostrou **149 pregões de SP no Compras.gov.br só em 03/12**.
