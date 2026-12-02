@@ -274,3 +274,12 @@ LH.dominio.mensagens.classificarEvento(eventoDisputa, identidadeEmpresa);  // pu
 2. **Mapear a BLL** numa disputa real (páginas salvas da sala: lances, campo de lance, chat). Depois: "só monitorar" → teste de lance real em item de valor baixo → `validado`.
 3. **Mapear o cadastro de proposta da BLL** (roteiro em `docs/PORTAIS-E-PROPOSTA.md`) para ligar o envio real da Parte 9.
 4. Dependências não aprovadas (opcionais): pdf-lib (catálogos num PDF só) e SheetJS (.xlsx).
+
+## BLL: sala mapeada em parte (02/12/2026)
+
+Leitura ao vivo da disputa de Sertãozinho (Dispensa 0000123/2026), perfil operador, **só leitura**.
+- **Mapeado** (`worker/adaptadores/seletores.js`, `bll.sala`): lista de lotes (`tr[id^="row"]`), número, descrição, início, fase (`#CurrentStatusName`), melhor lance e 1º colocado, abertura do modal de lances (`#ButtonBidAndInfo button`), ranking, mensagens e o aviso `#spnPushAlert` de "tela sem atualização".
+- **Proposta já mapeada** antes (`bll.proposta`, ainda `validado: false`).
+- **Não visto:** a tela travou em "AGUARDANDO DISPUTA" às 09:07 (a conexão ao vivo da BLL caiu e pediu F5). A disputa não apareceu, então o **campo e o botão de lance** (dentro de `#divBidButton`) e as **linhas de lance** seguem `null`. O lance continua travado.
+- Testes: `testes/bll-sala.test.js` com a fixture `testes/fixtures/bll-sala-aguardando.html`, sem tokens.
+- **Próximo:** gravar outra disputa recarregando a sala quando `#spnPushAlert` aparecer (com autorização), abrir o modal do lote e mapear lance.campo/enviar.

@@ -99,7 +99,36 @@ export const SELETORES = {
       perfil: 'a[href*="/Home/ProfileChooser"]',
       erro: '.validation-summary-errors, .alert-danger, .text-danger',
     },
-    sala: { ...PENDENTE.sala, fases: FASES_COMUNS },
+    // Sala (/BatchList?param1=...): lida ao vivo em 02/12/2026 (Sertãozinho 0000123/2026,
+    // perfil OPERADOR, só leitura). A página carrega uma LISTA DE LOTES (DataTables
+    // #tableUnique, ou #tablePrimary/#tableSecondary quando há lotes "vencendo"), uma linha
+    // <tr id="row<lote>"> por lote, atualizada por SignalR. Lances, ranking e o botão de
+    // lance ficam num MODAL aberto pelo botão "Lances e informações do lote"
+    // (#ButtonBidAndInfo button -> #BatchAndProcess, #Ranking, #divBidButton, ver
+    // Dispute-1.0.3.js). A disputa não chegou a abrir na gravação (a tela travou em
+    // "AGUARDANDO DISPUTA"), por isso linhaLance/lance* seguem null.
+    sala: {
+      ...PENDENTE.sala,
+      pronta: '#tableUnique, #tablePrimary',
+      identificacao: 'text=/PROCESSO:\\s*\\d+\\/\\d{4}/',
+      linhaLote: 'tr[id^="row"]',
+      loteNumero: '#BatchNumber',
+      loteDescricao: '#Title',
+      loteInicio: '#CurrentStatusTime', // horário de início da fase atual (dd/mm/aaaa hh:mm:ss)
+      fase: '#CurrentStatusName',
+      melhorLance: '#WinnerBidValue', // "0,00" sem lances
+      primeiroColocado: '#WinnerBidderId', // "SEM VENCEDOR" sem lances
+      abrirLote: '#ButtonBidAndInfo button', // abre o modal de lances (NÃO dá lance)
+      ranking: '#Ranking',
+      linhaMensagem: '#tableMessageItems tr',
+      abrirMensagens: '#ButtonMessage button',
+      // Aviso real visto em 02/12: a conexão ao vivo caiu e a tela parou. O robô deve
+      // tratar como "sala desatualizada" e recarregar (com autorização) em vez de ler.
+      semAtualizacao: '#spnPushAlert:not([hidden])',
+      // "AGUARDANDO DISPUTA" não é fase do LicitaHub: lerFase devolve null (sala ainda fechada).
+      fases: FASES_COMUNS,
+    },
+    lance: { ...PENDENTE.lance, area: '#divBidButton' }, // campo/botão dentro dele: não vistos ainda
     // Cadastro de proposta: lido em 02/12/2026 (perfil OPERADOR, Dispensa 2026.11.27.1,
     // SEM salvar). A tela é /Proposal/Proposal?param1=<token do processo>, aberta pelo
     // link "Proposta" da busca (/Participant/ProcessSearch) ou de /Proposal/ProposalSearch.
