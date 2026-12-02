@@ -338,3 +338,16 @@ Leitura ao vivo da disputa de Sertãozinho (Dispensa 0000123/2026), perfil opera
   - conferência do lote e do valor antes de clicar;
   - "Cancelar seu último Lance" nunca é usado.
 - Acompanhar o primeiro lance real e corrigir o mapa se a BLL responder diferente do mapeado.
+
+## Compras.gov.br: mapeamento iniciado (02/12/2026)
+
+- O responsável credenciou o próprio CPF no SICAF: Nível I credenciado, Nível II salvo. Sem credenciamento, o gov.br cai em `/seguro/ajudaSicaf.asp`.
+- Mapeado, só leitura (`seletores.js`, `comprasnet`):
+  - login gov.br;
+  - app novo (cnetmobile, Angular);
+  - **API JSON** de busca de compras e de participação;
+  - botão "Acompanhar compra" e URL da sala `fornecedor/disputa?compra=<id>`.
+- **Bloqueios:**
+  - a busca leva token **hCaptcha** e o login é gov.br (pode pedir 2 fatores);
+  - a **sala só abre com proposta registrada**, então a sala e o lance só podem ser mapeados depois de uma proposta real.
+- Páginas e respostas salvas em `worker/mapeamentos/comprasnet/` (gitignored, têm dados pessoais).

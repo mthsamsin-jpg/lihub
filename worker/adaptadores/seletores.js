@@ -180,7 +180,28 @@ export const SELETORES = {
   },
   // Endereços de login conferidos em 18/11/2026 (HTTP 200 ou bloqueio anti-robô 403,
   // que abre normalmente no navegador). Os campos da sala ainda precisam ser mapeados.
-  comprasnet: pendente('https://www.comprasnet.gov.br', { login: { ...PENDENTE.login, url: 'https://www.comprasnet.gov.br/seguro/loginPortal.asp' }, sala: { ...PENDENTE.sala, fases: FASES_COMUNS } }),
+  // Compras.gov.br: lido em 02/12/2026 numa conta real (fornecedor PF credenciado no SICAF),
+  // só leitura. Login SÓ pelo gov.br (SSO): fornecedor sem credenciamento no SICAF cai em
+  // /seguro/ajudaSicaf.asp. Depois do login: área antiga (frames, comprasnet.gov.br) ->
+  // menu Compras > "Licitação e Dispensa (novo)" -> app Angular em cnetmobile.estaleiro.serpro.gov.br.
+  // O app usa uma API JSON (melhor que ler a tela):
+  //   GET comprasnet-fase-externa/api/v1/compras?captcha=<hCaptcha>&tamanhoPagina&pagina&filtro={...}
+  //   GET comprasnet-fase-externa/api/v1/compras/<uasg+mod+num+ano>/participacao
+  //   GET comprasnet-disputa/api/v1/enums | datahorabrasilia | compras/<id>/itens/qtdes
+  // ATENÇÃO: a busca leva token hCaptcha (passivo) e a sala só abre para quem registrou
+  // proposta ("Não houve registro de proposta"). Sala e lance ainda NÃO mapeados.
+  comprasnet: pendente('https://www.comprasnet.gov.br', {
+    login: { ...PENDENTE.login, url: 'https://www.comprasnet.gov.br/seguro/loginPortal.asp', govbr: true, semCredenciamento: '/seguro/ajudaSicaf.asp' },
+    sala: {
+      ...PENDENTE.sala,
+      fases: FASES_COMUNS,
+      app: 'https://cnetmobile.estaleiro.serpro.gov.br/comprasnet-web/seguro/fornecedor',
+      listaCompras: '.cp-itens-card',
+      acompanhar: 'button[aria-label="Acompanhar compra"]',
+      urlSala: (idCompra) => `https://cnetmobile.estaleiro.serpro.gov.br/comprasnet-web/seguro/fornecedor/disputa?compra=${idCompra}`,
+      semProposta: 'text=Não houve registro de proposta',
+    },
+  }),
   licitanet: pendente('https://licitanet.com.br', { login: { ...PENDENTE.login, url: 'https://licitanet.com.br' }, sala: { ...PENDENTE.sala, fases: FASES_COMUNS } }),
   pcp: pendente('https://www.portaldecompraspublicas.com.br', { login: { ...PENDENTE.login, url: 'https://operacao.portaldecompraspublicas.com.br' }, sala: { ...PENDENTE.sala, fases: FASES_COMUNS } }),
   // BNC usa a mesma tela de login (/Home/Login) da BLL.
