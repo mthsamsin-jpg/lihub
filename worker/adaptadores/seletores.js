@@ -100,6 +100,26 @@ export const SELETORES = {
       erro: '.validation-summary-errors, .alert-danger, .text-danger',
     },
     sala: { ...PENDENTE.sala, fases: FASES_COMUNS },
+    // Cadastro de proposta: lido em 02/12/2026 (perfil OPERADOR, Dispensa 2026.11.27.1,
+    // SEM salvar). A tela é /Proposal/Proposal?param1=<token do processo>, aberta pelo
+    // link "Proposta" da busca (/Participant/ProcessSearch) ou de /Proposal/ProposalSearch.
+    // Cada item: <tr id="batchItemProp<n>">, colunas Lote | Item | Descrição | Unid. | Quant. |
+    // Valor Ref. | ME | Local | Regional | Proposta. Valor com vírgula e 4 casas ("0,0000");
+    // o processo informa CASAS DECIMAIS no cabeçalho. Serviços não têm marca/modelo.
+    // "Salvar" JÁ REGISTRA a proposta (declara habilitação e conformidade): validado continua
+    // false até um envio real autorizado conferir sucesso/erro.
+    proposta: {
+      ...PENDENTE.proposta,
+      validado: false,
+      url: 'a[href*="/Proposal/Proposal?param1="]',
+      linhaItem: 'tr[id^="batchItemProp"]',
+      itemNumero: 'td:nth-child(3)', // 1ª e 2ª colunas visíveis: lote e item (input hidden vem antes)
+      valor: 'input[name$="].ProposalValue"]',
+      enquadramentoMe: 'input[name="IsMe"]', // radio: ME/EPP (LC 123) ou outro enquadramento
+      salvar: '#btnSaveProposal',
+      remover: '#removeProposal',
+      naoSalva: 'text=Sua proposta não está salva',
+    },
   },
   // Endereços de login conferidos em 18/11/2026 (HTTP 200 ou bloqueio anti-robô 403,
   // que abre normalmente no navegador). Os campos da sala ainda precisam ser mapeados.
