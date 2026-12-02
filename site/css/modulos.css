@@ -895,9 +895,9 @@ body.sem-login .app { display: none; }
 
 /* Fases do pregão em abas */
 .robo-fases { display: grid; gap: 8px; }
-.robo-fases__abas { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; padding: 4px; border-radius: 12px; background: rgba(4, 11, 22, 0.5); border: 1px solid var(--linha); }
-.robo-fase { display: flex; align-items: center; justify-content: center; gap: 6px; min-width: 0; padding: 7px 6px; border-radius: 9px; border: 1px solid transparent; background: none; color: var(--texto-3); font-size: 0.74rem; font-weight: 700; cursor: pointer; transition: background var(--transicao), color var(--transicao), border-color var(--transicao); }
-.robo-fase span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.robo-fases__abas { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px; border-radius: 12px; background: rgba(4, 11, 22, 0.5); border: 1px solid var(--linha); }
+.robo-fase { display: flex; align-items: center; justify-content: center; gap: 6px; flex: 1 0 auto; padding: 7px 10px; border-radius: 9px; border: 1px solid transparent; background: none; color: var(--texto-3); font-size: 0.74rem; font-weight: 700; cursor: pointer; transition: background var(--transicao), color var(--transicao), border-color var(--transicao); }
+.robo-fase span { white-space: nowrap; }
 .robo-fase i { width: 7px; height: 7px; flex: none; border-radius: 50%; background: currentColor; opacity: 0.5; }
 .robo-fase svg { width: 13px; height: 13px; flex: none; }
 .robo-fase:hover { color: var(--texto); }
@@ -911,7 +911,7 @@ body.sem-login .app { display: none; }
 .robo-fase__tempo { display: inline-flex; align-items: center; gap: 5px; margin-left: auto; padding: 2px 9px; border-radius: 999px; background: rgba(56, 189, 248, 0.12); border: 1px solid rgba(56, 189, 248, 0.4); color: var(--ciano); }
 .robo-fase__tempo svg { width: 13px; height: 13px; }
 .robo-fase__tempo b { font-variant-numeric: tabular-nums; }
-@media (max-width: 700px) { .robo-fases__abas { grid-template-columns: repeat(5, auto); overflow-x: auto; } }
+@media (max-width: 700px) { .robo-fase { padding: 6px 8px; font-size: 0.72rem; } }
 
 /* Quantidade e valor unitário x total */
 .robo-specs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 0; }
