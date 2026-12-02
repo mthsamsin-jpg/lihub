@@ -295,3 +295,18 @@ Leitura ao vivo da disputa de Sertãozinho (Dispensa 0000123/2026), perfil opera
 - Os dados seguem o caminho existente: sessão real → `auction_live_bids` → Realtime → tela do robô.
 - **Ainda não testado contra a BLL real pelo worker:** só com o login no cofre e um pregão com proposta.
 - Testes: `testes/bll-sala.test.js` (página falsa: F5 só quando travada, nunca clica nem digita).
+
+## BLL · Parte B: área de lance mapeada (02/12/2026)
+
+- O modal do lote foi aberto **à mão pelo responsável**: o botão usa reCAPTCHA v3 e o robô não aciona a verificação por script.
+- Leitura (só leitura) mapeou:
+  - **Ranking** `#Ranking`: razão social, melhor lance e checkbox ME.
+  - Dados do lote (tipo de lance UNITÁRIO, valor de referência, intervalo mínimo).
+  - **Campo** `#Value` e botão **Efetuar** `#PerformBidBtn` → `ExecPerformBid()` → reCAPTCHA "performBid" → POST `/BatchListParticipant/PerformBid`.
+  - Retorno: o campo volta vazio no sucesso, `#errorModal` na recusa e `#infoModal` no aviso.
+- **Lance segue travado:** `validado: false`, e `sala.lanceNosso` fica pendente porque o ranking identifica pelo nome da empresa.
+- Para liberar:
+  1. Conferir os termos da BLL sobre lance automático, por causa do reCAPTCHA.
+  2. Fazer um lance real autorizado, de valor baixo.
+  3. Ler a nossa linha pela razão social.
+- Achado: a SARAY **não aparece no ranking** de Sertãozinho (7 empresas, de 519,00 a 608,43). A proposta não entrou na disputa.

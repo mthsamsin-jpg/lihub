@@ -129,8 +129,32 @@ export const SELETORES = {
       // Textos de fase da BLL vistos na sala (abas: JULGAMENTO, HABILITAÇÃO, EM ADJUDICAÇÃO, ADJUDICADO,
       // HOMOLOGADO, CANCELADO, FRACASSADO). JULGAMENTO = lances encerrados, pregoeiro analisando.
       fases: [[/julgamento/i, 'habilitacao'], [/adjudica|homologad|cancelad|fracassad|desert/i, 'encerrada'], ...FASES_COMUNS],
+      // Modal do lote, lido em 02/12/2026 (aberto pelo RESPONSÁVEL, à mão; o botão usa
+      // reCAPTCHA v3 "genAction"). Ranking: tabela Razão Social | Melhor Lance | ME (checkbox).
+      // Mostra o NOME da empresa: o "nosso" lance é a linha com a razão social do fornecedor
+      // (não há seletor próprio), por isso lanceNosso fica null.
+      linhaLance: '#Ranking tr:has(td)',
+      lanceAutor: 'td:nth-child(1)',
+      lanceValor: 'td:nth-child(2)',
+      lancePorte: 'td:nth-child(3) input:checked', // marcado = ME/EPP
+      dadosLote: '#BatchAndProcess', // LOTE, FASE, Val. Referência, Tipo de Lance (UNITÁRIO), Intervalo mínimo
     },
-    lance: { ...PENDENTE.lance, area: '#divBidButton' }, // campo/botão dentro dele: não vistos ainda
+    // Lance (modal do lote, lido em 02/12/2026, NUNCA acionado). "Efetuar" chama
+    // ExecPerformBid(): pede um token reCAPTCHA v3 ("performBid") e faz POST em
+    // /BatchListParticipant/PerformBid?batchId=..&value=..&token=..
+    // Retorno: sucesso = #Value volta vazio; recusa = #errorModal; aviso = #infoModal.
+    // ATENÇÃO: o reCAPTCHA mostra que a BLL controla automação no lance. Antes de
+    // validado: true, conferir os termos de uso da BLL sobre lances automáticos.
+    lance: {
+      ...PENDENTE.lance,
+      area: '#divBidButton',
+      campo: '#Value',
+      enviar: '#PerformBidBtn',
+      sucessoCampoVazio: '#Value',
+      erro: '#errorModal.show #errorContentModal',
+      aviso: '#infoModal.show #infoContentModal',
+      cancelarUltimo: '[title="Cancelar seu último Lance"]', // NUNCA usado pelo robô
+    },
     // Cadastro de proposta: lido em 02/12/2026 (perfil OPERADOR, Dispensa 2026.11.27.1,
     // SEM salvar). A tela é /Proposal/Proposal?param1=<token do processo>, aberta pelo
     // link "Proposta" da busca (/Participant/ProcessSearch) ou de /Proposal/ProposalSearch.

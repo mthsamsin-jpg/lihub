@@ -58,7 +58,7 @@ test('adaptadores: BLL tem classe própria; nenhum portal está validado e o env
   const s = situacaoDosPortais();
   assert.equal(s.bll.adaptador, 'BllAdapter');
   assert.ok(Object.values(s).every((p) => p.validado === false));
-  assert.ok(camposPendentes(SELETORES.bll).includes('sala.linhaLance'));
+  assert.ok(camposPendentes(SELETORES.bll).includes('sala.lanceNosso'));
   const a = new BllAdapter({ credencial: { tipo: 'senha', login: 'x', senha: 'y' }, carregarPlaywright: async () => { throw new Error('não deve abrir navegador'); } });
   await assert.rejects(a.placeBid(100), (e) => e.codigo === 'seletores_pendentes');
   // Leitura da sala liberada: sem navegador aberto ele para antes de tocar no portal.

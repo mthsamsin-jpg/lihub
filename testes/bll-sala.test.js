@@ -32,10 +32,10 @@ test('BLL sala: leitura do lote antes da disputa', () => {
   assert.equal(celula('WinnerBidderId'), 'SEM VENCEDOR');
 });
 
-test('BLL: lance continua travado (campo e botão não vistos, validado false)', () => {
+test('BLL: campo de lance mapeado, mas o lance segue travado (validado false, nosso lance sem seletor)', () => {
   assert.equal(SELETORES.bll.validado, false);
-  assert.ok(camposPendentes(SELETORES.bll).includes('lance.campo'));
-  assert.ok(camposPendentes(SELETORES.bll).includes('sala.linhaLance'));
+  assert.ok(camposPendentes(SELETORES.bll).includes('sala.lanceNosso'));
+  assert.ok(!camposPendentes(SELETORES.bll).includes('lance.campo'));
 });
 
 // ---- Leitura da sala no adaptador (Parte A: acompanhar ao vivo, sem lance) ----
@@ -108,4 +108,15 @@ test('BLL: lance continua bloqueado mesmo com a leitura liberada', async () => {
   a.pagina = paginaFalsa();
   await assert.rejects(a.placeBid(100), (e) => e.codigo === 'seletores_pendentes');
   assert.deepEqual(a.pagina.ops, []);
+});
+
+test('BLL: modal do lote real (ranking e área de lance), sem tokens', () => {
+  const m = readFileSync(new URL('./fixtures/bll-lote-modal.html', import.meta.url), 'utf8');
+  assert.doesNotMatch(m, /\[gkz\](?!TOKEN)/);
+  const linhas = [...m.matchAll(/<tr>\s*<td>([^<]+)<\/td>\s*<td>([^<]+)<\/td>/g)].map((x) => ({ autor: x[1].trim(), valor: lerReais(x[2]) }));
+  assert.equal(linhas.length, 7);
+  assert.deepEqual(linhas[0], { autor: 'EMGESA EMPRESA DE GERENCIAMENTO DE SOBRESSALENTES E AUTOMAÇÃO EIRELI', valor: 519 });
+  assert.equal(linhas.at(-1).valor, 608.43);
+  const l = SELETORES.bll.lance;
+  assert.ok(m.includes(`id="${l.campo.slice(1)}"`) && m.includes(`id="${l.enviar.slice(1)}"`));
 });
