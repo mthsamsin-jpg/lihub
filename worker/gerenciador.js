@@ -153,7 +153,7 @@ export function criarGerenciador({
         pregao_ref: pregao, lote_ref: lote, modo, empresa_id: empresa.id, empresa_snapshot: fornecedor,
       }).select('*').single(), 'Falha ao criar a sessão');
 
-      const adaptador = vigiarLogin(fabricaAdaptador(item.plataforma, { credencial, carregarPlaywright, permitirNaoValidado, headless, executavel, log, cnpjEsperado: fornecedor.cnpj }), usuario.id, item.plataforma);
+      const adaptador = vigiarLogin(fabricaAdaptador(item.plataforma, { credencial, carregarPlaywright, permitirNaoValidado, headless, executavel, log, cnpjEsperado: fornecedor.cnpj, razaoSocial: fornecedor.razao_social }), usuario.id, item.plataforma);
       // Camada preditiva: histórico de fechamentos parecidos com o item.
       const { data: linhasHist } = await admin.from('robo_historico').select('descricao, desagio_pct')
         .eq('organizacao_id', item.organizacaoId).order('encerrado_em', { ascending: false }).limit(500);

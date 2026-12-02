@@ -120,3 +120,68 @@ test('BLL: modal do lote real (ranking e área de lance), sem tokens', () => {
   const l = SELETORES.bll.lance;
   assert.ok(m.includes(`id="${l.campo.slice(1)}"`) && m.includes(`id="${l.enviar.slice(1)}"`));
 });
+
+// ---- Parte B: lance (simulado com página falsa; na BLL real segue bloqueado) ----
+import { lerRankingBll, mesmaEmpresa } from '../worker/adaptadores/BllAdapter.js';
+
+test('BLL: reconhece a nossa empresa no ranking pelo nome', () => {
+  assert.ok(mesmaEmpresa('SARAY LIMA GIVIGI ME', 'Saray Lima Givigi'));
+  assert.ok(!mesmaEmpresa('CMSP LTDA', 'SARAY LIMA GIVIGI'));
+  const r = lerRankingBll([
+    { autor: 'CMSP LTDA', valorTexto: '520,00 ', me: true },
+    { autor: 'SARAY LIMA GIVIGI', valorTexto: '256,50', me: true },
+    { autor: '', valorTexto: '1,00' },
+  ], 'SARAY LIMA GIVIGI');
+  assert.deepEqual(r.map((l) => [l.autor, l.valor, l.porte, l.nosso]), [['CMSP LTDA', 520, 'me', false], ['nos', 256.5, 'me', true]]);
+});
+
+function salaComModal({ resposta = 'ok', loteModal = '1', modalAberto = false } = {}) {
+  const ops = [];
+  let valor = '';
+  let aberto = modalAberto;
+  const L = SELETORES.bll.lance;
+  const loc = (q) => ({
+    first: () => loc(q),
+    isVisible: async () => (q === L.campo ? aberto : false),
+    click: async () => { if (q === L.enviar) { ops.push(`EFETUAR ${valor}`); if (resposta === 'ok') valor = ''; } else { ops.push('ABRIR LOTE'); aberto = true; } },
+    waitFor: async () => { if (!aberto) throw new Error('não abriu'); },
+    innerText: async () => (q === SELETORES.bll.sala.dadosLote ? `LOTE: ${loteModal} FASE: ABERTO` : 'Valor acima do permitido'),
+    fill: async (t) => { valor = t; ops.push(`DIGITOU ${t}`); },
+    inputValue: async () => valor,
+  });
+  const nunca = () => new Promise(() => {});
+  return {
+    ops,
+    locator: loc,
+    waitForFunction: async () => (resposta === 'ok' ? true : nunca()),
+    waitForSelector: async (q) => ((resposta === 'erro' && q === L.erro) ? true : nunca()),
+    evaluate: async () => undefined,
+  };
+}
+const liberada = { ...SELETORES.bll, validado: true };
+
+test('BLL lance: abre o lote certo, digita, confere e clica Efetuar', async () => {
+  const a = new BllAdapter({ credencial: {}, seletores: liberada });
+  a.pagina = salaComModal();
+  a.loteAlvo = '1';
+  await a.placeBid(255.5);
+  assert.deepEqual(a.pagina.ops, ['ABRIR LOTE', 'DIGITOU 255,50', 'EFETUAR 255,50']);
+});
+
+test('BLL lance: recusa da BLL vira erro com a mensagem; lote errado não envia', async () => {
+  const a = new BllAdapter({ credencial: {}, seletores: liberada });
+  a.pagina = salaComModal({ resposta: 'erro', modalAberto: true });
+  await assert.rejects(a.placeBid(10), (e) => e.codigo === 'lance' && /Valor acima/.test(e.message));
+  const b = new BllAdapter({ credencial: {}, seletores: liberada });
+  b.pagina = salaComModal({ loteModal: '2', modalAberto: true });
+  b.loteAlvo = '1';
+  await assert.rejects(b.placeBid(10), /lote 2/);
+  assert.ok(!b.pagina.ops.some((o) => o.startsWith('EFETUAR')));
+});
+
+test('BLL lance: com o mapa oficial (validado false) não toca na página', async () => {
+  const a = new BllAdapter({ credencial: {} });
+  a.pagina = salaComModal({ modalAberto: true });
+  await assert.rejects(a.placeBid(10), (e) => e.codigo === 'seletores_pendentes');
+  assert.deepEqual(a.pagina.ops, []);
+});

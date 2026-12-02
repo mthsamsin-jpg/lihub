@@ -310,3 +310,19 @@ Leitura ao vivo da disputa de Sertãozinho (Dispensa 0000123/2026), perfil opera
   2. Fazer um lance real autorizado, de valor baixo.
   3. Ler a nossa linha pela razão social.
 - Achado: a SARAY **não aparece no ranking** de Sertãozinho (7 empresas, de 519,00 a 608,43). A proposta não entrou na disputa.
+
+## BLL · Parte B: envio de lance implementado (02/12/2026)
+
+- `BllAdapter.placeBid`:
+  1. abre o modal do lote certo;
+  2. confere "LOTE: n";
+  3. digita no `#Value` e confere o que ficou;
+  4. clica em "Efetuar";
+  5. espera o resultado: campo vazio = aceito, `#errorModal` ou `#infoModal` = erro com a mensagem da BLL.
+- O "Cancelar seu último Lance" nunca é usado.
+- `lerSala`: com o modal aberto, lê o **ranking completo**. A linha da nossa empresa é reconhecida pela razão social do Cadastro de Fornecedor (`mesmaEmpresa`, sem LTDA/ME/EIRELI/acentos).
+- **Ainda travado:**
+  - `bll.validado: false` e etapa `leitura`;
+  - o responsável autorizou lances reais e o uso de robô (ciente do reCAPTCHA).
+- **Para liberar:** um primeiro lance real numa disputa em que a SARAY esteja classificada, depois mudar `bll.validado: true`.
+- Testes com página falsa: lote certo, valor conferido, recusa com mensagem, lote errado não envia, travado não toca na página.

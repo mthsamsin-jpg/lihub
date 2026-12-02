@@ -9,7 +9,7 @@
 // Por isso a senha não é "preenchida": o robô clica, dígito a dígito, no botão
 // que contém aquele dígito.
 import { ErroAdaptador } from './base.js';
-import { AdaptadorPorSeletores, criarDiferenciador, lerFase, lerReais } from './playwright.js';
+import { AdaptadorPorSeletores, criarDiferenciador, lerFase, lerReais, reaisParaCampo } from './playwright.js';
 import { SELETORES } from './seletores.js';
 
 // Verificação humana VISÍVEL (desafio do reCAPTCHA, caixa "não sou um robô", hCaptcha,
@@ -87,6 +87,30 @@ export function normalizarProcesso(v) {
   return m ? `${Number(m[1])}/${m[2]}` : String(v ?? '').trim();
 }
 
+/** Mesma empresa? Compara razões sociais sem acento, pontuação e sufixos (LTDA, ME, EIRELI...). */
+export function mesmaEmpresa(a, b) {
+  const n = (t) => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase()
+    .replace(/[^A-Z0-9 ]/g, ' ').replace(/\b(LTDA|ME|EPP|EIRELI|S ?A|MEI|SLU)\b/g, ' ').replace(/\s+/g, ' ').trim();
+  return !!n(a) && n(a) === n(b);
+}
+
+/** Ranking do modal do lote -> lances (autor, valor, porte ME, nosso). */
+export function lerRankingBll(linhas, razaoSocial) {
+  return (linhas || []).map((l) => ({
+    valor: lerReais(l.valorTexto), autor: String(l.autor || '').trim(), porte: l.me ? 'me' : 'demais',
+    nosso: mesmaEmpresa(l.autor, razaoSocial), hora: null,
+  })).filter((l) => l.valor != null && l.autor).map((l) => (l.nosso ? { ...l, autor: 'nos' } : l));
+}
+
+/** Roda DENTRO da página: ranking do modal do lote, se estiver aberto. */
+function lerRankingNaPagina(s) {
+  return [...document.querySelectorAll(s.linhaLance)].map((tr) => ({
+    autor: (tr.querySelector(s.lanceAutor)?.innerText || '').replace(/\s+/g, ' ').trim(),
+    valorTexto: tr.querySelector(s.lanceValor)?.innerText || '',
+    me: !!tr.querySelector(s.lancePorte),
+  }));
+}
+
 /** Roda DENTRO da página: lê cada linha de lote da sala. */
 function lerLotesNaPagina(s) {
   const txt = (el, q) => (el.querySelector(q)?.innerText || '').replace(/\s+/g, ' ').trim();
@@ -99,6 +123,7 @@ function lerLotesNaPagina(s) {
 export class BllAdapter extends AdaptadorPorSeletores {
   constructor(deps) {
     super({ ...deps, portal: 'bll', seletores: deps.seletores || SELETORES.bll });
+    this.razaoSocial = deps.razaoSocial || null; // reconhece a NOSSA linha no ranking (a BLL mostra o nome)
     this.cnpjEsperado = deps.cnpjEsperado || null; // CNPJ do Cadastro de Fornecedor (escolha do perfil de operador)
     this.perfil = null; // 'operador' | 'representante' (definido no login)
   }
@@ -235,7 +260,55 @@ export class BllAdapter extends AdaptadorPorSeletores {
   async lerSala() {
     const recarregou = await this.recarregarSeTravou();
     const linhas = await this.pagina.evaluate(lerLotesNaPagina, this.sel.sala);
-    return { ...salaDoLote(lerLotesBll(linhas, this.sel.sala.fases), this.loteAlvo), recarregou };
+    const sala = salaDoLote(lerLotesBll(linhas, this.sel.sala.fases), this.loteAlvo);
+    // Com o modal do lote aberto, o ranking completo substitui o "melhor lance" da lista.
+    const ranking = lerRankingBll(await this.pagina.evaluate(lerRankingNaPagina, this.sel.sala).catch(() => []), this.razaoSocial);
+    return { ...sala, ...(ranking.length ? { lances: ranking } : {}), recarregou };
+  }
+
+  /**
+   * Lance na BLL (modal do lote mapeado em 02/12/2026). Bloqueado enquanto validado: false.
+   * Passos: abre o modal do lote certo (se fechado), confere "LOTE: n", digita no #Value,
+   * confere o que ficou, clica "Efetuar" e espera: campo vazio (aceito), #errorModal
+   * (recusado) ou #infoModal (aviso). Nunca usa "Cancelar seu último Lance".
+   */
+  async placeBid(valor) {
+    if (!this.sel.validado) throw new ErroAdaptador('Lance bloqueado na BLL: falta confirmar o primeiro lance real (seletores.js -> bll.validado).', 'seletores_pendentes');
+    const s = this.sel.sala;
+    const l = this.sel.lance;
+    const p = this.pagina;
+    const lote = this.loteAlvo ?? '1';
+    const campo = p.locator(l.campo).first();
+    if (!(await campo.isVisible().catch(() => false))) {
+      await p.locator(`tr#row${lote} ${s.abrirLote}`).first().click();
+      await campo.waitFor({ state: 'visible', timeout: 15_000 }).catch(() => {
+        throw new ErroAdaptador('O campo de lance da BLL não apareceu (a fase de lances pode não estar aberta). Lance não enviado.', 'lance');
+      });
+    }
+    const dados = await p.locator(s.dadosLote).first().innerText().catch(() => '');
+    const loteNaTela = dados.match(/LOTE:\s*(\d+)/i)?.[1];
+    if (loteNaTela !== String(lote)) {
+      throw new ErroAdaptador(`O modal aberto é do lote ${loteNaTela || '?'}, não do ${lote}. Lance não enviado.`, 'lance');
+    }
+    const texto = reaisParaCampo(valor);
+    await campo.fill(texto);
+    const ficou = lerReais(await campo.inputValue().catch(() => ''));
+    if (ficou == null || Math.round(ficou * 100) !== Math.round(Number(valor) * 100)) {
+      await campo.fill('').catch(() => {});
+      throw new ErroAdaptador(`O campo de lance ficou com ${ficou ?? 'nada'} em vez de ${texto}: lance não enviado.`, 'lance');
+    }
+    await p.locator(l.enviar).first().click();
+    const r = await Promise.race([
+      p.waitForFunction((q) => document.querySelector(q)?.value === '', l.campo, { timeout: 15_000 }).then(() => 'ok'),
+      p.waitForSelector(l.erro, { state: 'visible', timeout: 15_000 }).then(() => 'erro'),
+      p.waitForSelector(l.aviso, { state: 'visible', timeout: 15_000 }).then(() => 'aviso'),
+    ]).catch(() => 'tempo');
+    if (r === 'ok') return;
+    const seletor = r === 'erro' ? l.erro : l.aviso;
+    const msg = r === 'tempo' ? '' : (await p.locator(seletor).first().innerText().catch(() => '')).replace(/\s+/g, ' ').trim();
+    await this.fecharAvisos();
+    if (r === 'tempo') throw new ErroAdaptador('A BLL não confirmou o lance a tempo. Confira a sala antes de tentar de novo.', 'lance');
+    throw new ErroAdaptador(`A BLL não aceitou o lance: ${msg || 'sem detalhe'}`, 'lance');
   }
 
   /** A lista de lotes da BLL muda por SignalR: o robô relê a tela a cada intervalo (e recarrega se travar). */
