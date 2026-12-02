@@ -716,11 +716,17 @@ body.sem-login .app { display: none; }
   position: static; background: none; border: 0;
   margin: 0 0 14px; padding: 0;
 }
-/* 3 colunas: Pregões ao vivo | Itens | Sala de pregão. */
-.robo-principal { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(320px, 380px); gap: 18px; align-items: start; margin-bottom: 18px; }
-/* Telas médias: Pregões | Itens em cima e a Sala de pregão na largura toda embaixo. */
-@media (max-width: 1200px) { .robo-principal { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .robo-col--sala { grid-column: 1 / -1; } }
-@media (max-width: 760px) { .robo-principal { grid-template-columns: minmax(0, 1fr); } .robo-col--sala { grid-column: auto; } }
+/* 3 colunas: Itens | Sala de pregão | Pregões ao vivo. */
+.robo-principal { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(320px, 400px) minmax(0, 1fr); gap: 18px; align-items: start; margin-bottom: 18px; }
+/* Telas médias: Itens | Sala em cima e Pregões ao vivo na largura toda embaixo. */
+@media (max-width: 1200px) { .robo-principal { grid-template-columns: minmax(0, 1fr) minmax(300px, 380px); } .robo-col--pregoes { grid-column: 1 / -1; } }
+@media (max-width: 760px) { .robo-principal { grid-template-columns: minmax(0, 1fr); } .robo-col--pregoes { grid-column: auto; } }
+/* Botão ⋯ do card: abre/fecha o painel de fases. */
+.robo-item__acoes { display: flex; align-items: center; gap: 6px; flex: none; }
+.robo-mais { display: inline-grid; place-items: center; width: 32px; height: 32px; border-radius: 9px; border: 1px solid var(--linha); background: rgba(4, 11, 22, 0.5); color: var(--texto-2); font-size: 1.1rem; font-weight: 800; line-height: 1; cursor: pointer; transition: background var(--transicao), color var(--transicao), border-color var(--transicao); }
+.robo-mais:hover, .robo-mais:focus-visible { color: var(--texto); border-color: rgba(56, 189, 248, 0.45); }
+.robo-mais.ativo { background: rgba(14, 165, 233, 0.16); border-color: rgba(56, 189, 248, 0.45); color: #fff; }
+.robo-fases[hidden] { display: none; }
 .robo-col { display: grid; gap: 12px; align-content: start; min-width: 0; }
 .robo-secao { margin: 0; display: flex; align-items: center; gap: 8px; }
 .robo-secao .robo-chat__ao-vivo { margin-left: auto; }

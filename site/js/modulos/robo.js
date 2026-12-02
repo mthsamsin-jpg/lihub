@@ -158,10 +158,6 @@ LH.vistas = LH.vistas || {};
       </div>
       <div class="robo-principal">
         <section class="robo-col">
-          <h2 class="robo-secao">${icone('raio')} Pregões ao vivo</h2>
-          <section class="card feed-vivo" id="feed-vivo" aria-live="polite"></section>
-        </section>
-        <section class="robo-col">
           <h2 class="robo-secao">${icone('alvo')} Itens no Robô Turbo 2.0</h2>
           <div class="robo-triagem-filtro" role="group" aria-label="Filtrar disputas pelas mensagens">
             <button type="button" class="chip-portal ativo" data-triagem="" aria-pressed="true">Todas</button>
@@ -197,6 +193,10 @@ LH.vistas = LH.vistas || {};
         </div>
           </aside>
         </section>
+        <section class="robo-col robo-col--pregoes">
+          <h2 class="robo-secao">${icone('raio')} Pregões ao vivo</h2>
+          <section class="card feed-vivo" id="feed-vivo" aria-live="polite"></section>
+        </section>
       </div>`,
     montar(raiz) {
       const orbe = raiz.querySelector('.robo-orbe');
@@ -212,6 +212,7 @@ LH.vistas = LH.vistas || {};
       const painelRanking = raiz.querySelector('#robo-ranking');
       const vivo = LH.roboAoVivo; // estado global: as disputas seguem rodando fora desta tela
       const abaDe = new Map(); // id -> fase escolhida pelo operador nas abas do card
+      const fasesAbertas = new Set(); // ids com o painel de fases aberto (botão ⋯)
       let filtro = '';
       let foco = null; // item mostrado no ranking
       let carregado = false;
@@ -345,7 +346,7 @@ LH.vistas = LH.vistas || {};
         const vista = abaDe.get(i.id) || atual || 'aberta';
         const [, nomeVista, textoVista] = FASES[ORDEM_FASE[vista]];
         const tempo = vista === atual && i.fimEm && emLances(i) ? `<span class="robo-fase__tempo" data-fim="${i.fimEm}">${icone('relogio')} <b>${cronometro(i.fimEm)}</b></span>` : '';
-        return `<div class="robo-fases">
+        return `<div class="robo-fases" id="fases-${esc(i.id)}"${fasesAbertas.has(i.id) ? '' : ' hidden'}>
           <div class="robo-fases__abas" role="tablist" aria-label="Fases do pregão">
             ${FASES.map(([k, nome], n) => {
               const estado = i.fase === 'encerrada' || n < nAtual ? 'feita' : n === nAtual ? 'atual' : 'futura';
@@ -400,7 +401,10 @@ LH.vistas = LH.vistas || {};
               <div class="robo-item__selos">${portais().selo(i.plataforma)}${i.itemNumero ? `<span class="selo">Item ${esc(i.itemNumero)}</span>` : ''}<span class="selo" title="Porte da nossa empresa (LC 123)">Nós: ${PORTE[i.nossoPorte || 'demais']}</span>${i.real ? `<span class="selo-real" title="Conectado ao portal de verdade">${icone('plugue')} REAL · ${i.real.modo === 'lances' ? 'dando lances' : 'monitorando'}${i.real.status === 'iniciando' ? ' · conectando' : ''}</span>` : ''}${i.pregaoRef ? `<span class="selo" title="Pregão no portal">Pregão ${esc(i.pregaoRef)}${i.loteRef ? ` · lote ${esc(i.loteRef)}` : ''}</span>` : ''}${contadoresHtml(cont)}${risco.emRisco ? `<span class="robo-nivel robo-nivel--critico" title="Lance atual ${esc(ap.textoRisco(risco.motivos))}">${icone('alerta')} Preço em risco</span>` : ''}${seloPrazo(i)}</div>
               <h3>${esc(i.descricao)}</h3>
             </div>
-            <span class="robo-status ${classe}"><i aria-hidden="true"></i>${rotulo}</span>
+            <div class="robo-item__acoes">
+              <span class="robo-status ${classe}"><i aria-hidden="true"></i>${rotulo}</span>
+              <button type="button" class="robo-mais${fasesAbertas.has(i.id) ? ' ativo' : ''}" data-fases-toggle aria-expanded="${fasesAbertas.has(i.id)}" aria-controls="fases-${esc(i.id)}" title="Mostrar/ocultar as fases do pregão" aria-label="Fases do pregão"><span aria-hidden="true">⋯</span></button>
+            </div>
           </header>
           ${abasFases(i)}
           <dl class="robo-specs">
@@ -690,6 +694,11 @@ LH.vistas = LH.vistas || {};
         raiz.querySelectorAll('[data-painel]').forEach((x) => { x.classList.toggle('ativo', x === b); x.setAttribute('aria-selected', String(x === b)); });
         raiz.querySelectorAll('[data-painel-corpo]').forEach((p) => { p.hidden = p.dataset.painelCorpo !== b.dataset.painel; });
         if (b.dataset.painel === 'feed') chat.scrollTop = chat.scrollHeight;
+      });
+      LH.ao(caixa, 'click', '[data-fases-toggle]', (e, b) => {
+        const id = b.closest('[data-item]').dataset.item;
+        if (fasesAbertas.has(id)) fasesAbertas.delete(id); else fasesAbertas.add(id);
+        redesenhar(id);
       });
       LH.ao(caixa, 'click', '[data-fase]', (e, b) => {
         const id = b.closest('[data-item]').dataset.item;
