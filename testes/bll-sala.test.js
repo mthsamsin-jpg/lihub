@@ -32,8 +32,9 @@ test('BLL sala: leitura do lote antes da disputa', () => {
   assert.equal(celula('WinnerBidderId'), 'SEM VENCEDOR');
 });
 
-test('BLL: campo de lance mapeado, mas o lance segue travado (validado false, nosso lance sem seletor)', () => {
-  assert.equal(SELETORES.bll.validado, false);
+test('BLL: lance liberado pelo responsável em 02/12/2026; proposta segue travada', () => {
+  assert.equal(SELETORES.bll.validado, true);
+  assert.equal(SELETORES.bll.proposta.validado, false);
   assert.ok(camposPendentes(SELETORES.bll).includes('sala.lanceNosso'));
   assert.ok(!camposPendentes(SELETORES.bll).includes('lance.campo'));
 });
@@ -103,8 +104,8 @@ test('BLL: watchBids avisa o F5, a fase e o melhor lance; para ao desligar', asy
   assert.equal(ev.filter((e) => e.tipo === 'lance').length, 1); // não repete o mesmo lance
 });
 
-test('BLL: lance continua bloqueado mesmo com a leitura liberada', async () => {
-  const a = new BllAdapter({ credencial: {} });
+test('BLL: mapa travado (validado false) bloqueia o lance sem tocar na página', async () => {
+  const a = new BllAdapter({ credencial: {}, seletores: { ...SELETORES.bll, validado: false } });
   a.pagina = paginaFalsa();
   await assert.rejects(a.placeBid(100), (e) => e.codigo === 'seletores_pendentes');
   assert.deepEqual(a.pagina.ops, []);
@@ -179,9 +180,10 @@ test('BLL lance: recusa da BLL vira erro com a mensagem; lote errado não envia'
   assert.ok(!b.pagina.ops.some((o) => o.startsWith('EFETUAR')));
 });
 
-test('BLL lance: com o mapa oficial (validado false) não toca na página', async () => {
+test('BLL lance: com o mapa oficial (liberado) envia pelo modal', async () => {
   const a = new BllAdapter({ credencial: {} });
   a.pagina = salaComModal({ modalAberto: true });
-  await assert.rejects(a.placeBid(10), (e) => e.codigo === 'seletores_pendentes');
-  assert.deepEqual(a.pagina.ops, []);
+  a.loteAlvo = '1';
+  await a.placeBid(10);
+  assert.deepEqual(a.pagina.ops, ['DIGITOU 10,00', 'EFETUAR 10,00']);
 });

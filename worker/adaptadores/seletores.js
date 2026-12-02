@@ -77,10 +77,12 @@ export const SELETORES = {
   // a sala de disputa ainda precisa ser mapeada numa sessão real.
   bll: {
     ...PENDENTE,
-    validado: false,
+    // LIBERADO pelo responsável em 02/12/2026 (lances reais e robô de lance autorizados, ciente do
+    // reCAPTCHA da BLL), SEM um lance real de teste antes: o 1º lance real é o teste. Proposta segue travada.
+    validado: true,
     // Login conferido na página pública (e-mail + teclado virtual). A sala ainda
     // precisa ser mapeada num pregão real, só monitorando.
-    etapa: 'leitura', // sala lida ao vivo em 02/12/2026; lances seguem travados
+    etapa: 'lances',
     urlBase: 'https://bllcompras.com',
     login: {
       ...PENDENTE.login,

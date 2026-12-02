@@ -326,3 +326,15 @@ Leitura ao vivo da disputa de Sertãozinho (Dispensa 0000123/2026), perfil opera
   - o responsável autorizou lances reais e o uso de robô (ciente do reCAPTCHA).
 - **Para liberar:** um primeiro lance real numa disputa em que a SARAY esteja classificada, depois mudar `bll.validado: true`.
 - Testes com página falsa: lote certo, valor conferido, recusa com mensagem, lote errado não envia, travado não toca na página.
+
+## BLL · lances LIBERADOS (02/12/2026)
+
+- O responsável mandou liberar sem o lance real de teste: `bll.validado: true`, etapa `lances`.
+- O **1º lance real de um usuário é o teste**. Se a BLL recusar, o robô mostra a mensagem e não reenvia o mesmo valor.
+- Proposta da BLL segue `validado: false`.
+- Continuam valendo:
+  - login testado no cofre;
+  - conferência do CNPJ;
+  - conferência do lote e do valor antes de clicar;
+  - "Cancelar seu último Lance" nunca é usado.
+- Acompanhar o primeiro lance real e corrigir o mapa se a BLL responder diferente do mapeado.
