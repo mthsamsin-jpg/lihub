@@ -398,3 +398,11 @@ Um teste externo na plataforma (sem credencial no cofre, sem lance) apontou 5 pr
 - Chave do robô local: `<sessao_id>.<24 bytes aleatórios>`, só vale para a sessão, só envia leituras (`/api/robo-local/sessao` e `/leitura`, cabeçalho `X-Robo-Local`, comparação em tempo constante) e morre quando a sessão encerra. Leitura validada por zod (fase da lista, até 50 lances, 32 KB).
 - Tela: no Compras.gov.br, conectar abre "Acompanhar pelo seu computador" com o comando e a chave.
 - Lances pelo robô local: NÃO autorizados (bloqueados no front, no gerenciador e no adaptador).
+
+## Robô 2.0 · Extensão do Chrome "LicitaHub Robô" (03/12/2026)
+
+- Pasta `extensao/` (Manifest V3, sem biblioteca externa): acompanha a sala do Compras.gov.br para qualquer cliente, sem Node nem terminal.
+- Fluxo: no Robô Turbo 2.0, conectar um item do Compras.gov.br cria a sessão "local"; se a extensão está instalada, o site repassa a chave a ela (postMessage, só mesma janela/origem); a extensão abre a sala numa aba (`id_compra` vem de `/api/robo-local/sessao`), lê a tela a cada 3 s e manda a leitura para `/api/robo-local/leitura`. Sem a extensão, o site mostra o comando do robô local por terminal.
+- Permissões: só `usolicitahub.com.br` e `cnetmobile.estaleiro.serpro.gov.br`; `storage` (chave em `storage.session`, some ao fechar o Chrome), `alarms`, `tabs`. Não clica, não preenche campo, não tem função de lance. Popup mostra o pregão, a última leitura e "Parar de acompanhar".
+- Instalar para teste: chrome://extensions -> Modo do desenvolvedor -> "Carregar sem compactação" -> pasta `extensao/`.
+- Falta: teste numa disputa real; publicação na Chrome Web Store (conta de desenvolvedor, taxa única de US$ 5, revisão do Google).

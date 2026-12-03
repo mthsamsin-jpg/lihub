@@ -38,7 +38,7 @@ test('ponte: nunca dá lance', async () => {
 });
 
 test('ponte: silêncio do robô local vira queda (para reconectar)', async () => {
-  const a = new PonteLocalAdapter({ portal: 'comprasnet', silencioMs: 20, intervaloMs: 10 });
+  const a = new PonteLocalAdapter({ portal: 'comprasnet', silencioMs: 300, intervaloMs: 10 });
   a.receber(leitura());
   const eventos = [];
   await new Promise((r) => { a.watchBids((ev) => { eventos.push(ev); if (ev.tipo === 'queda') r(); }); });

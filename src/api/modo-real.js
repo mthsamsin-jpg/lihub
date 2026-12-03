@@ -15,6 +15,7 @@ import * as z from 'zod/v4';
 import { ErroCofre, mascararLogin, validarCertificado } from '../cofre.js';
 import { ErroModoReal } from '../../worker/gerenciador.js';
 import { LeituraLocal } from '../../worker/adaptadores/PonteLocalAdapter.js';
+import { idCompraComprasnet } from '../../worker/adaptadores/ComprasnetAdapter.js';
 
 const PORTAIS = ['comprasnet', 'licitacoes-e', 'bbmnet', 'bnc', 'pcp', 'bll', 'licitanet', 'licitar', 'licitamais', 'comprasbr', 'petronect', 'outros'];
 const MAX_PFX = 64 * 1024;
@@ -183,7 +184,10 @@ export function ligarModoReal(app, { admin, cofre, gerenciador, navegadorDisponi
   app.get('/api/robo-local/sessao', (c) => {
     try {
       const { sessao } = ponte(c);
-      return c.json({ sessao_id: sessao.id, portal: sessao.portal, pregao: sessao.pregao_ref, lote: sessao.lote_ref, modo: sessao.modo });
+      return c.json({
+        sessao_id: sessao.id, portal: sessao.portal, pregao: sessao.pregao_ref, lote: sessao.lote_ref, modo: sessao.modo,
+        id_compra: sessao.portal === 'comprasnet' ? idCompraComprasnet(sessao.pregao_ref) : null, // a extensão abre a sala por ele
+      });
     } catch (e) { return responderErro(c, e); }
   });
   app.post('/api/robo-local/leitura', bodyLimit({ maxSize: 32 * 1024, onError: (c) => c.json({ erro: 'Leitura grande demais.' }, 413) }), async (c) => {

@@ -410,6 +410,20 @@ window.LH = window.LH || {};
     }
   }
 
+  /** Fala com a extensão LicitaHub Robô (script dela nesta página). Devolve a resposta ou null. */
+  function falarComExtensao(msg) {
+    return new Promise((resolver) => {
+      const tipo = `${msg.tipo}:resposta`;
+      const ouvir = (ev) => {
+        if (ev.source !== window || ev.origin !== location.origin || ev.data?.de !== 'licitahub-robo' || ev.data.tipo !== tipo) return;
+        window.removeEventListener('message', ouvir); clearTimeout(t); resolver(ev.data);
+      };
+      const t = setTimeout(() => { window.removeEventListener('message', ouvir); resolver(null); }, 15000);
+      window.addEventListener('message', ouvir);
+      window.postMessage({ de: 'licitahub', ...msg }, location.origin);
+    });
+  }
+
   /** Robô local (Compras.gov.br): cria a sessão "só acompanhar" e mostra a chave e o comando. */
   async function iniciarLocal(i, h) {
     const pedido = await pedirConexao(i, { portal: i.plataforma, situacao: 'credencial_ok', local: true });
@@ -423,16 +437,21 @@ window.LH = window.LH || {};
       h.prender(i.id, d);
       h.falar('Sistema', `Compras.gov.br · pregão ${pedido.pregao}${pedido.lote ? `, item ${pedido.lote}` : ''} · só acompanhando pelo seu computador. Aguardando o robô local...`, 'robo-chat__msg--sistema', { itemId: i.id });
       const comando = `npm run robo-local -- ${sessao.chave_local}`;
-      LH.modal({
-        titulo: 'Acompanhar pelo seu computador',
-        html: `<ol class="robo-guia__passos">
-            <li>Abra o <b>Chrome do robô</b> (<code>scripts\chrome-robo.cmd</code>) e entre no <b>gov.br / Compras.gov.br</b> nele.</li>
-            <li>No terminal, dentro da pasta do LicitaHub, rode:</li>
-          </ol>
-          <pre class="robo-local__comando" style="white-space:pre-wrap;word-break:break-all;user-select:all">${LH.esc(comando)}</pre>
-          <p class="fraco">A chave só vale para esta sessão e só envia leituras da sala (nenhum lance). Ela deixa de valer quando você desconectar o robô.</p>`,
-        acoes: [{ rotulo: 'Copiar comando', classe: 'btn--primario', acao: () => { navigator.clipboard?.writeText(comando); LH.aviso('Comando copiado.', 'sucesso'); return false; } }, { rotulo: 'Fechar' }],
-      });
+      const extensao = document.documentElement.dataset.licitahubRobo;
+      const r = extensao ? await falarComExtensao({ tipo: 'robo-local:iniciar', chave: sessao.chave_local }) : null;
+      if (r?.ok) {
+        LH.aviso(`Extensão LicitaHub Robô: abrindo a sala do pregão ${pedido.pregao} numa aba do Chrome. Se o gov.br pedir, entre nele.`, 'sucesso', 9000);
+      } else {
+        LH.modal({
+          titulo: 'Acompanhar pelo seu computador',
+          html: `${r && !r.ok ? `<p class="texto-perigo">A extensão respondeu: ${LH.esc(r.erro || 'erro')}</p>` : ''}
+            <p><b>Jeito fácil:</b> instale a extensão <b>LicitaHub Robô</b> no Chrome, entre no gov.br / Compras.gov.br e conecte o item de novo. A extensão abre a sala sozinha.</p>
+            <p class="fraco"><b>Alternativa (terminal):</b> abra o Chrome do robô (<code>scripts\chrome-robo.cmd</code>), entre no gov.br e rode na pasta do LicitaHub:</p>
+            <pre class="robo-local__comando" style="white-space:pre-wrap;word-break:break-all;user-select:all">${LH.esc(comando)}</pre>
+            <p class="fraco">A chave só vale para esta sessão e só envia leituras da sala (nenhum lance). Ela deixa de valer quando você desconectar o robô.</p>`,
+          acoes: [{ rotulo: 'Copiar comando', classe: 'btn--primario', acao: () => { navigator.clipboard?.writeText(comando); LH.aviso('Comando copiado.', 'sucesso'); } }, { rotulo: 'Fechar' }],
+        });
+      }
       await d.ligar();
     } catch (e) {
       LH.aviso(e.message, 'perigo', 8000);
