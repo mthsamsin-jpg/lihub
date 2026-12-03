@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Política de privacidade · Extensão LicitaHub Robô</title>
+  <meta name="description" content="Como a extensão LicitaHub Robô trata os dados: só lê a sala de disputa do Compras.gov.br e envia ao Robô Turbo 2.0 do LicitaHub.">
+  <link rel="icon" href="img/favicon.svg" type="image/svg+xml">
+  <style>
+    body { margin: 0; background: #040b16; color: #dfe7f3; font: 16px/1.65 Inter, system-ui, sans-serif; }
+    main { max-width: 760px; margin: 0 auto; padding: 48px 20px 64px; }
+    h1 { font-size: 1.8rem; line-height: 1.25; margin: 0 0 6px; color: #fff; }
+    h2 { font-size: 1.15rem; margin: 2rem 0 .5rem; color: #fff; }
+    p, li { color: #c3cddc; }
+    .data { color: #8b98ab; font-size: .9rem; margin-bottom: 2rem; }
+    a { color: #5fd8ef; }
+    table { width: 100%; border-collapse: collapse; margin: .5rem 0; font-size: .95rem; }
+    th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid #1b2738; vertical-align: top; }
+    th { color: #fff; font-weight: 600; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Política de privacidade da extensão LicitaHub Robô</h1>
+  <p class="data">Última atualização: 3 de dezembro de 2026</p>
+
+  <p>A extensão <b>LicitaHub Robô</b> para o Google Chrome existe para uma coisa só: acompanhar, no seu navegador, a sala de disputa de um pregão do <b>Compras.gov.br</b> que você conectou ao <b>Robô Turbo 2.0</b> do <a href="https://usolicitahub.com.br">LicitaHub</a>, e enviar essas informações para a sua conta no LicitaHub.</p>
+
+  <h2>O que a extensão lê e envia</h2>
+  <p>Só depois que você conecta um item no Robô Turbo 2.0, e só na aba da sala de disputa daquele pregão, a extensão lê a tela a cada poucos segundos e envia ao LicitaHub:</p>
+  <table>
+    <tr><th>Dado</th><th>Exemplo</th></tr>
+    <tr><td>Número do item em disputa</td><td>7</td></tr>
+    <tr><td>Fase do item</td><td>Etapa aberta</td></tr>
+    <tr><td>Tempo restante mostrado pelo portal</td><td>09:51</td></tr>
+    <tr><td>Melhor valor do item</td><td>R$ 9,00</td></tr>
+    <tr><td>O valor da sua empresa</td><td>R$ 9,07</td></tr>
+    <tr><td>Avisos da sala</td><td>"A sessão pública ainda não foi aberta"</td></tr>
+  </table>
+  <p>Esses dados vão apenas para o servidor do LicitaHub (<code>usolicitahub.com.br</code>), por conexão criptografada (HTTPS), e ficam registrados na sessão do robô da sua conta, para você acompanhar a disputa e consultar o histórico.</p>
+
+  <h2>O que a extensão NÃO faz</h2>
+  <ul>
+    <li>Não lê, não guarda e não envia senhas, CPF ou dados de login do gov.br. O login é sempre feito por você, direto no site do governo.</li>
+    <li>Não dá lances, não clica em botões e não preenche campos no portal: ela só lê a tela.</li>
+    <li>Não lê outros sites nem o seu histórico de navegação. Ela só funciona em <code>usolicitahub.com.br</code> e em <code>cnetmobile.estaleiro.serpro.gov.br</code> (sala do Compras.gov.br).</li>
+    <li>Não vende, não aluga e não compartilha dados com terceiros, e não usa os dados para publicidade ou análise de crédito.</li>
+  </ul>
+
+  <h2>Chave da sessão</h2>
+  <p>Ao conectar um item, o LicitaHub entrega à extensão uma chave que vale só para aquela sessão e só serve para enviar as leituras da sala. Ela fica na memória da sessão do Chrome (é apagada ao fechar o navegador) e deixa de valer quando você desconecta o robô.</p>
+
+  <h2>Permissões pedidas</h2>
+  <ul>
+    <li><b>Acesso a usolicitahub.com.br</b>: receber a chave quando você conecta o item e enviar as leituras.</li>
+    <li><b>Acesso a cnetmobile.estaleiro.serpro.gov.br</b>: abrir e ler a sala de disputa do Compras.gov.br.</li>
+    <li><b>storage</b>: lembrar, durante a sessão do navegador, qual pregão está sendo acompanhado.</li>
+    <li><b>alarms</b>: conferir a cada minuto se a aba da sala continua aberta.</li>
+  </ul>
+
+  <h2>Seus direitos (LGPD)</h2>
+  <p>Você pode parar o acompanhamento a qualquer momento pelo ícone da extensão ("Parar de acompanhar") ou desconectando o robô, e pode remover a extensão em <code>chrome://extensions</code>. Para acessar, corrigir ou apagar os dados da sua conta, use o canal de suporte em <a href="https://usolicitahub.com.br">usolicitahub.com.br</a>. A política de privacidade geral do LicitaHub também se aplica.</p>
+
+  <h2>Mudanças</h2>
+  <p>Se esta política mudar, a data acima será atualizada e, se a mudança ampliar o que a extensão lê ou envia, a extensão pedirá a sua confirmação antes.</p>
+</main>
+</body>
+</html>

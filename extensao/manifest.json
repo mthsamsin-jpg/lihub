@@ -4,23 +4,51 @@
   "version": "0.1.0",
   "description": "Acompanha a sala de disputa do Compras.gov.br para o Robô Turbo 2.0 do LicitaHub. Só lê a tela: não dá lances e não guarda senhas.",
   "minimum_chrome_version": "120",
-  "permissions": ["storage", "alarms", "tabs"],
+  "permissions": [
+    "storage",
+    "alarms"
+  ],
   "host_permissions": [
     "https://usolicitahub.com.br/*",
     "https://cnetmobile.estaleiro.serpro.gov.br/*"
   ],
-  "background": { "service_worker": "servico.js" },
+  "background": {
+    "service_worker": "servico.js"
+  },
   "content_scripts": [
     {
-      "matches": ["https://usolicitahub.com.br/*"],
-      "js": ["ponte-site.js"],
+      "matches": [
+        "https://usolicitahub.com.br/*"
+      ],
+      "js": [
+        "ponte-site.js"
+      ],
       "run_at": "document_start"
     },
     {
-      "matches": ["https://cnetmobile.estaleiro.serpro.gov.br/comprasnet-web/*"],
-      "js": ["leitor.js", "sala.js"],
+      "matches": [
+        "https://cnetmobile.estaleiro.serpro.gov.br/comprasnet-web/*"
+      ],
+      "js": [
+        "leitor.js",
+        "sala.js"
+      ],
       "run_at": "document_idle"
     }
   ],
-  "action": { "default_title": "LicitaHub Robô", "default_popup": "popup.html" }
+  "action": {
+    "default_title": "LicitaHub Robô",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icones/icone-16.png",
+      "32": "icones/icone-32.png"
+    }
+  },
+  "icons": {
+    "16": "icones/icone-16.png",
+    "32": "icones/icone-32.png",
+    "48": "icones/icone-48.png",
+    "128": "icones/icone-128.png"
+  },
+  "homepage_url": "https://usolicitahub.com.br"
 }
