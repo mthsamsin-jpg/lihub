@@ -1,0 +1,69 @@
+// Robô local do Compras.gov.br: ponte no servidor, travas e formato da leitura.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { LeituraLocal, PonteLocalAdapter } from '../worker/adaptadores/PonteLocalAdapter.js';
+import { criarGerenciador, PORTAIS_ROBO_LOCAL } from '../worker/gerenciador.js';
+import { paraLeitura } from '../worker/robo-local.js';
+
+const leitura = (extra = {}) => LeituraLocal.parse({
+  fase: 'aberta', faseTexto: 'Etapa aberta', restanteMs: 60_000, item: '7',
+  lances: [{ valor: 9, autor: 'Concorrente', nosso: false }, { valor: 9.07, autor: 'nos', nosso: true }], ...extra,
+});
+
+test('robô local: só o Compras.gov.br', () => {
+  assert.deepEqual([...PORTAIS_ROBO_LOCAL], ['comprasnet']);
+});
+
+test('ponte: a leitura do PC vira a foto da sala', async () => {
+  const a = new PonteLocalAdapter({ portal: 'comprasnet' });
+  a.receber(leitura(), 1_000);
+  const s = await a.lerSala();
+  assert.equal(s.fase, 'aberta');
+  assert.equal(s.fimEm, 61_000);
+  assert.deepEqual(s.lances.map((l) => [l.valor, l.autor, l.nosso]), [[9, 'Concorrente', false], [9.07, 'nos', true]]);
+});
+
+test('ponte: entrar na sala espera a 1ª leitura (e desiste se não vier)', async () => {
+  const a = new PonteLocalAdapter({ portal: 'comprasnet', esperaConexaoMs: 30 });
+  await assert.rejects(a.joinAuctionRoom(), (e) => e.codigo === 'sala');
+  const b = new PonteLocalAdapter({ portal: 'comprasnet', esperaConexaoMs: 5_000 });
+  const entrou = b.joinAuctionRoom();
+  b.receber(leitura());
+  await entrou;
+});
+
+test('ponte: nunca dá lance', async () => {
+  const a = new PonteLocalAdapter({ portal: 'comprasnet' });
+  await assert.rejects(a.placeBid(8.9), (e) => e.codigo === 'somente_monitorar');
+});
+
+test('ponte: silêncio do robô local vira queda (para reconectar)', async () => {
+  const a = new PonteLocalAdapter({ portal: 'comprasnet', silencioMs: 20, intervaloMs: 10 });
+  a.receber(leitura());
+  const eventos = [];
+  await new Promise((r) => { a.watchBids((ev) => { eventos.push(ev); if (ev.tipo === 'queda') r(); }); });
+  assert.ok(eventos.some((e) => e.tipo === 'lance'));
+  assert.equal(eventos.at(-1).tipo, 'queda');
+});
+
+test('leitura: o servidor recusa dado fora do formato', () => {
+  assert.throws(() => LeituraLocal.parse({ fase: 'qualquer' }));
+  assert.throws(() => LeituraLocal.parse({ lances: [{ valor: -1, autor: 'x', nosso: false }] }));
+  assert.throws(() => LeituraLocal.parse({ lances: Array.from({ length: 51 }, () => ({ valor: 1, autor: 'x', nosso: false })) }));
+});
+
+test('robô local: foto do adaptador -> leitura enviada', () => {
+  const r = paraLeitura({ fase: 'aberta', faseTexto: 'Etapa aberta', fimEm: 11_000, item: { item: '7' }, lances: [{ valor: 9, autor: 'Concorrente', porte: 'demais', nosso: false }] }, null, 1_000);
+  assert.deepEqual(LeituraLocal.parse(r), { fase: 'aberta', faseTexto: 'Etapa aberta', restanteMs: 10_000, item: '7', aviso: null, lances: [{ valor: 9, autor: 'Concorrente', porte: 'demais', nosso: false }] });
+  assert.equal(LeituraLocal.parse(paraLeitura(null, 'A sessão do gov.br expirou.')).aviso, 'A sessão do gov.br expirou.');
+});
+
+test('gerenciador: robô local só acompanha, só Compras.gov.br, e a chave é conferida', async () => {
+  const g = criarGerenciador({ admin: {}, cofre: null, log: {} });
+  const item = (plataforma) => ({ id: 'i1', organizacao_id: 'o1', plataforma, descricao: 'Copo', max_price: 10, min_floor_price: 5, quantidade: 1 });
+  const usuario = { id: 'u1' };
+  await assert.rejects(g.iniciar({ usuario, item: item('bll'), pregao: '1/2026', origem: 'local' }), (e) => e.codigo === 'portal');
+  await assert.rejects(g.iniciar({ usuario, item: item('comprasnet'), pregao: 'UASG 102314 54/2026', modo: 'lances', origem: 'local' }), (e) => e.codigo === 'somente_monitorar');
+  assert.throws(() => g.pontePorChave('nada.feito'), (e) => e.codigo === 'chave_local' && e.status === 401);
+  assert.throws(() => g.pontePorChave(undefined), (e) => e.codigo === 'chave_local');
+});

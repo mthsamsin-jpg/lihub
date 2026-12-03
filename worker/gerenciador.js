@@ -4,6 +4,11 @@
 // tabelas do modo real não aceitam escrita vinda do navegador.
 import { criarAdaptador, situacaoDosPortais } from './adaptadores/index.js';
 import { SessaoReal } from './sessao.js';
+import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { PonteLocalAdapter } from './adaptadores/PonteLocalAdapter.js';
+
+// Portais acompanhados pelo ROBÔ LOCAL (o login do gov.br barra o servidor com captcha).
+export const PORTAIS_ROBO_LOCAL = Object.freeze(['comprasnet']);
 import { canaisDoAmbiente, criarNotificador } from './notificacoes.js';
 import { cautelaInicial, classificarFalhaLogin, conferirFornecedor, podeConectar, snapshotFornecedor } from './fases.js';
 
@@ -71,6 +76,7 @@ export function criarGerenciador({
   limiteInicial = 2000, sessoesMinimas = 3, intervaloTesteMs = 90_000, tempoTesteMs = 90_000,
 }) {
   const ativas = new Map(); // sessao_id -> SessaoReal
+  const locais = new Map(); // sessao_id -> { chave, adaptador }: ponte com o robô local
   const testes = new Map(); // "user|portal" -> instante do último teste de login (evita bloquear a conta no portal)
 
   async function falhaBanco(promessa, texto) {
@@ -120,15 +126,21 @@ export function criarGerenciador({
     situacao: () => ({ ativas: ativas.size, maxSessoes, portais: situacaoDosPortais() }),
 
     /** Conecta um item do robô a um pregão real. Quem chama já conferiu que o usuário é membro da organização. */
-    async iniciar({ usuario, item: linhaItem, pregao, lote = null, modo = 'monitorar', empresaId = null }) {
+    async iniciar({ usuario, item: linhaItem, pregao, lote = null, modo = 'monitorar', empresaId = null, origem = 'servidor' }) {
+      const local = origem === 'local';
       if (ativas.size >= maxSessoes) throw new ErroModoReal(`O servidor já está com ${maxSessoes} sessões reais abertas. Encerre uma antes.`, 429, 'limite');
       for (const s of ativas.values()) {
         if (s.sessao.robo_item_id === linhaItem.id) throw new ErroModoReal('Este item já está conectado a uma sala.', 409, 'ja_conectado');
       }
       const item = itemDoBanco(linhaItem);
       if (item.plataforma === 'pncp') throw new ErroModoReal('O PNCP só publica as compras: conecte o item ao portal onde a disputa acontece.', 400, 'portal');
+      if (local) {
+        if (!PORTAIS_ROBO_LOCAL.includes(item.plataforma)) throw new ErroModoReal('O robô local só atende o Compras.gov.br por enquanto.', 400, 'portal');
+        if (modo !== 'monitorar') throw new ErroModoReal('Pelo robô local o Compras.gov.br está só acompanhando: lances ainda não autorizados.', 409, 'somente_monitorar');
+      }
       // Travas das fases: situação da credencial + etapa do portal (+ cautela nos primeiros lances).
-      const linhaCred = await linhaCredencial(usuario.id, item.plataforma);
+      // Robô local: o login é feito pela pessoa no Chrome dela (nenhuma credencial do cofre é usada).
+      const linhaCred = local ? { situacao: 'credencial_ok', login_mascarado: null } : await linhaCredencial(usuario.id, item.plataforma);
       const pode = podeConectar({ etapaPortal: etapaDe(item.plataforma), situacaoCredencial: linhaCred.situacao || 'nao_testada', modo, permitirNaoValidado });
       if (!pode.ok) throw new ErroModoReal(pode.mensagem, pode.status, pode.codigo);
       // Cadastro de Fornecedor: a empresa que disputa (do pedido ou já vinculada ao item).
@@ -144,7 +156,7 @@ export function criarGerenciador({
         const cautela = cautelaInicial({ teto: item.teto, quantidade: item.quantidade, sessoesConcluidas: count ?? 0, limite: limiteInicial, sessoesMinimas });
         if (!cautela.ok) throw new ErroModoReal(cautela.mensagem, cautela.status, cautela.codigo);
       }
-      const credencial = await abrirSegredo(linhaCred, usuario.id, item.plataforma);
+      const credencial = local ? null : await abrirSegredo(linhaCred, usuario.id, item.plataforma);
 
       const fornecedor = snapshotFornecedor(empresa, { situacaoCredencial: linhaCred.situacao || 'nao_testada', loginMascarado: linhaCred.login_mascarado || null });
       await falhaBanco(admin.from('robo_itens').update({ pregao_ref: pregao, lote_ref: lote, empresa_id: empresa.id }).eq('id', item.id), 'Falha ao gravar o pregão no item');
@@ -153,7 +165,7 @@ export function criarGerenciador({
         pregao_ref: pregao, lote_ref: lote, modo, empresa_id: empresa.id, empresa_snapshot: fornecedor,
       }).select('*').single(), 'Falha ao criar a sessão');
 
-      const adaptador = vigiarLogin(fabricaAdaptador(item.plataforma, { credencial, carregarPlaywright, permitirNaoValidado, headless, executavel, log, cnpjEsperado: fornecedor.cnpj, razaoSocial: fornecedor.razao_social }), usuario.id, item.plataforma);
+      const adaptador = local ? new PonteLocalAdapter({ portal: item.plataforma, log }) : vigiarLogin(fabricaAdaptador(item.plataforma, { credencial, carregarPlaywright, permitirNaoValidado, headless, executavel, log, cnpjEsperado: fornecedor.cnpj, razaoSocial: fornecedor.razao_social }), usuario.id, item.plataforma);
       // Camada preditiva: histórico de fechamentos parecidos com o item.
       const { data: linhasHist } = await admin.from('robo_historico').select('descricao, desagio_pct')
         .eq('organizacao_id', item.organizacaoId).order('encerrado_em', { ascending: false }).limit(500);
@@ -190,10 +202,13 @@ export function criarGerenciador({
         },
       });
       ativas.set(sessao.id, s);
+      // Chave do robô local: só vale para ESTA sessão, só envia leituras e morre com ela.
+      const chaveLocal = local ? `${sessao.id}.${randomBytes(24).toString('base64url')}` : null;
+      if (local) locais.set(sessao.id, { chave: chaveLocal, adaptador });
       const fim = s.encerrar.bind(s);
-      s.encerrar = async (...args) => { try { await fim(...args); } finally { ativas.delete(sessao.id); } };
+      s.encerrar = async (...args) => { try { await fim(...args); } finally { ativas.delete(sessao.id); locais.delete(sessao.id); } };
       s.iniciar(); // segue em segundo plano; o andamento chega pela tabela robo_sessoes
-      return sessao;
+      return local ? { ...sessao, chave_local: chaveLocal } : sessao;
     },
 
     /**
@@ -233,6 +248,15 @@ export function criarGerenciador({
     },
 
     marcarSituacao,
+
+    /** Robô local: a chave vale para qual sessão? Devolve { sessao, adaptador } ou lança 401. */
+    pontePorChave(chave) {
+      const id = String(chave || '').split('.')[0];
+      const p = locais.get(id);
+      const a = Buffer.from(String(chave || '')); const b = Buffer.from(p?.chave || '');
+      if (!p || a.length !== b.length || !timingSafeEqual(a, b)) throw new ErroModoReal('Chave do robô local inválida ou sessão encerrada. Conecte de novo pelo Robô Turbo 2.0.', 401, 'chave_local');
+      return { sessao: ativas.get(id).sessao, adaptador: p.adaptador };
+    },
 
     sessao: (id) => ativas.get(id) || null,
 

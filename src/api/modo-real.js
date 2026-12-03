@@ -7,11 +7,14 @@
 //   POST   /api/portais/credenciais/:portal/situacao   o usuário avisa: conta em análise no portal (ou desfaz)
 //   POST   /api/robo/sessoes                     conecta um item a um pregão real (monitorar ou dar lances)
 //   POST   /api/robo/sessoes/:id/:acao           pausar | retomar | parar | limites
+//   GET    /api/robo-local/sessao                ROBÔ LOCAL (chave X-Robo-Local): qual pregão/item acompanhar
+//   POST   /api/robo-local/leitura               ROBÔ LOCAL: manda a leitura da sala (só acompanha)
 //   POST   /api/robo/emergencia                  { acao: 'pausar' | 'parar' } TODAS as sessões das organizações do usuário
 import { bodyLimit } from 'hono/body-limit';
 import * as z from 'zod/v4';
 import { ErroCofre, mascararLogin, validarCertificado } from '../cofre.js';
 import { ErroModoReal } from '../../worker/gerenciador.js';
+import { LeituraLocal } from '../../worker/adaptadores/PonteLocalAdapter.js';
 
 const PORTAIS = ['comprasnet', 'licitacoes-e', 'bbmnet', 'bnc', 'pcp', 'bll', 'licitanet', 'licitar', 'licitamais', 'comprasbr', 'petronect', 'outros'];
 const MAX_PFX = 64 * 1024;
@@ -39,6 +42,8 @@ const PedidoSessao = z.object({
   // Empresa do Cadastro de Fornecedor que disputa (opcional se o item já tem uma vinculada).
   empresa_id: z.uuid({ error: 'empresa_id inválido.' }).optional(),
   confirmo_lances_reais: z.boolean().optional(),
+  // 'local': a sala é lida pelo robô local no computador do usuário (Compras.gov.br).
+  origem: z.enum(['servidor', 'local']).default('servidor'),
 }).refine((p) => p.modo !== 'lances' || p.confirmo_lances_reais === true, {
   error: 'Para o robô dar lances de verdade, confirme que entende que os lances serão enviados ao portal.',
 });
@@ -168,8 +173,24 @@ export function ligarModoReal(app, { admin, cofre, gerenciador, navegadorDisponi
       exigirGerenciador();
       const p = await lerJson(c, PedidoSessao);
       const item = await itemDoMembro(c, p.robo_item_id);
-      const sessao = await gerenciador.iniciar({ usuario: c.get('usuario'), item, pregao: p.pregao, lote: p.lote, modo: p.modo, empresaId: p.empresa_id || null });
+      const sessao = await gerenciador.iniciar({ usuario: c.get('usuario'), item, pregao: p.pregao, lote: p.lote, modo: p.modo, empresaId: p.empresa_id || null, origem: p.origem });
       return c.json({ sessao }, 201);
+    } catch (e) { return responderErro(c, e); }
+  });
+
+  // --- Robô local (autenticação própria: a chave da sessão, não o login do cliente) ---
+  const ponte = (c) => { exigirGerenciador(); return gerenciador.pontePorChave(c.req.header('x-robo-local')); };
+  app.get('/api/robo-local/sessao', (c) => {
+    try {
+      const { sessao } = ponte(c);
+      return c.json({ sessao_id: sessao.id, portal: sessao.portal, pregao: sessao.pregao_ref, lote: sessao.lote_ref, modo: sessao.modo });
+    } catch (e) { return responderErro(c, e); }
+  });
+  app.post('/api/robo-local/leitura', bodyLimit({ maxSize: 32 * 1024, onError: (c) => c.json({ erro: 'Leitura grande demais.' }, 413) }), async (c) => {
+    try {
+      const { adaptador } = ponte(c);
+      adaptador.receber(await lerJson(c, LeituraLocal));
+      return c.json({ ok: true });
     } catch (e) { return responderErro(c, e); }
   });
 

@@ -20,6 +20,7 @@
     "verificar": "node --env-file=.env scripts/verificar-supabase.js",
     "test": "node --test \"testes/*.test.js\"",
     "mapear": "node worker/mapear-portal.js",
+    "robo-local": "node worker/robo-local.js",
     "capag": "node --env-file=.env scripts/importar-capag.js",
     "email:configurar": "node --env-file=.env scripts/configurar-email.js"
   },

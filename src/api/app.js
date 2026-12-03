@@ -111,7 +111,8 @@ export function criarApp({ repositorio, analisar, obterEdital, pagamentos = null
   // Rotas com autenticação PRÓPRIA (não usam o login de cliente): modo ADM (/api/adm,
   // sessão em cookie), conteúdo público do site (/api/site) e coleta manual
   // (/api/admin, token SCRAPER_ADMIN_TOKEN ou sessão ADM). Cada uma confere o acesso.
-  const autenticacaoPropria = (c) => /^\/api\/(adm|site|admin)\//.test(c.req.path);
+  // /api/robo-local: o robô local se identifica com a chave da sessão (X-Robo-Local).
+  const autenticacaoPropria = (c) => /^\/api\/(adm|site|admin|robo-local)\//.test(c.req.path);
 
   // Login obrigatório em /api/*
   app.use('/api/*', async (c, next) => {

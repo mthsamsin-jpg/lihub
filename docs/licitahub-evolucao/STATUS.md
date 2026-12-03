@@ -389,3 +389,12 @@ Um teste externo na plataforma (sem credencial no cofre, sem lance) apontou 5 pr
 - No formulário do item, informe o pregão como `UASG 102314 54/2026` (ou o id de 17 dígitos).
 - Render: Node fixado em 22 (`.node-version`, `engines`), porque no Node 26 o instalador do Playwright 1.48 travava ao extrair o Chromium. O deploy entrou no ar às 08:11.
 - Falta: conferir o login gov.br no servidor (pode pedir captcha/2 etapas), testar o "monitorar" numa próxima disputa, mapear a confirmação do lance e, com autorização, o primeiro lance real.
+
+## Robô 2.0 · Robô local do Compras.gov.br (03/12/2026)
+
+- Motivo: o "Testar login" do Compras.gov.br pelo servidor foi barrado com captcha do gov.br (03/12/2026, 08:25).
+- `worker/robo-local.js` (`npm run robo-local -- <chave>`): roda no PC do usuário, conecta ao "Chrome do robô" (`scripts/chrome-robo.cmd`, perfil próprio, porta 9333 só local) onde a PESSOA entrou no gov.br, abre a sala com o `ComprasnetAdapter` e manda leituras ao servidor a cada 3 s. Nenhuma senha passa por ele.
+- Servidor: `PonteLocalAdapter` (sem navegador; espera a 1ª leitura; 45 s sem leitura = queda/reconexão; `placeBid` sempre recusa). Sessão com `origem: 'local'` só para Compras.gov.br e só "monitorar"; não usa credencial do cofre.
+- Chave do robô local: `<sessao_id>.<24 bytes aleatórios>`, só vale para a sessão, só envia leituras (`/api/robo-local/sessao` e `/leitura`, cabeçalho `X-Robo-Local`, comparação em tempo constante) e morre quando a sessão encerra. Leitura validada por zod (fase da lista, até 50 lances, 32 KB).
+- Tela: no Compras.gov.br, conectar abre "Acompanhar pelo seu computador" com o comando e a chave.
+- Lances pelo robô local: NÃO autorizados (bloqueados no front, no gerenciador e no adaptador).

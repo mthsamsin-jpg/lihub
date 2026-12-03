@@ -376,6 +376,9 @@ window.LH = window.LH || {};
     try { estado = await estadoServidor(true); } catch (e) { LH.aviso(e.message, 'perigo'); return; }
     LH.portaisRobo.atualizarServidor(estado.portais);
     if (i.plataforma === 'outros') { LH.aviso('"Outro portal" só funciona na Sala Simulada: escolha o portal da disputa para usar o modo real.', 'alerta', 7000); return; }
+    // Compras.gov.br: o gov.br barra o login vindo do servidor (captcha). A sala é lida pelo
+    // ROBÔ LOCAL, no computador da pessoa, no Chrome em que ELA entrou no gov.br. Só acompanha.
+    if (i.plataforma === 'comprasnet' && !pedidoPronto?.origem) { await iniciarLocal(i, h); return; }
     if (!estado.cofre) { LH.aviso('O modo real está desligado no servidor (falta a chave do cofre, CREDENCIAIS_CHAVE).', 'alerta', 8000); return; }
     let lista;
     try { lista = await credenciais(); } catch (e) { LH.aviso(e.message, 'perigo'); return; }
@@ -404,6 +407,35 @@ window.LH = window.LH || {};
     } catch (e) {
       LH.aviso(e.message, 'perigo', 8000);
       if (['sem_credencial', 'conta_pendente', 'credencial_bloqueada', 'login_nao_testado'].includes(e.codigo)) abrirCofre({ portal: i.plataforma });
+    }
+  }
+
+  /** Robô local (Compras.gov.br): cria a sessão "só acompanhar" e mostra a chave e o comando. */
+  async function iniciarLocal(i, h) {
+    const pedido = await pedirConexao(i, { portal: i.plataforma, situacao: 'credencial_ok', local: true });
+    if (!pedido) return;
+    const corpo = { robo_item_id: i.id, ...pedido, modo: 'monitorar', origem: 'local' };
+    delete corpo.confirmo_lances_reais;
+    try {
+      const { sessao } = await LH.nuvem.api('/api/robo/sessoes', { metodo: 'POST', corpo });
+      h.mudar(i.id, { empresaId: pedido.empresa_id, pregaoRef: pedido.pregao, loteRef: pedido.lote || null, nossoLance: null, melhorLance: null, fase: null, alertaPiso: null });
+      const d = new DisputaRemota({ sessao, item: i, h });
+      h.prender(i.id, d);
+      h.falar('Sistema', `Compras.gov.br · pregão ${pedido.pregao}${pedido.lote ? `, item ${pedido.lote}` : ''} · só acompanhando pelo seu computador. Aguardando o robô local...`, 'robo-chat__msg--sistema', { itemId: i.id });
+      const comando = `npm run robo-local -- ${sessao.chave_local}`;
+      LH.modal({
+        titulo: 'Acompanhar pelo seu computador',
+        html: `<ol class="robo-guia__passos">
+            <li>Abra o <b>Chrome do robô</b> (<code>scripts\chrome-robo.cmd</code>) e entre no <b>gov.br / Compras.gov.br</b> nele.</li>
+            <li>No terminal, dentro da pasta do LicitaHub, rode:</li>
+          </ol>
+          <pre class="robo-local__comando" style="white-space:pre-wrap;word-break:break-all;user-select:all">${LH.esc(comando)}</pre>
+          <p class="fraco">A chave só vale para esta sessão e só envia leituras da sala (nenhum lance). Ela deixa de valer quando você desconectar o robô.</p>`,
+        acoes: [{ rotulo: 'Copiar comando', classe: 'btn--primario', acao: () => { navigator.clipboard?.writeText(comando); LH.aviso('Comando copiado.', 'sucesso'); return false; } }, { rotulo: 'Fechar' }],
+      });
+      await d.ligar();
+    } catch (e) {
+      LH.aviso(e.message, 'perigo', 8000);
     }
   }
 
