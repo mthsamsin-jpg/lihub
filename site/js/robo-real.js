@@ -98,7 +98,7 @@ window.LH = window.LH || {};
   const passosExtensao = () => LOJA_EXTENSAO
     ? `<p>Clique em <b>Abrir a Chrome Web Store</b> e depois em <b>Usar no Chrome</b>. Assim que a extensão for instalada, esta tela continua sozinha.</p>`
     : `<ol class="robo-guia__passos">
-        <li>Clique em <b>Baixar a extensão</b> e descompacte o arquivo numa pasta (botão direito > Extrair tudo).</li>
+        <li>O download da extensão já começou (se não, clique em <b>Baixar a extensão</b>). Descompacte o arquivo numa pasta (botão direito > Extrair tudo).</li>
         <li>No Chrome, abra <code>chrome://extensions</code> e ligue o <b>Modo do desenvolvedor</b> (canto superior direito).</li>
         <li>Clique em <b>Carregar sem compactação</b> e escolha a pasta extraída.</li>
         <li>Pronto: assim que a extensão for instalada, esta tela continua sozinha.</li>
@@ -200,6 +200,10 @@ window.LH = window.LH || {};
               ${LOJA_EXTENSAO ? `<a class="btn btn--primario" href="${LOJA_EXTENSAO}" target="_blank" rel="noopener">Abrir a Chrome Web Store</a>` : `<a class="btn btn--primario" href="${ZIP_EXTENSAO}" download>Baixar a extensão</a>`}
               <span class="fraco" data-cofre-esperando>${icone('plugue')} Aguardando a instalação...</span>
             </div></div>`;
+          // O painel fica depois da lista: rola até ele e já começa o download (sem a loja).
+          area.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          if (!LOJA_EXTENSAO) area.querySelector('a[download]')?.click();
+          else window.open(LOJA_EXTENSAO, '_blank', 'noopener');
           return;
         }
         if (b.dataset.cofreEditar) editar(b.dataset.cofreEditar);
