@@ -1621,3 +1621,52 @@ li.item--termo { box-shadow: inset 3px 0 0 #facc15; border-radius: 8px; }
 .robo-chat { z-index: 86; } /* sticky (ou static no celular): o z-index só vale quando posicionado */
 .robo-foco__linha { position: relative; z-index: 86; }
 .robo-chat.robo-chat--col { padding-bottom: 84px; }
+
+/* =============================================================================
+   Robô Turbo 2.0 · refinamento de hover, espaçamento e números (03/12/2026)
+   Só acrescenta: não muda cores, fontes nem a grade das colunas.
+   ============================================================================= */
+/* Hover que faltava */
+.robo-aba { transition: background var(--transicao), border-color var(--transicao), color var(--transicao); }
+.robo-aba:not(.ativo):hover, .robo-aba:focus-visible { background: rgba(56, 189, 248, 0.08); border-color: rgba(56, 189, 248, 0.3); color: var(--texto); }
+.robo-modo__op:not(.ativo):hover { background: rgba(56, 189, 248, 0.08); }
+.robo-emergencia { transition: background var(--transicao), box-shadow var(--transicao), transform var(--transicao); }
+.robo-emergencia:hover { box-shadow: 0 6px 18px rgba(220, 38, 38, 0.35); transform: translateY(-1px); }
+.robo-mais:hover, .robo-mais:focus-visible { background: rgba(56, 189, 248, 0.1); }
+.portal-card { transition: border-color var(--transicao), background var(--transicao), box-shadow var(--transicao); }
+.portal-card:hover { border-color: rgba(56, 189, 248, 0.45); background: rgba(56, 189, 248, 0.05); box-shadow: 0 8px 20px rgba(14, 165, 233, 0.1); }
+.chip-portal:hover { background: rgba(56, 189, 248, 0.08); }
+.robo-rank__lista > li { border-radius: 10px; transition: background var(--transicao), box-shadow var(--transicao); }
+.robo-rank__lista > li:hover { background: rgba(56, 189, 248, 0.07); box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.25); }
+.robo-chat__msg { transition: background var(--transicao); }
+.robo-chat__msg:hover { background: rgba(56, 189, 248, 0.05); }
+.robo-foco { transition: border-color var(--transicao), box-shadow var(--transicao); }
+.robo-foco:hover { border-color: rgba(56, 189, 248, 0.55); box-shadow: 0 6px 18px rgba(14, 165, 233, 0.12); }
+.robo-foco .btn, .robo-item__acoes .btn, .robo-guia .btn { transition: filter var(--transicao), transform var(--transicao), box-shadow var(--transicao), border-color var(--transicao); }
+.robo-foco .btn:hover, .robo-item__acoes .btn:hover, .robo-guia .btn:hover { filter: brightness(1.12); transform: translateY(-1px); box-shadow: 0 4px 12px rgba(14, 165, 233, 0.22); }
+.pncp-vivo__item { transition: border-color var(--transicao), background var(--transicao), box-shadow var(--transicao); }
+.pncp-vivo__item:hover { background: rgba(56, 189, 248, 0.04); box-shadow: 0 8px 20px rgba(14, 165, 233, 0.1); }
+@media (prefers-reduced-motion: reduce) {
+  .robo-emergencia:hover, .robo-foco .btn:hover, .robo-item__acoes .btn:hover, .robo-guia .btn:hover { transform: none; }
+}
+
+/* Nada encavalado nem estourando as colunas */
+.robo-col, .robo-item, .robo-chat, .robo-foco, .pncp-vivo__item { min-width: 0; }
+.robo-item__topo, .robo-foco__topo, .robo-foco__linha { flex-wrap: wrap; gap: 8px; }
+.robo-foco__nome, .robo-rank__nome, .pncp-vivo__item h3, .robo-item h3 { overflow-wrap: anywhere; }
+.robo-rank__nome { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.robo-item__selos { row-gap: 6px; }
+.robo-item__selos > * { max-width: 100%; }
+
+/* Valores alinhados (R$, %, posições) */
+.robo-placar, .robo-specs, .robo-limites, .robo-limites__margem, .robo-limites__piso, .robo-rank__valor, .robo-pos,
+.robo-foco__linha strong, .robo-previsao__dados, .robo-contadores, .robo-fase__tempo, .portal-card__num {
+  font-variant-numeric: tabular-nums;
+}
+.robo-rank__valor { white-space: nowrap; }
+
+/* Quantidade · unitário · total · posição: 4 colunas fixas não cabiam no card (o total invadia a coluna
+   vizinha). Agora cada bloco tem no mínimo 118px e quebra para 2 colunas quando o card é estreito. */
+.robo-specs { grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); column-gap: 12px; }
+.robo-specs dt { line-height: 1.3; }
+.robo-specs dd { overflow-wrap: anywhere; line-height: 1.25; }
