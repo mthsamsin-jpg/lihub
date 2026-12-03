@@ -2699,3 +2699,7 @@ values ('site-midia', 'site-midia', true, 52428800,                         -- 5
         array['video/mp4', 'video/webm', 'image/jpeg', 'image/png', 'image/webp'])
 on conflict (id) do update set public = true, file_size_limit = excluded.file_size_limit,
                                allowed_mime_types = excluded.allowed_mime_types;
+alter table public.robo_itens add column if not exists link_processo text check (link_processo is null or char_length(link_processo) <= 600);
+alter table public.robo_itens add column if not exists disputa_em timestamptz;
+alter table public.robo_itens add column if not exists piso_confirmado boolean not null default false;
+comment on column public.robo_itens.piso_confirmado is 'O usuário confirmou o piso (menor valor aceito). Sem isso o robô não dá lances.';

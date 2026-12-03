@@ -479,13 +479,13 @@ LH.vistas = LH.vistas || {};
        * "Enviar para o Robô" (Parte 8): cria ou atualiza os itens do robô a partir da proposta,
        * sem redigitar. Mostra o plano antes de gravar. Regras em dominio/proposta.js.
        */
-      const enviarParaRobo = async (d, plataforma) => {
+      const enviarParaRobo = async (d, plataforma, margemPct = 10) => {
         const DP = LH.dominio?.proposta;
         if (!DP || !LH.roboAoVivo) return;
         let robos;
         try { robos = await LH.roboAoVivo.carregar(); } catch (erro) { LH.aviso(erro.message, 'perigo'); return; }
         // Os portais do Gerador são os mesmos aceitos pelo robô; sem portal escolhido, Comprasnet.
-        const plano = DP.planoEnvioRobo(d, robos, { plataforma: plataforma || 'comprasnet' });
+        const plano = DP.planoEnvioRobo(d, robos, { plataforma: plataforma || 'comprasnet', margemPct });
         if (!plano.criar.length && !plano.atualizar.length) {
           LH.aviso(plano.erros.length ? `Nada para enviar: ${plano.erros.map((e) => `item ${e.numero} ${e.motivo}`).join('; ')}.` : 'Inclua os itens com valor unitário primeiro.', 'alerta', 9000);
           return;
@@ -495,8 +495,11 @@ LH.vistas = LH.vistas || {};
         LH.modal({
           titulo: 'Enviar para o Robô Turbo 2.0',
           html: `<p>Preço de partida = o seu valor unitário · mínimo de segurança = o seu mínimo · custo = o seu custo.</p>
-            ${plano.criar.length ? `<p><b>Criar ${plano.criar.length} item(ns):</b></p><ul>${plano.criar.map((x) => li(`${esc(x.descricao.slice(0, 70))} · partida ${moedaR(x.teto)} · mínimo ${moedaR(x.piso)}${x.modoSeguro ? ' <span class="selo selo--alerta">sem mínimo: modo seguro (não desce de preço)</span>' : ''}`)).join('')}</ul>` : ''}
-            ${plano.atualizar.length ? `<p><b>Atualizar ${plano.atualizar.length} item(ns) que já estão no robô:</b></p><ul>${plano.atualizar.map((x) => li(`${esc(x.dados.descricao.slice(0, 70))} · partida ${moedaR(x.dados.teto)} · mínimo ${moedaR(x.dados.piso)}`)).join('')}</ul>` : ''}
+            <p class="fraco">Vai junto, sem redigitar: portal ${esc(plataforma || 'comprasnet')} · pregão ${esc(plano.criar[0]?.pregaoRef || plano.atualizar[0]?.dados.pregaoRef || '—')} · link ${plano.criar[0]?.linkProcesso || plano.atualizar[0]?.dados.linkProcesso ? 'ok' : '<b>faltando</b> (preencha no cabeçalho)'} · disputa ${esc(plano.criar[0]?.disputaEm || plano.atualizar[0]?.dados.disputaEm ? new Date(plano.criar[0]?.disputaEm || plano.atualizar[0]?.dados.disputaEm).toLocaleString('pt-BR') : '—')}.</p>
+            <label class="campo"><span class="campo__rotulo">Margem mínima sobre o custo para sugerir o piso (%) · mudou? clique em Enviar para recalcular</span><input data-robo-margem inputmode="decimal" value="${esc(String(margemPct).replace('.', ','))}" style="max-width:120px"></label>
+            ${plano.criar.length ? `<p><b>Criar ${plano.criar.length} item(ns):</b></p><ul>${plano.criar.map((x) => li(`${esc(x.descricao.slice(0, 70))} · lote ${esc(x.loteRef || '—')} · partida ${moedaR(x.teto)} · <b>piso ${moedaR(x.piso)}</b> <small class="fraco">(${esc(x.pisoConta)})</small>${x.modoSeguro ? ' <span class="selo selo--alerta">modo seguro (não desce de preço)</span>' : ''}`)).join('')}</ul>` : ''}
+            ${plano.atualizar.length ? `<p><b>Atualizar ${plano.atualizar.length} item(ns) que já estão no robô:</b></p><ul>${plano.atualizar.map((x) => li(`${esc(x.dados.descricao.slice(0, 70))} · lote ${esc(x.dados.loteRef || '—')} · partida ${moedaR(x.dados.teto)} · <b>piso ${moedaR(x.dados.piso)}</b> <small class="fraco">(${esc(x.dados.pisoConta)})</small>`)).join('')}</ul>` : ''}
+            <label class="campo--check"><input type="checkbox" data-robo-piso-ok> <span><b>Confirmo o piso de cada item</b> (o menor valor que aceito vender). Sem essa confirmação o robô só acompanha: não dá lances.</span></label>
             ${plano.erros.length ? `<p class="nota nota--alerta">${icone('alerta')} Ficam de fora: ${esc(plano.erros.map((e) => `item ${e.numero} (${e.motivo})`).join('; '))}.</p>` : ''}
             <p class="fraco">Nada é enviado ao portal agora: o robô só disputa quando você iniciar o item.</p>`,
           acoes: [
@@ -504,17 +507,21 @@ LH.vistas = LH.vistas || {};
             {
               rotulo: 'Enviar para o Robô', classe: 'btn--primario',
               acao: async (fechar, janela) => {
+                const margemNova = regras.lerNumero(janela.querySelector('[data-robo-margem]')?.value);
+                if (margemNova != null && margemNova !== margemPct) { fechar(); enviarParaRobo(d, plataforma, margemNova); return; }
+                const pisoOk = !!janela.querySelector('[data-robo-piso-ok]')?.checked;
                 const b = janela.querySelector('.btn--primario');
                 b.disabled = true;
                 let ok = 0;
                 const falhas = [];
                 for (const x of plano.criar) {
-                  try { const { modoSeguro, ...dados } = x; LH.roboAoVivo.adicionar(await LH.repo.salvarRoboItem({ ...dados, decremento: 0.01, intervaloSeg: 20 })); ok += 1; } catch (erro) { falhas.push(`${x.descricao.slice(0, 40)}: ${erro.message}`); }
+                  try { const { modoSeguro, pisoConta, ...dados } = x; LH.roboAoVivo.adicionar(await LH.repo.salvarRoboItem({ ...dados, pisoConfirmado: pisoOk, decremento: 0.01, intervaloSeg: 20 })); ok += 1; } catch (erro) { falhas.push(`${x.descricao.slice(0, 40)}: ${erro.message}`); }
                 }
                 for (const x of plano.atualizar) {
                   try {
                     const atual = LH.roboAoVivo.item(x.id);
-                    const { modoSeguro, ...dados } = x.dados;
+                    const { modoSeguro, pisoConta, ...dados } = x.dados;
+                    dados.pisoConfirmado = pisoOk;
                     const salvo = await LH.repo.salvarRoboItem({ ...atual, ...dados, plataforma: atual?.plataforma || dados.plataforma });
                     const { id, status, nossoLance, melhorLance, fase, ...campos } = salvo;
                     LH.roboAoVivo.atualizar(x.id, campos);

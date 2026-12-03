@@ -834,6 +834,7 @@ window.LH = window.LH || {};
       nossoPorte: r.nosso_porte || 'demais', fugirEmpate: !!r.fugir_empate, fase: r.fase || null,
       sniperSeg: r.sniper_seg ?? 0, margemMinPct: numOuNulo(r.margem_min_pct),
       pregaoRef: r.pregao_ref || null, loteRef: r.lote_ref || null, empresaId: r.empresa_id || null,
+      linkProcesso: r.link_processo || null, disputaEm: r.disputa_em || null, pisoConfirmado: !!r.piso_confirmado,
       nossoLance: numOuNulo(r.nosso_lance), melhorLance: numOuNulo(r.melhor_lance),
     };
   }
@@ -847,6 +848,8 @@ window.LH = window.LH || {};
       quantidade: i.quantidade || 1, nosso_porte: i.nossoPorte || 'demais', fugir_empate: !!i.fugirEmpate,
       sniper_seg: Math.max(0, Math.min(300, Math.round(i.sniperSeg ?? 0))), margem_min_pct: i.margemMinPct ?? null,
       pregao_ref: i.pregaoRef || null, lote_ref: i.loteRef || null,
+      link_processo: i.linkProcesso || null, disputa_em: i.disputaEm || null, piso_confirmado: !!i.pisoConfirmado,
+      ...(i.empresaId ? { empresa_id: i.empresaId } : {}),
     };
   }
 

@@ -134,6 +134,10 @@ export function criarGerenciador({
       }
       const item = itemDoBanco(linhaItem);
       if (item.plataforma === 'pncp') throw new ErroModoReal('O PNCP só publica as compras: conecte o item ao portal onde a disputa acontece.', 400, 'portal');
+      // Nunca lance sem o piso CONFIRMADO pela pessoa (o piso pode ter vindo de uma sugestão).
+      if (modo === 'lances' && linhaItem.piso_confirmado === false) {
+        throw new ErroModoReal('Confirme o piso deste item (o menor valor que você aceita) antes de deixar o robô dar lances. Edite o item no Robô Turbo 2.0.', 409, 'piso_nao_confirmado');
+      }
       if (local) {
         if (!PORTAIS_ROBO_LOCAL.includes(item.plataforma)) throw new ErroModoReal('O robô local só atende o Compras.gov.br por enquanto.', 400, 'portal');
         if (modo !== 'monitorar') throw new ErroModoReal('Pelo robô local o Compras.gov.br está só acompanhando: lances ainda não autorizados.', 409, 'somente_monitorar');

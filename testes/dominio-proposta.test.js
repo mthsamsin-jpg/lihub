@@ -46,7 +46,11 @@ test('envio ao Robô: cria, atualiza (licitação + número) e não mexe em rob�
   const plano = P.planoEnvioRobo(proposta, robos, { plataforma: 'bll' });
   assert.deepEqual(json(plano.atualizar.map((a) => [a.id, a.dados.teto, a.dados.piso, a.dados.custo])), [['r1', 32, 24.5, 21]]);
   assert.equal(plano.criar.length, 1);
-  assert.deepEqual(json(plano.criar[0]), { descricao: 'Caneta', itemNumero: 2, licitacaoId: 77, teto: 45, piso: 45, custo: null, quantidade: 40, modoSeguro: true, plataforma: 'bll' });
+  assert.deepEqual(json(plano.criar[0]), {
+    descricao: 'Caneta', itemNumero: 2, licitacaoId: 77, teto: 45, piso: 45, custo: null, quantidade: 40, modoSeguro: true, plataforma: 'bll',
+    pregaoRef: null, linkProcesso: null, disputaEm: null, empresaId: null, loteRef: '2',
+    pisoConta: 'sem custo nem mínimo: piso = valor da proposta (não desce)', pisoConfirmado: false,
+  });
   assert.deepEqual(json(plano.erros.map((e) => e.numero)), ['3']);
 });
 
@@ -77,4 +81,23 @@ test('planilha da proposta: cabeçalho, vírgula decimal, margem e proteção', 
   assert.ok(cab.startsWith('Item;Descrição;Marca'));
   assert.equal(l1, "1;'=Papel;X;UN;2,5;10,00;25,00;8,00;;20,0");
   assert.equal(l2, '');
+});
+
+test('envio ao Robô: leva pregão, link, lote, empresa e data da disputa; piso sugerido pelo custo', () => {
+  const plano = P.planoEnvioRobo({
+    licitacaoId: null, empresaId: 'e1',
+    licitacao: { numero: '15194/2026', abertura: '16/12/2026', hora: '09:00' },
+    extras: { linkProcesso: 'https://bllcompras.com/Process/ProcessView?param1=x' },
+    itens: [{ numero: '1', lote: '2', descricao: 'Saco infectante', quantidade: 1600, unitario: 1.2, custo: 0.9 }],
+  }, [], { plataforma: 'bll', margemPct: 10 });
+  const x = json(plano.criar[0]);
+  assert.equal(x.pregaoRef, '15194/2026');
+  assert.equal(x.loteRef, '2');
+  assert.equal(x.linkProcesso, 'https://bllcompras.com/Process/ProcessView?param1=x');
+  assert.equal(x.empresaId, 'e1');
+  assert.equal(x.disputaEm, '2026-12-16T09:00:00-03:00');
+  assert.equal(x.piso, 0.99); // 0,90 + 10%
+  assert.equal(x.pisoConta, 'custo 0,90 + 10% = 0,99');
+  assert.equal(x.pisoConfirmado, false);
+  assert.equal(P.pisoSugerido(100, 105, 10).piso, 105); // nunca acima do teto
 });

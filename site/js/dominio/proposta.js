@@ -42,7 +42,35 @@ window.LH = window.LH || {};
    * custo = custo. Item com robô ativo não é alterado (ajuste por "Piso e teto").
    * @returns {{ criar: object[], atualizar: { id: string, dados: object }[], erros: { numero, motivo }[] }}
    */
-  function planoEnvioRobo(proposta, robos = [], { plataforma = 'comprasnet' } = {}) {
+  /** "15/12/2026" ou "2026-12-15" + "10:00" -> ISO com o fuso de Brasília (ou null). */
+  function disputaIso(data, hora) {
+    const d = String(data || '').trim();
+    const m = d.match(/^(\d{2})\/(\d{2})\/(\d{4})/) || d.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (!m) return null;
+    const [a, me, di] = d.includes('/') ? [m[3], m[2], m[1]] : [m[1], m[2], m[3]];
+    const h = String(hora || '').match(/(\d{1,2}):(\d{2})/);
+    return `${a}-${me}-${di}T${h ? `${h[1].padStart(2, '0')}:${h[2]}` : '00:00'}:00-03:00`;
+  }
+
+  /**
+   * Piso sugerido = custo × (1 + margem mínima %), nunca acima do teto. Sem custo: sem sugestão.
+   * Devolve { piso, conta } em centavos (conta = texto do cálculo para mostrar à pessoa).
+   */
+  function pisoSugerido(custoCent, tetoCent, margemPct) {
+    if (custoCent == null || margemPct == null || !Number.isFinite(Number(margemPct))) return null;
+    const bruto = Math.ceil(Math.round(custoCent * (100 + Number(margemPct)) * 1000) / 100_000); // sem erro de ponto flutuante
+    const piso = Math.min(bruto, tetoCent);
+    return { piso, conta: `custo ${util().deCentavos(custoCent).toFixed(2).replace('.', ',')} + ${String(margemPct).replace('.', ',')}% = ${(bruto / 100).toFixed(2).replace('.', ',')}${bruto > tetoCent ? ' (acima do valor da proposta: fica no teto)' : ''}` };
+  }
+
+  function planoEnvioRobo(proposta, robos = [], { plataforma = 'comprasnet', margemPct = null } = {}) {
+    const cab = proposta.licitacao || {};
+    const comuns = {
+      pregaoRef: String(cab.numero || '').trim() || null,
+      linkProcesso: String(proposta.extras?.linkProcesso || '').trim() || null,
+      disputaEm: disputaIso(cab.abertura, cab.hora),
+      empresaId: proposta.empresaId || proposta.extras?.empresa?.id || null,
+    };
     const lic = proposta.licitacaoId != null && proposta.licitacaoId !== '' ? Number(proposta.licitacaoId) : null;
     const plano = { criar: [], atualizar: [], erros: [] };
     for (const i of proposta.itens || []) {
@@ -51,7 +79,8 @@ window.LH = window.LH || {};
       const numero = String(i.numero ?? '').trim();
       const teto = c(i.unitario);
       const custo = c(i.custo);
-      const piso = c(i.minimo) ?? teto;
+      const sugestao = c(i.minimo) == null ? pisoSugerido(custo, teto, margemPct) : null;
+      const piso = c(i.minimo) ?? sugestao?.piso ?? teto;
       const erro = !teto ? 'sem valor unitário'
         : piso > teto ? 'o mínimo é maior que o valor unitário'
           : custo != null && piso < custo ? 'o mínimo (ou o unitário) está abaixo do custo'
@@ -62,7 +91,10 @@ window.LH = window.LH || {};
         descricao: descricao.slice(0, 300), itemNumero, licitacaoId: lic,
         teto: util().deCentavos(teto), piso: util().deCentavos(piso), custo: custo == null ? null : util().deCentavos(custo),
         quantidade: Math.min(100_000_000, Math.max(1, Math.round(Number(i.quantidade) || 1))),
-        modoSeguro: c(i.minimo) == null,
+        modoSeguro: c(i.minimo) == null && !sugestao,
+        ...comuns, loteRef: String(i.lote || '').trim() || (itemNumero != null ? String(itemNumero) : null),
+        pisoConta: c(i.minimo) != null ? 'o seu mínimo do item' : sugestao ? sugestao.conta : 'sem custo nem mínimo: piso = valor da proposta (não desce)',
+        pisoConfirmado: false,
       };
       const existente = robos.find((r) => (lic != null
         ? Number(r.licitacaoId) === lic && itemNumero != null && Number(r.itemNumero) === itemNumero
@@ -89,5 +121,5 @@ window.LH = window.LH || {};
   }
 
   LH.dominio = LH.dominio || {};
-  LH.dominio.proposta = { itemComCalculos, resumoLinha, planoEnvioRobo, exportarPropostaCsv };
+  LH.dominio.proposta = { itemComCalculos, resumoLinha, planoEnvioRobo, exportarPropostaCsv, pisoSugerido, disputaIso };
 }());
