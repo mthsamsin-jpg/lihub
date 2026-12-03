@@ -40,6 +40,9 @@ export function limparJson(valor) {
   return valor;
 }
 
+/** Para comparar telas: tira horários e datas que mudam sozinhos (relógios, cronômetros). */
+export const semRelogio = (html) => String(html ?? '').replace(/\b\d{1,2}:\d{2}(:\d{2})?\b/g, '').replace(/\b\d{2}\/\d{2}\/\d{4}\b/g, '');
+
 /** Nome de arquivo estável a partir da URL: "0007-Proposal-ProposalSearch.html". */
 export function nomeDoArquivo(n, url, ext) {
   let p = '';
@@ -60,54 +63,81 @@ async function principal() {
   const pasta = path.join(raiz, 'mapeamentos', portal, `${new Date().toISOString().slice(0, 10)}-${etapa}`);
   mkdirSync(pasta, { recursive: true });
 
-  const { chromium } = await import('playwright');
+  // CDP direto (sem Playwright): o connectOverCDP do Playwright 1.48 trava no Chrome 158
+  // com muitas abas (conecta e nunca termina de anexar). Aqui só se anexa às abas do portal.
   const porta = Number(process.env.CHROME_ROBO_PORTA || 9333);
-  const navegador = await chromium.connectOverCDP(`http://127.0.0.1:${porta}`).catch(() => {
-    console.error(`Não achei o Chrome do robô na porta ${porta} (abra scripts\\chrome-robo.cmd).`); process.exit(1);
-  });
+  const versao = await fetch(`http://127.0.0.1:${porta}/json/version`).then((r) => r.json()).catch(() => null);
+  if (!versao) { console.error(`Não achei o Chrome do robô na porta ${porta} (abra scripts\chrome-robo.cmd).`); process.exit(1); }
+  const ws = new WebSocket(versao.webSocketDebuggerUrl);
+  await new Promise((ok, falha) => { ws.onopen = ok; ws.onerror = falha; });
+  let id = 0; const pend = new Map(); const ouvintes = new Map(); // sessionId -> (metodo, params)
+  ws.onmessage = (m) => {
+    const d = JSON.parse(m.data);
+    if (d.id && pend.has(d.id)) { pend.get(d.id)(d); pend.delete(d.id); return; }
+    if (d.method === 'Target.targetCreated' || d.method === 'Target.targetInfoChanged') aoAlvo(d.params.targetInfo);
+    if (d.sessionId && ouvintes.has(d.sessionId)) ouvintes.get(d.sessionId)(d.method, d.params);
+  };
+  const cmd = (method, params = {}, sessionId) => new Promise((r) => { const i = ++id; pend.set(i, r); ws.send(JSON.stringify({ id: i, method, params, ...(sessionId ? { sessionId } : {}) })); });
+
   let n = 0;
-  const vistos = new Map(); // pagina -> último html (evita gravar a mesma tela duas vezes)
   const log = (t) => console.log(`[${new Date().toLocaleTimeString('pt-BR')}] ${t}`);
   const indice = [];
   const gravarIndice = () => writeFileSync(path.join(pasta, 'indice.json'), JSON.stringify(indice, null, 2));
+  const anexadas = new Map(); // targetId -> { sessao, url, ultimo }
 
-  async function fotografar(pagina, motivo) {
-    if (pagina.isClosed() || !doPortal(pagina.url())) return;
-    const html = limparHtml(await pagina.content().catch(() => ''));
-    if (!html || vistos.get(pagina) === html) return;
-    vistos.set(pagina, html);
-    const arq = nomeDoArquivo(++n, pagina.url(), 'html');
+  async function fotografar(alvo, motivo) {
+    const a = anexadas.get(alvo);
+    if (!a || !doPortal(a.url)) return;
+    const r = await cmd('Runtime.evaluate', { expression: 'document.documentElement.outerHTML', returnByValue: true }, a.sessao);
+    const html = limparHtml(r.result?.result?.value || '');
+    const assinatura = semRelogio(html); // relógios na tela não contam como "tela nova"
+    if (!html || assinatura === a.ultimo) return;
+    a.ultimo = assinatura;
+    const arq = nomeDoArquivo(++n, a.url, 'html');
     writeFileSync(path.join(pasta, arq), html);
-    indice.push({ n, tipo: 'tela', arquivo: arq, url: pagina.url().replace(/([?&](token|key|chave)=)[^&]+/gi, '$1***'), motivo, em: new Date().toISOString() });
+    indice.push({ n, tipo: 'tela', arquivo: arq, url: a.url.replace(/([?&](token|key|chave)=)[^&]+/gi, '$1***'), motivo, em: new Date().toISOString() });
     gravarIndice();
     log(`tela ${arq} (${motivo})`);
   }
 
-  function vigiar(pagina) {
-    let timer = null;
-    const depois = (motivo) => { clearTimeout(timer); timer = setTimeout(() => fotografar(pagina, motivo), 1200); };
-    pagina.on('load', () => depois('carregou'));
-    pagina.on('framenavigated', (f) => { if (f === pagina.mainFrame()) depois('navegou'); });
-    pagina.on('response', async (r) => {
-      const tipo = r.headers()['content-type'] || '';
-      if (!doPortal(r.url()) || !/json/.test(tipo)) return;
-      const corpo = await r.json().catch(() => null);
-      if (corpo == null) return;
-      const arq = nomeDoArquivo(++n, r.url(), 'json');
-      writeFileSync(path.join(pasta, arq), JSON.stringify({ metodo: r.request().method(), status: r.status(), url: r.url().split('?')[0], resposta: limparJson(corpo) }, null, 2));
-      indice.push({ n, tipo: 'api', arquivo: arq, metodo: r.request().method(), url: r.url().split('?')[0], em: new Date().toISOString() });
-      gravarIndice();
-      depois('resposta da API'); // a tela costuma mudar depois de uma resposta
+  const anexando = new Set();
+  async function aoAlvo(info) {
+    if (info.type !== 'page' || anexando.has(info.targetId)) return;
+    const a = anexadas.get(info.targetId);
+    if (a) { if (a.url !== info.url) { a.url = info.url; setTimeout(() => fotografar(info.targetId, 'navegou'), 1500); } return; }
+    if (!doPortal(info.url)) return;
+    anexando.add(info.targetId);
+    const r = await cmd('Target.attachToTarget', { targetId: info.targetId, flatten: true });
+    const sessao = r.result?.sessionId;
+    if (!sessao) return;
+    anexadas.set(info.targetId, { sessao, url: info.url, ultimo: null });
+    anexando.delete(info.targetId);
+    const respostas = new Map();
+    ouvintes.set(sessao, async (metodo, p) => {
+      if (metodo === 'Page.loadEventFired') setTimeout(() => fotografar(info.targetId, 'carregou'), 1200);
+      if (metodo === 'Network.responseReceived' && /json/.test(p.response.mimeType || '') && doPortal(p.response.url)) respostas.set(p.requestId, p.response);
+      if (metodo === 'Network.loadingFinished' && respostas.has(p.requestId)) {
+        const resp = respostas.get(p.requestId); respostas.delete(p.requestId);
+        const corpo = await cmd('Network.getResponseBody', { requestId: p.requestId }, sessao);
+        let json = null; try { json = JSON.parse(corpo.result?.body || ''); } catch { return; }
+        const arq = nomeDoArquivo(++n, resp.url, 'json');
+        writeFileSync(path.join(pasta, arq), JSON.stringify({ status: resp.status, url: resp.url.split('?')[0], resposta: limparJson(json) }, null, 2));
+        indice.push({ n, tipo: 'api', arquivo: arq, url: resp.url.split('?')[0], em: new Date().toISOString() });
+        gravarIndice();
+        setTimeout(() => fotografar(info.targetId, 'resposta da API'), 1200);
+      }
     });
-    // Mudanças sem navegação (apps de página única): confere a tela a cada 5 s.
-    const relogio = setInterval(() => (pagina.isClosed() ? clearInterval(relogio) : fotografar(pagina, 'mudou na tela')), 5000);
-    fotografar(pagina, 'aberta');
+    await cmd('Page.enable', {}, sessao);
+    await cmd('Network.enable', {}, sessao);
+    log(`acompanhando aba ${info.url.split('?')[0]}`);
+    fotografar(info.targetId, 'aberta');
   }
 
-  for (const ctx of navegador.contexts()) {
-    ctx.pages().forEach(vigiar);
-    ctx.on('page', vigiar);
-  }
+  await cmd('Target.setDiscoverTargets', { discover: true });
+  const { result } = await cmd('Target.getTargets');
+  for (const t of result.targetInfos) await aoAlvo(t);
+  // Apps de página única mudam sem navegar: confere as abas a cada 5 s.
+  setInterval(() => { for (const alvo of anexadas.keys()) fotografar(alvo, 'mudou na tela').catch(() => {}); }, 5000);
   log(`Gravando ${portal} · etapa "${etapa}" em ${pasta}. Use o portal normalmente; Ctrl+C encerra. (Só lê: nada é clicado ou enviado.)`);
   process.on('SIGINT', () => { gravarIndice(); log(`Fim: ${indice.length} registros.`); process.exit(0); });
 }
