@@ -1,5 +1,6 @@
 // Envio da proposta ao portal (Fase 2 · Parte 9). Exige login (middleware /api/* do app.js).
 //   GET  /api/propostas/envio/estado      por portal: o envio real está liberado? se não, por quê
+//   POST /api/propostas/:id/conferir-portal  pré-checagem real (login, processo, lotes, proposta existente): nada é enviado
 //   POST /api/propostas/:id/enviar        { portal, modo: 'simulacao' | 'real', confirmacao?, defeitos? }
 //
 // SEGURANÇA (VISAO.md):
@@ -60,6 +61,73 @@ export function ligarEnvioProposta(app, {
     } catch { /* histórico nunca derruba o envio */ }
   };
 
+  // Enquadramento ME/EPP: o que a pessoa escolheu na janela ou, se não escolheu, o porte da empresa da proposta.
+  const enquadramentoDe = async (proposta, escolhido) => {
+    if (typeof escolhido === 'boolean') return escolhido;
+    const empresaId = proposta.empresa_id || proposta.extras?.empresa?.id;
+    if (!empresaId) return null;
+    const { data } = await admin.from('empresas').select('porte').eq('id', empresaId).maybeSingle();
+    const porte = String(data?.porte || '').toUpperCase();
+    if (['MEI', 'ME', 'EPP'].includes(porte)) return true;
+    if (porte === 'DEMAIS') return false;
+    return null;
+  };
+  // Credencial do cofre: só abre aqui no servidor, nunca vai ao navegador.
+  const abrirRobo = async (usuario, portal) => {
+    const { data: linha } = await admin.from('portal_credentials').select('id, segredo_cifrado, situacao').eq('user_id', usuario).eq('portal', portal).maybeSingle();
+    if (!linha) return { erro: { erro: 'Salve a credencial da BLL no cofre antes de enviar.', codigo: 'sem_credencial' } };
+    if (linha.situacao !== 'credencial_ok') return { erro: { erro: 'Teste o login da BLL no cofre ("Testar login") antes de enviar.', codigo: 'login_nao_testado' } };
+    const credencial = cofre.decifrar(linha.segredo_cifrado, { dono: usuario, portal });
+    return { robo: fabricaAdaptador(portal, { credencial, carregarPlaywright, headless, executavel, log }) };
+  };
+  // Erro para a tela: frase simples + etapa + detalhe técnico (botão "Ver detalhes") + foto da tela.
+  const ETAPAS = { login: 'entrar na BLL', 'abrir processo': 'abrir o processo', 'localizar lote': 'localizar o lote', preencher: 'preencher a proposta', salvar: 'salvar', confirmar: 'confirmar o salvamento', conferir: 'conferir o que ficou gravado' };
+  const falhaParaTela = (e, robo) => {
+    const etapa = e?.etapa || robo?.etapa || null;
+    return {
+      erro: `Parou na etapa "${ETAPAS[etapa] || etapa || 'desconhecida'}": ${e?.message || 'erro'}`,
+      codigo: e?.codigo || 'proposta', etapa,
+      depoisDoSalvar: !!e?.depoisDoSalvar,
+      detalhes: String(e?.detalhes || e?.stack || e?.message || '').slice(0, 4000),
+      captura: e?.captura || null,
+    };
+  };
+  // A BLL identifica os itens pelo LOTE: volta para o nº do item da proposta antes de conferir.
+  const paraNumeroDoItem = (lidos, itens) => {
+    const porLote = new Map(itens.map((i) => [String(i.lote ?? i.numero), i.numero]));
+    return (lidos || []).filter((l) => porLote.has(String(l.lote ?? l.numero))).map((l) => ({ ...l, numero: porLote.get(String(l.lote ?? l.numero)) }));
+  };
+
+  // PRÉ-CHECAGEM (nada é enviado): BLL acessível? login do cofre OK? processo abre? lotes existem? já há proposta?
+  app.post('/api/propostas/:id/conferir-portal', async (c) => {
+    const usuario = c.get('usuario').id;
+    const id = c.req.param('id');
+    if (!/^[0-9a-f-]{36}$/i.test(id)) return c.json({ erro: 'Proposta inválida.' }, 400);
+    const corpo = await c.req.json().catch(() => ({}));
+    const { data: proposta } = await admin.from('propostas').select('id, numero, organizacao_id, itens, extras, empresa_id').eq('id', id).maybeSingle();
+    if (!proposta) return c.json({ erro: 'Proposta não encontrada.' }, 404);
+    const { data: membro } = await admin.from('membros').select('user_id').eq('organizacao_id', proposta.organizacao_id).eq('user_id', usuario).maybeSingle();
+    if (!membro) return c.json({ erro: 'Proposta não encontrada.' }, 404);
+    if (!cofre || !fabricaAdaptador) return c.json({ erro: 'O cofre de credenciais não está configurado neste servidor.' }, 503);
+    const link = String(corpo.link_processo || proposta.extras?.linkProcesso || '');
+    if (!link) return c.json({ erro: 'Falta o link do processo na BLL: preencha "Link do processo" no cabeçalho da proposta.', campo: 'linkProcesso' }, 422);
+    const preparado = prepararEnvio({ numero: proposta.numero, itens: proposta.itens || [] }, regrasDo('bll'));
+    const aberto = await abrirRobo(usuario, 'bll');
+    if (aberto.erro) return c.json(aberto.erro, 409);
+    const { robo } = aberto;
+    try {
+      await robo.abrir();
+      robo.etapa = 'login';
+      await robo.login();
+      const r = await robo.conferirAntesDeEnviar({ itens: preparado.itens, linkProcesso: link });
+      return c.json({ ok: !r.faltando.length, acessivel: true, login: true, ...r, me: await enquadramentoDe(proposta, undefined) });
+    } catch (e) {
+      return c.json(falhaParaTela(e, robo), 422);
+    } finally {
+      await robo.close().catch(() => {});
+    }
+  });
+
   app.get('/api/propostas/envio/estado', (c) => c.json({
     portais: { bll: { real: motivosBloqueioReal('bll', { ambiente }).length === 0, motivos: motivosBloqueioReal('bll', { ambiente }), regras: regrasDo('bll') } },
   }));
@@ -74,7 +142,7 @@ export function ligarEnvioProposta(app, {
     if (!/^[0-9a-f-]{36}$/i.test(id)) return c.json({ erro: 'Proposta inválida.' }, 400);
 
     // A proposta precisa ser de uma organização da qual o usuário é membro.
-    const { data: proposta, error } = await admin.from('propostas').select('id, numero, organizacao_id, itens').eq('id', id).maybeSingle();
+    const { data: proposta, error } = await admin.from('propostas').select('id, numero, organizacao_id, itens, extras, empresa_id').eq('id', id).maybeSingle();
     if (error) return c.json({ erro: 'Não consegui ler a proposta.' }, 500);
     if (!proposta) return c.json({ erro: 'Proposta não encontrada.' }, 404);
     const { data: membro } = await admin.from('membros').select('user_id').eq('organizacao_id', proposta.organizacao_id).eq('user_id', usuario).maybeSingle();
@@ -87,33 +155,33 @@ export function ligarEnvioProposta(app, {
     if (pedido.modo === 'real') {
       const motivos = motivosBloqueioReal(pedido.portal, { ambiente });
       if (pedido.confirmacao !== proposta.numero) motivos.push('Confirme digitando o número da proposta.');
-      if (!pedido.link_processo) motivos.push('Informe o link do processo na BLL.');
-      if (typeof pedido.me !== 'boolean') motivos.push('Informe se a empresa é ME/EPP (declaração do edital).');
+      const link = pedido.link_processo || proposta.extras?.linkProcesso || '';
+      if (!link) motivos.push('Falta o link do processo na BLL: preencha "Link do processo" no cabeçalho da proposta.');
+      const me = await enquadramentoDe(proposta, pedido.me);
+      if (typeof me !== 'boolean') motivos.push('Falta o enquadramento ME/EPP da empresa: preencha o porte no cadastro da empresa (ou escolha na janela de envio).');
       if (!cofre || !fabricaAdaptador) motivos.push('O cofre de credenciais não está configurado neste servidor.');
       if (motivos.length) {
         await registrar(usuario, proposta.organizacao_id, 'proposta_envio_real_bloqueado', { proposta: proposta.numero, portal: pedido.portal, motivos });
         return c.json({ erro: 'Envio real bloqueado.', motivos }, 403);
       }
-      // Credencial do cofre: só abre aqui no servidor, nunca vai ao navegador.
-      const { data: linha } = await admin.from('portal_credentials').select('id, segredo_cifrado, situacao')
-        .eq('user_id', usuario).eq('portal', pedido.portal).maybeSingle();
-      if (!linha) return c.json({ erro: 'Salve a credencial da BLL no cofre antes de enviar.', codigo: 'sem_credencial' }, 409);
-      if (linha.situacao !== 'credencial_ok') return c.json({ erro: 'Teste o login da BLL no cofre ("Testar login") antes de enviar.', codigo: 'login_nao_testado' }, 409);
-      const credencial = cofre.decifrar(linha.segredo_cifrado, { dono: usuario, portal: pedido.portal });
-      const robo = fabricaAdaptador(pedido.portal, { credencial, carregarPlaywright, headless, executavel, log });
-      await registrar(usuario, proposta.organizacao_id, 'proposta_envio_real_inicio', { proposta: proposta.numero, portal: pedido.portal, itens: preparado.itens.length, me: pedido.me });
+      const aberto = await abrirRobo(usuario, pedido.portal);
+      if (aberto.erro) return c.json(aberto.erro, 409);
+      const { robo } = aberto;
+      await registrar(usuario, proposta.organizacao_id, 'proposta_envio_real_inicio', { proposta: proposta.numero, portal: pedido.portal, itens: preparado.itens.length, me });
       try {
         await robo.abrir();
         await robo.login();
-        const r = await robo.cadastrarProposta({ itens: preparado.itens, regras, linkProcesso: pedido.link_processo, me: pedido.me });
-        const lidos = await robo.lerPropostaCadastrada();
+        const r = await robo.cadastrarProposta({ itens: preparado.itens, regras, linkProcesso: link, me });
+        robo.etapa = 'conferir';
+        const lidos = paraNumeroDoItem(await robo.lerPropostaCadastrada(), preparado.itens);
         const conferencia = conferirCadastro(preparado.itens, lidos, regras);
-        const meOk = robo.meGravado === pedido.me;
+        const meOk = robo.meGravado === me;
         await registrar(usuario, proposta.organizacao_id, 'proposta_enviada_real', { proposta: proposta.numero, portal: pedido.portal, ok: conferencia.ok && meOk, itens: preparado.itens.length, processo: r.cabecalho });
-        return c.json({ modo: 'real', portal: pedido.portal, processo: r.cabecalho, me: robo.meGravado, meOk, preparado, lidos, conferencia });
+        return c.json({ modo: 'real', portal: pedido.portal, processo: r.cabecalho, anterior: r.anterior || [], me: robo.meGravado, meOk, preparado, lidos, conferencia });
       } catch (e) {
-        await registrar(usuario, proposta.organizacao_id, 'proposta_envio_real_falhou', { proposta: proposta.numero, portal: pedido.portal, erro: e.message });
-        return c.json({ erro: e.message, codigo: e.codigo || 'proposta' }, 422);
+        const f = falhaParaTela(e, robo);
+        await registrar(usuario, proposta.organizacao_id, 'proposta_envio_real_falhou', { proposta: proposta.numero, portal: pedido.portal, etapa: f.etapa, erro: e.message, depoisDoSalvar: f.depoisDoSalvar });
+        return c.json(f, 422);
       } finally {
         await robo.close().catch(() => {});
       }

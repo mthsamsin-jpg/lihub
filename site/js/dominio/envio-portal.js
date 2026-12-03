@@ -52,6 +52,7 @@ export function prepararEnvio(proposta, regras = REGRAS_PORTAL.padrao) {
   const bloqueios = [];
   const avisos = [];
   const vistos = new Set();
+  const lotesVistos = new Set();
   const bloquear = (numero, campo, texto) => bloqueios.push({ numero, campo, texto });
   for (const i of proposta?.itens || []) {
     const descricao = String(i.descricao || '').trim();
@@ -68,10 +69,15 @@ export function prepararEnvio(proposta, regras = REGRAS_PORTAL.padrao) {
     if (marca.length > r.maxMarca) bloquear(numero, 'marca', `Item ${numero}: a marca passa de ${r.maxMarca} caracteres.`);
     if (modelo.length > r.maxModelo) bloquear(numero, 'modelo', `Item ${numero}: o modelo passa de ${r.maxModelo} caracteres.`);
     if (descricao.length > r.maxDescricao) bloquear(numero, 'descricao', `Item ${numero}: a descrição passa de ${r.maxDescricao} caracteres.`);
+    // Nº do lote NO PORTAL (BLL): separado do nº do item da proposta. Sem ele, vale o nº do item.
+    const lote = String(i.lote ?? '').trim() || numero;
+    if (String(i.lote ?? '').trim() && lotesVistos.has(lote)) bloquear(numero, 'lote', `O lote ${lote} aparece em mais de um item.`);
+    lotesVistos.add(lote);
+    if (!/^\d{1,4}$/.test(lote)) bloquear(numero, 'lote', `Item ${numero}: o nº do lote na BLL deve ser só número (ex.: 2).`);
     const qtd = Number(i.quantidade);
     if (!(qtd > 0)) bloquear(numero, 'quantidade', `Item ${numero}: quantidade inválida.`);
     itens.push({
-      numero, descricao, marca, modelo, unidade: String(i.unidade || 'UN').trim(), quantidade: qtd > 0 ? qtd : null,
+      numero, lote, descricao, marca, modelo, unidade: String(i.unidade || 'UN').trim(), quantidade: qtd > 0 ? qtd : null,
       valorUnidades: v?.unidades ?? null, valorTexto: v ? unidadesParaTexto(v.unidades, r.casasDecimais) : '',
     });
   }

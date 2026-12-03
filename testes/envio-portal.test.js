@@ -80,7 +80,7 @@ test('adaptador simulador: login, cadastro e leitura sem acessar nada', async ()
 import { Hono } from 'hono';
 import { ligarEnvioProposta, motivosBloqueioReal } from '../src/api/proposta-envio.js';
 
-function appFalso({ propostas = {}, membros = [], ambiente = {}, credencial = null, robo = null } = {}) {
+function appFalso({ propostas = {}, membros = [], ambiente = {}, credencial = null, robo = null, empresas = {} } = {}) {
   const inseridos = [];
   const admin = {
     from(tabela) {
@@ -91,6 +91,7 @@ function appFalso({ propostas = {}, membros = [], ambiente = {}, credencial = nu
         async maybeSingle() {
           if (tabela === 'propostas') return { data: propostas[filtros.id] || null, error: null };
           if (tabela === 'portal_credentials') return { data: credencial, error: null };
+          if (tabela === 'empresas') return { data: empresas[filtros.id] || null, error: null };
           if (tabela === 'membros') return { data: membros.find((m) => m.organizacao_id === filtros.organizacao_id && m.user_id === filtros.user_id) || null, error: null };
           return { data: null, error: null };
         },
@@ -104,7 +105,8 @@ function appFalso({ propostas = {}, membros = [], ambiente = {}, credencial = nu
   const cofre = { decifrar: () => ({ tipo: 'senha', login: 'a@b.c', senha: '1234' }) }; // FALSO
   ligarEnvioProposta(app, { admin, ambiente, ...(robo ? { cofre, fabricaAdaptador: () => robo } : {}) });
   const pedir = (id, corpo) => app.request(`/api/propostas/${id}/enviar`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(corpo) });
-  return { app, pedir, inseridos };
+  const conferir = (id, corpo = {}) => app.request(`/api/propostas/${id}/conferir-portal`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(corpo) });
+  return { app, pedir, conferir, inseridos };
 }
 const ID = '11111111-1111-1111-1111-111111111111';
 const PROP = { id: ID, numero: 'PROP-2099-001', organizacao_id: 'org1', itens: proposta.itens };
@@ -197,4 +199,61 @@ test('API: pedido inválido e portal fora da lista', async () => {
   const { pedir } = appFalso();
   assert.equal((await pedir(ID, { portal: 'comprasnet' })).status, 400);
   assert.equal((await pedir('abc', { portal: 'bll' })).status, 400);
+});
+
+test('prepara: nº do lote na BLL separado do nº do item, com validação', () => {
+  const ok = prepararEnvio({ itens: [{ numero: '1', lote: '2', descricao: 'Saco', marca: 'M', quantidade: 1, unitario: 1.2 }] }, regrasDo('bll'));
+  assert.equal(ok.itens[0].lote, '2');
+  const sem = prepararEnvio({ itens: [{ numero: '7', descricao: 'Saco', marca: 'M', quantidade: 1, unitario: 1.2 }] }, regrasDo('bll'));
+  assert.equal(sem.itens[0].lote, '7'); // sem lote: vale o nº do item
+  const ruim = prepararEnvio({ itens: [
+    { numero: '1', lote: 'A2', descricao: 'X', marca: 'M', quantidade: 1, unitario: 1 },
+    { numero: '2', lote: '3', descricao: 'Y', marca: 'M', quantidade: 1, unitario: 1 },
+    { numero: '3', lote: '3', descricao: 'Z', marca: 'M', quantidade: 1, unitario: 1 },
+  ] }, regrasDo('bll'));
+  assert.deepEqual(ruim.bloqueios.map((b) => `${b.numero}:${b.campo}`), ['1:lote', '3:lote']);
+});
+
+test('API real: link e ME/EPP vêm da proposta e do cadastro da empresa (nada redigitado)', async () => {
+  const robo = roboFalso();
+  const prop = { ...PROP, empresa_id: 'e1', extras: { linkProcesso: 'https://bllcompras.com/Process/ProcessView?param1=y' } };
+  const { pedir } = appFalso({ ...BASE, propostas: { [ID]: prop }, empresas: { e1: { porte: 'ME' } }, robo, credencial: { id: 'c', segredo_cifrado: 'x', situacao: 'credencial_ok' } });
+  const r = await pedir(ID, { portal: 'bll', modo: 'real', confirmacao: 'PROP-2099-001' });
+  assert.equal(r.status, 200);
+  assert.equal(robo.dados.linkProcesso, prop.extras.linkProcesso);
+  assert.equal(robo.dados.me, true);
+});
+
+test('API real: sem porte no cadastro da empresa, bloqueia apontando o campo', async () => {
+  const prop = { ...PROP, empresa_id: 'e1', extras: { linkProcesso: 'https://bllcompras.com/Process/ProcessView?param1=y' } };
+  const { pedir } = appFalso({ ...BASE, propostas: { [ID]: prop }, empresas: { e1: { porte: null } }, robo: roboFalso(), credencial: { id: 'c', segredo_cifrado: 'x', situacao: 'credencial_ok' } });
+  const r = await pedir(ID, { portal: 'bll', modo: 'real', confirmacao: 'PROP-2099-001' });
+  assert.equal(r.status, 403);
+  assert.match((await r.json()).motivos.join(' '), /porte no cadastro da empresa/);
+});
+
+test('API real: erro diz a etapa, se foi depois do Salvar, e traz detalhes e foto', async () => {
+  const robo = roboFalso({ falhar: 'A BLL não respondeu ao Salvar em 20 s.' });
+  const cad = robo.cadastrarProposta;
+  robo.cadastrarProposta = async (d) => { try { return await cad(d); } catch (e) { Object.assign(e, { etapa: 'confirmar', depoisDoSalvar: true, captura: 'BASE64', detalhes: 'pilha' }); throw e; } };
+  const { pedir } = appFalso({ ...BASE, robo, credencial: { id: 'c', segredo_cifrado: 'x', situacao: 'credencial_ok' } });
+  const j = await (await pedir(ID, REAL)).json();
+  assert.match(j.erro, /Parou na etapa "confirmar o salvamento"/);
+  assert.equal(j.depoisDoSalvar, true);
+  assert.equal(j.captura, 'BASE64');
+  assert.equal(j.detalhes, 'pilha');
+});
+
+test('API pré-checagem: entra, lê o processo e os lotes, sem salvar nada', async () => {
+  const robo = roboFalso();
+  robo.conferirAntesDeEnviar = async ({ itens }) => ({ processo: 'PROMOTOR: TESTE', meGravado: true, lotes: itens.map((i) => ({ lote: i.lote, existe: true, existente: { valor: 1.2, marca: 'M', modelo: 'X' } })), faltando: [] });
+  const prop = { ...PROP, extras: { linkProcesso: 'https://bllcompras.com/Process/ProcessView?param1=y' } };
+  const { conferir } = appFalso({ ...BASE, propostas: { [ID]: prop }, robo, credencial: { id: 'c', segredo_cifrado: 'x', situacao: 'credencial_ok' } });
+  const r = await conferir(ID);
+  assert.equal(r.status, 200);
+  const j = await r.json();
+  assert.equal(j.ok, true);
+  assert.equal(j.lotes[0].existente.valor, 1.2);
+  assert.ok(!robo.chamadas.includes('cadastrar'));
+  assert.equal(robo.fechado, true);
 });
