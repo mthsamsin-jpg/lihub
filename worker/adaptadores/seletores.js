@@ -194,16 +194,60 @@ export const SELETORES = {
   //   GET comprasnet-disputa/api/v1/enums | datahorabrasilia | compras/<id>/itens/qtdes
   // ATENÇÃO: a busca leva token hCaptcha (passivo) e a sala só abre para quem registrou
   // proposta ("Não houve registro de proposta"). Sala e lance ainda NÃO mapeados.
+  // Sala lida AO VIVO em 03/12/2026 (UNESP Pregão 54/2026, item 7, etapa aberta, só leitura):
+  // marcadores data-test por item (ver ComprasnetAdapter.js). Etapa "leitura": o robô
+  // acompanha; lance segue BLOQUEADO (validado: false) até a autorização do responsável.
   comprasnet: pendente('https://www.comprasnet.gov.br', {
-    login: { ...PENDENTE.login, url: 'https://www.comprasnet.gov.br/seguro/loginPortal.asp', govbr: true, semCredenciamento: '/seguro/ajudaSicaf.asp' },
+    etapa: 'leitura',
+    login: {
+      ...PENDENTE.login,
+      url: 'https://www.comprasnet.gov.br/seguro/loginPortalUASG.asp', // conferido em 03/12/2026
+      govbr: true,
+      semCredenciamento: '/seguro/ajudaSicaf.asp',
+      perfilFornecedor: 'input[type=radio][value="F"], input[type=radio]:near(:text("Fornecedor Brasileiro"))',
+      entrarGovbr: 'text=Entrar com Gov.br',
+      usuario: '#accountId', // CPF (gov.br, conferido em 03/12/2026)
+      continuar: '#enter-account-id',
+      senha: '#password',
+      entrar: '#submit-button',
+      duasEtapas: 'text=/c[oó]digo de acesso|verifica[cç][aã]o em duas etapas|autentica[cç][aã]o em duas/i',
+      erro: '.br-message.danger, #login-error, .error-message',
+      logado: 'text=Compras eletrônicas',
+    },
     sala: {
       ...PENDENTE.sala,
-      fases: FASES_COMUNS,
+      fases: [[/etapa fechada|fechad/i, 'prorrogacao'], ...FASES_COMUNS],
+      entradaPropria: true, // a sala vem do id da compra (UASG + modalidade + número + ano)
+      nossoPorNome: true, // o portal mostra "Meu valor": não há linha de lance com nome
       app: 'https://cnetmobile.estaleiro.serpro.gov.br/comprasnet-web/seguro/fornecedor',
+      entradaApp: 'https://www.comprasnet.gov.br/assinadas/dispensa_eletronica.asp', // cria a sessão do app novo
       listaCompras: '.cp-itens-card',
       acompanhar: 'button[aria-label="Acompanhar compra"]',
+      url: (idCompra) => `https://cnetmobile.estaleiro.serpro.gov.br/comprasnet-web/seguro/fornecedor/disputa?compra=${idCompra}`,
       urlSala: (idCompra) => `https://cnetmobile.estaleiro.serpro.gov.br/comprasnet-web/seguro/fornecedor/disputa?compra=${idCompra}`,
       semProposta: 'text=Não houve registro de proposta',
+      pronta: '.breadcrumb-compra',
+      identificacao: 'body',
+      linhaItem: '.cp-itens-disputa',
+      itemTitulo: '.cp-texto-item-08',
+      fase: '[data-test=situacao-item]',
+      tempo: '[data-test=tempo-restante]',
+      melhorLance: '[data-test=valor-geral]',
+      nossoLance: '[data-test=valor-fornec]',
+      // Compatibilidade com o mapa genérico (camposPendentes): a "linha" é o item.
+      linhaLance: '.cp-itens-disputa',
+      lanceValor: '[data-test=valor-geral]',
+      lanceAutor: '[data-test=valor-fornec]',
+    },
+    // Lance: campo e botão por item, lidos ao vivo. Confirmação/retorno ainda NÃO conferidos.
+    lance: {
+      ...PENDENTE.lance,
+      campo: 'input[data-test=lance]',
+      enviar: 'button[data-test=btn-enviar-lance]',
+      confirmar: '.p-confirm-dialog-accept',
+      sucesso: '[data-test=toast-msgs] .p-toast-message-success',
+      erro: '[data-test=toast-msgs] .p-toast-message-error, [data-test=toast-msgs] .p-toast-message-warn',
+      excluir: '[data-test=btn-excluir-lance]', // o robô NUNCA usa
     },
     // Proposta: conferida em 02/12/2026 com um envio REAL autorizado (Pregão 910/2027, item 1).
     // Tela fornecedor/cadastro-propostas?compra=<id>: aceite do termo (p-checkbox) e 2 declarações

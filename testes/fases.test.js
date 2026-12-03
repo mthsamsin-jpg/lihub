@@ -15,11 +15,12 @@ test('etapas: ordem e compatibilidade com validado: true', () => {
   assert.ok(!etapaAtinge('login', 'leitura'));
 });
 
-test('BLL: lances liberados (02/12/2026); outros portais seguem em mapeamento', () => {
+test('BLL: lances liberados (02/12/2026); Compras.gov.br em leitura (03/12/2026); outros seguem em mapeamento', () => {
   const bll = situacaoDosPortais().bll;
   assert.equal(bll.etapa, 'lances');
   assert.equal(bll.validado, true);
-  assert.equal(situacaoDosPortais().comprasnet.etapa, 'mapeamento');
+  assert.equal(situacaoDosPortais().comprasnet.etapa, 'leitura');
+  assert.equal(situacaoDosPortais().licitanet.etapa, 'mapeamento');
 });
 
 test('travas: credencial pendente ou bloqueada nunca conecta', () => {
@@ -118,7 +119,7 @@ test('teste de login: conta pendente marca aguardando_validacao', async () => {
 test('teste de login: portal sem login mapeado é recusado antes de abrir o navegador', async () => {
   const banco = bancoFalso({ id: 'c1', segredo_cifrado: 'x', situacao: 'nao_testada' });
   const g = criarGerenciador({ admin: banco.admin, cofre: cofreFalso, fabricaAdaptador: () => { throw new Error('não devia abrir'); }, log: {} });
-  await assert.rejects(g.testarLogin({ usuario, portal: 'comprasnet' }), (e) => e.codigo === 'login_nao_mapeado');
+  await assert.rejects(g.testarLogin({ usuario, portal: 'licitanet' }), (e) => e.codigo === 'login_nao_mapeado');
 });
 
 test('conexão: BLL com conta pendente ou login não testado não conecta; nada vai ao banco', async () => {

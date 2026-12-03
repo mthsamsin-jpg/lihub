@@ -1,11 +1,12 @@
 // Registro dos adaptadores: portal -> classe. Portais sem classe própria usam o
 // adaptador genérico com os seletores do mapa (que ainda precisam ser preenchidos).
 import { BllAdapter } from './BllAdapter.js';
+import { ComprasnetAdapter } from './ComprasnetAdapter.js';
 import { AdaptadorPorSeletores } from './playwright.js';
 import { SELETORES, camposPendentes } from './seletores.js';
 import { etapaDoPortal } from '../fases.js';
 
-const CLASSES = { bll: BllAdapter };
+const CLASSES = { bll: BllAdapter, comprasnet: ComprasnetAdapter };
 
 export function criarAdaptador(portal, deps) {
   const Classe = CLASSES[portal];

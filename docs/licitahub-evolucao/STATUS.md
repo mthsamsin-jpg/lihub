@@ -379,3 +379,13 @@ Um teste externo na plataforma (sem credencial no cofre, sem lance) apontou 5 pr
 
 - Testes: 330 passando (novos: fila de um lance por vez; travas do lance manual).
 - **Próximo teste:** o responsável cadastra o próprio login da BLL no cofre e repete o diagnóstico em "só monitorar".
+
+## Robô 2.0 · Compras.gov.br na etapa "leitura" (03/12/2026)
+
+- Sala de disputa lida **ao vivo** (UNESP Pregão 54/2026, item 7, etapa aberta, só leitura): marcadores `data-test` por item (`situacao-item`, `tempo-restante`, `valor-geral`, `valor-fornec`, `lance`, `btn-enviar-lance`).
+- Novo `worker/adaptadores/ComprasnetAdapter.js`: login pelo gov.br (CPF + senha do cofre; para em captcha visível ou na confirmação em duas etapas), entrada na sala pelo id da compra (UASG + 05 + número + ano) com trava de número/UASG, leitura do melhor valor e do nosso valor, acompanhamento ao vivo.
+- `seletores.js`: `comprasnet.etapa = 'leitura'` (acompanhar). **Lance segue bloqueado** (`validado: false`): confirmação e retorno do envio ainda não conferidos; precisa da autorização do responsável.
+- O portal não mostra o nome dos concorrentes na disputa: a leitura vira "melhor valor" (concorrente ou nós) + "meu valor".
+- No formulário do item, informe o pregão como `UASG 102314 54/2026` (ou o id de 17 dígitos).
+- Render: Node fixado em 22 (`.node-version`, `engines`), porque no Node 26 o instalador do Playwright 1.48 travava ao extrair o Chromium. O deploy entrou no ar às 08:11.
+- Falta: conferir o login gov.br no servidor (pode pedir captcha/2 etapas), testar o "monitorar" numa próxima disputa, mapear a confirmação do lance e, com autorização, o primeiro lance real.
