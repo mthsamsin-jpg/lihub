@@ -67,12 +67,14 @@ LH.vistas = LH.vistas || {};
     const unit = item.unitario ? numeroTexto(item.unitario) : '';
     return `
       <tr>
-        <td class="col-item"><input name="item" inputmode="numeric" value="${esc(item.numero ?? i + 1)}" aria-label="Número do item"></td>
+        <td class="col-item"><input name="item" inputmode="numeric" value="${esc(item.numero ?? i + 1)}" aria-label="Número do item">
+          <input name="lote" inputmode="numeric" value="${esc(item.lote || '')}" placeholder="lote" title="Nº do lote no portal (BLL). Em branco = o nº do item." aria-label="Nº do lote na BLL"></td>
         <td class="col-qtd"><input name="quantidade" inputmode="decimal" value="${esc(numeroTexto(item.quantidade ?? 1))}" aria-label="Quantidade"></td>
         <td class="col-un"><input name="unidade" list="unidades-proposta" value="${esc(item.unidade || 'UN')}" aria-label="Unidade"></td>
         <td class="col-desc"><textarea name="descricao" rows="2" placeholder="Descrição / especificação conforme o edital" required aria-label="Descrição">${esc(item.descricao || '')}</textarea>
           <button type="button" class="link-botao item-preco" data-preco title="Preços homologados de itens parecidos no PNCP">${icone('moeda')} Preço de referência</button></td>
-        <td class="col-marca"><input name="marca" value="${esc(item.marca || '')}" placeholder="Marca/modelo" aria-label="Marca"></td>
+        <td class="col-marca"><input name="marca" value="${esc(item.marca || '')}" placeholder="Marca" aria-label="Marca">
+          <input name="modelo" value="${esc(item.modelo || '')}" placeholder="Modelo" aria-label="Modelo"></td>
         <td class="col-valor"><input name="unitario" inputmode="decimal" value="${esc(unit)}" placeholder="0,00" aria-label="Valor unitário"></td>
         <td class="col-interno" title="Só para você: não sai na proposta entregue">
           <input name="custo" inputmode="decimal" value="${esc(item.custo ? numeroTexto(item.custo) : '')}" placeholder="custo" aria-label="Seu custo unitário (não sai na proposta)">
@@ -139,7 +141,7 @@ LH.vistas = LH.vistas || {};
     const total = totalProposta(p.itens);
     const local = [l.municipio, l.uf].filter(Boolean).join('/');
     const ref = [l.modalidade, l.numero && `nº ${l.numero}`].filter(Boolean).join(' ');
-    const temMarca = p.itens.some((it) => it.marca);
+    const temMarca = p.itens.some((it) => it.marca || it.modelo);
     const banco = bancoDe(p, e);
     const fim = fechamentoDe(p, e);
     const decl = declaracoesDe(p).filter((d) => d.ativo && String(d.texto || '').trim());
@@ -183,8 +185,8 @@ LH.vistas = LH.vistas || {};
         <h3>Itens</h3>
         <table class="folha__itens${temMarca ? '' : ' folha__itens--sem-marca'}">
           <colgroup><col class="c-item"><col class="c-desc">${temMarca ? '<col class="c-marca">' : ''}<col class="c-un"><col class="c-qtd"><col class="c-valor"><col class="c-valor"></colgroup>
-          <thead><tr><th width="7%">Item</th><th>Descrição / especificação</th>${temMarca ? '<th width="13%">Marca</th>' : ''}<th width="8%">Un.</th><th class="numero" width="9%">Qtd.</th><th class="numero" width="16%">Valor unitário</th><th class="numero" width="17%">Valor global</th></tr></thead>
-          <tbody>${p.itens.map((it, i) => `<tr${String(it.descricao).length > 700 ? ' class="longa" style="page-break-inside:auto"' : ''}><td>${esc(it.numero ?? i + 1)}</td><td class="quebra">${linhas(it.descricao || LACUNA)}</td>${temMarca ? `<td class="quebra">${esc(it.marca || '')}</td>` : ''}<td>${esc(it.unidade)}</td>
+          <thead><tr><th width="7%">Item</th><th>Descrição / especificação</th>${temMarca ? '<th width="13%">Marca / modelo</th>' : ''}<th width="8%">Un.</th><th class="numero" width="9%">Qtd.</th><th class="numero" width="16%">Valor unitário</th><th class="numero" width="17%">Valor global</th></tr></thead>
+          <tbody>${p.itens.map((it, i) => `<tr${String(it.descricao).length > 700 ? ' class="longa" style="page-break-inside:auto"' : ''}><td>${esc(it.numero ?? i + 1)}</td><td class="quebra">${linhas(it.descricao || LACUNA)}</td>${temMarca ? `<td class="quebra">${esc([it.marca, it.modelo].filter(Boolean).join(' · '))}</td>` : ''}<td>${esc(it.unidade)}</td>
             <td class="numero">${fmtQtd.format(it.quantidade)}</td><td class="numero">${quebravel(fmtUnitario.format(it.unitario))}</td><td class="numero">${quebravel(fmt.moeda(totalLinha(it)))}</td></tr>`).join('')}</tbody>
           <tfoot><tr><th colspan="${temMarca ? 6 : 5}" class="numero">Valor global da proposta</th><th class="numero">${fmt.moeda(total)}</th></tr></tfoot>
         </table>
@@ -340,6 +342,8 @@ LH.vistas = LH.vistas || {};
               <select name="plataforma"><option value="">Sem logo de plataforma</option>${PORTAIS.map(([k, n]) => `<option value="${k}">${esc(n)}${COM_LOGO.has(k) ? '' : ' (sem logo)'}</option>`).join('')}</select></label>
             <div class="portal-proposta__logo" id="portal-logo" aria-live="polite"></div>
           </div>
+          <label class="campo"><span class="campo__rotulo">Link do processo no portal da disputa (BLL: a página do processo)</span>
+            <input name="linkProcesso" type="url" maxlength="600" placeholder="https://bllcompras.com/Process/ProcessView?param1=..." autocomplete="off"></label>
           <p class="fraco" id="lic-status" aria-live="polite">Os campos abaixo são preenchidos sozinhos e podem ser editados (ou preenchidos à mão).</p>
           <div class="form__linha">
             <label class="campo"><span class="campo__rotulo">Órgão</span><input name="orgao" maxlength="200" placeholder="ex.: Prefeitura Municipal de Campinas"></label>
@@ -374,7 +378,7 @@ LH.vistas = LH.vistas || {};
             </span></div>
           <div class="tabela-rolagem">
             <table class="tabela itens itens-proposta">
-              <thead><tr><th>Item</th><th>Qtd.</th><th>Unid.</th><th>Descrição / especificação</th><th>Marca</th><th>Valor unit. (R$)</th><th title="Só para você: não sai na proposta entregue">Custo / mínimo</th><th class="numero">Total</th><th></th></tr></thead>
+              <thead><tr><th title="Nº do item e, embaixo, o nº do lote no portal (BLL)">Item / lote</th><th>Qtd.</th><th>Unid.</th><th>Descrição / especificação</th><th>Marca / modelo</th><th>Valor unit. (R$)</th><th title="Só para você: não sai na proposta entregue">Custo / mínimo</th><th class="numero">Total</th><th></th></tr></thead>
               <tbody id="itens">${linhaItem({}, 0)}</tbody>
             </table>
           </div>
@@ -541,6 +545,8 @@ LH.vistas = LH.vistas || {};
         if (real) { try { estado = await LH.nuvem.api('/api/propostas/envio/estado'); } catch { /* sem o estado, o real fica desabilitado */ } }
         const bll = estado?.portais?.bll;
         const motivos = bll?.motivos?.length ? bll.motivos : ['O cadastro de proposta da BLL ainda não foi mapeado e validado numa conta real.'];
+        const porteCadastro = String(empresaForm()?.porte || '').toUpperCase();
+        const meCadastro = ['MEI', 'ME', 'EPP'].includes(porteCadastro) ? true : porteCadastro === 'DEMAIS' ? false : null;
         const fechar = LH.modal({
           titulo: 'Enviar ao portal',
           html: `<div data-envio>
@@ -549,13 +555,17 @@ LH.vistas = LH.vistas || {};
               <label class="campo--check"><input type="radio" name="envio-modo" value="simulacao" checked> <span><b>Simulação</b>: nada vai ao portal; mostra o que seria enviado e confere campo a campo.</span></label>
               <label class="campo--check"><input type="radio" name="envio-modo" value="real" ${bll?.real ? '' : 'disabled'}> <span><b>Real</b>${bll?.real ? '' : ' <span class="selo selo--alerta">bloqueado</span>'}</span></label>
               ${bll?.real ? `<div data-envio-real hidden>
-                <label class="campo"><span class="campo__rotulo">Link do processo na BLL (página do processo ou da proposta)</span><input data-envio-link type="url" placeholder="https://bllcompras.com/Process/ProcessView?param1=..." autocomplete="off"></label>
+                <label class="campo"><span class="campo__rotulo">Link do processo na BLL (página do processo ou da proposta)</span><input data-envio-link type="url" value="${esc(atual?.extras?.linkProcesso || '')}" placeholder="https://bllcompras.com/Process/ProcessView?param1=..." autocomplete="off"></label>
+                ${atual?.extras?.linkProcesso ? '<p class="fraco">Link vindo do cabeçalho da proposta. Confira.</p>' : '<p class="texto-perigo">Falta o link do processo: preencha aqui ou no campo "Link do processo" do cabeçalho da proposta.</p>'}
                 <p class="fraco">O nº de cada item desta proposta deve ser o <b>nº do lote</b> na BLL. Lotes que não estão aqui ficam fora.</p>
                 <fieldset class="campo"><legend class="campo__rotulo">Declaração de enquadramento (vale para a proposta toda)</legend>
-                  <label class="campo--check"><input type="radio" name="envio-me" value="sim"> <span>A empresa é <b>ME, EPP ou equiparada</b> e quer o tratamento da LC 123/2006</span></label>
-                  <label class="campo--check"><input type="radio" name="envio-me" value="nao"> <span>Outro enquadramento (sem o tratamento da LC 123)</span></label>
+                  <label class="campo--check"><input type="radio" name="envio-me" value="sim" ${meCadastro === true ? 'checked' : ''}> <span>A empresa é <b>ME, EPP ou equiparada</b> e quer o tratamento da LC 123/2006</span></label>
+                  <label class="campo--check"><input type="radio" name="envio-me" value="nao" ${meCadastro === false ? 'checked' : ''}> <span>Outro enquadramento (sem o tratamento da LC 123)</span></label>
+                  <small class="${meCadastro == null ? 'texto-perigo' : 'fraco'}">${meCadastro == null ? 'O cadastro da empresa não tem o porte (MEI/ME/EPP/Demais): escolha aqui ou complete em "Sua empresa".' : 'Marcado conforme o porte no cadastro da empresa. Confira.'}</small>
                 </fieldset>
                 <p class="nota nota--alerta">${icone('alerta')} <span>Ao enviar, a proposta é <b>salva na BLL</b> e a empresa <b>declara cumprir os requisitos de habilitação</b> e a conformidade com o edital.</span></p>
+                <p><button type="button" class="btn" data-envio-conferir>${icone('busca')} Conferir na BLL (sem enviar nada)</button></p>
+                <div data-envio-conferencia aria-live="polite"></div>
                 <label class="campo"><span class="campo__rotulo">Para confirmar, digite o número da proposta (${esc(atual?.numero || '')})</span><input data-envio-confirmacao autocomplete="off"></label>
               </div>` : `<p class="fraco">${icone('cadeado')} ${esc(motivos.join(' '))}</p>`}
             </fieldset>
@@ -568,6 +578,11 @@ LH.vistas = LH.vistas || {};
           ],
         });
         void fechar;
+        document.querySelector('.modal-fundo:last-of-type')?.addEventListener('click', (ev) => {
+          const jan = ev.currentTarget;
+          if (ev.target.closest('[data-envio-conferir]')) conferirNaBll(jan);
+          if (ev.target.closest('[data-copiar-detalhes]')) { const t = ev.target.closest('details')?.querySelector('textarea'); if (t) { navigator.clipboard?.writeText(t.value); LH.aviso('Detalhes copiados.', 'sucesso'); } }
+        });
         const janelaEnvio = document.querySelector('.modal-fundo:last-of-type');
         janelaEnvio?.addEventListener('change', (ev) => {
           if (ev.target.name !== 'envio-modo') return;
@@ -585,6 +600,25 @@ LH.vistas = LH.vistas || {};
               ${conferencia.sobrando?.length ? ` Itens no portal que não estão na proposta: ${esc(conferencia.sobrando.join(', '))}.` : ''}</p>
             ${(preparado.avisos || []).map((a) => `<p class="fraco">${icone('info')} ${esc(a)}</p>`).join('')}
             <div class="tabela-rolagem"><table class="tabela"><thead><tr><th>Item</th><th>Campo</th><th>Enviado</th><th>No portal</th><th>Conferência</th></tr></thead><tbody>${linhas}</tbody></table></div>`;
+        };
+        // Falha do envio real: frase simples + "Ver detalhes" (copiável) + foto da tela do servidor.
+        const falhaHtml = (d) => `<div class="nota nota--alerta">${icone('alerta')} <div><b>${esc(d.erro)}</b>
+            ${d.depoisDoSalvar ? '<p>O robô chegou a clicar em <b>Salvar</b> na BLL. Confira a proposta no portal antes de tentar de novo: ele <b>não</b> repete o envio sozinho.</p>' : '<p>Nada foi salvo na BLL.</p>'}
+            <details><summary>Ver detalhes</summary><textarea readonly rows="6" style="width:100%">${esc(d.detalhes || '')}</textarea>
+            <button type="button" class="btn btn--pequeno" data-copiar-detalhes>Copiar</button>
+            ${d.captura ? `<p class="fraco">Tela do servidor no momento do erro:</p><img alt="Tela do servidor no erro" style="max-width:100%;border-radius:8px" src="data:image/jpeg;base64,${d.captura}">` : ''}</details></div></div>`;
+        const conferirNaBll = async (janela) => {
+          const caixa = janela.querySelector('[data-envio-conferencia]');
+          const b = janela.querySelector('[data-envio-conferir]');
+          b.disabled = true;
+          caixa.innerHTML = LH.carregando('Entrando na BLL com o login do cofre e lendo o processo (nada é enviado)...');
+          try {
+            const r = await LH.nuvem.api(`/api/propostas/${atual.id}/conferir-portal`, { metodo: 'POST', corpo: { link_processo: janela.querySelector('[data-envio-link]')?.value || '' }, limiteMs: 180_000 });
+            const linhas = r.lotes.map((l) => `<li>Lote ${esc(l.lote)}: ${!l.existe ? '<b class="texto-perigo">não existe neste processo</b>' : l.existente ? `<b>já tem proposta da empresa</b> (R$ ${esc(String(l.existente.valor).replace('.', ','))} · ${esc(l.existente.marca || '—')} · ${esc(l.existente.modelo || '—')}): o envio vai <b>substituir</b>` : 'sem proposta ainda'}</li>`).join('');
+            caixa.innerHTML = `<div class="${r.ok ? 'nota' : 'nota nota--alerta'}">${icone(r.ok ? 'check' : 'alerta')} <div><b>BLL acessível · login do cofre OK.</b> ${esc(r.processo || '')}<ul>${linhas}</ul></div></div>`;
+          } catch (erro) {
+            caixa.innerHTML = erro.dados?.erro ? falhaHtml(erro.dados) : LH.erroHtml(erro);
+          } finally { b.disabled = false; }
         };
         const executar = async (janela) => {
           const caixa = janela.querySelector('[data-envio-resultado]');
@@ -608,9 +642,9 @@ LH.vistas = LH.vistas || {};
                 ...(janela.querySelector('[name="envio-me"]:checked') ? { me: janela.querySelector('[name="envio-me"]:checked').value === 'sim' } : {}) }
               : { portal: 'bll', modo, ...(defeitos ? { defeitos } : {}) };
             const r = await LH.nuvem.api(`/api/propostas/${atual.id}/enviar`, { metodo: 'POST', corpo, limiteMs: modo === 'real' ? 180_000 : 60_000 });
-            caixa.innerHTML = (r.modo === 'real' ? `<p class="nota">${icone('check')} <span><b>Proposta salva na BLL.</b> ${esc(r.processo || '')} · Enquadramento gravado: ${r.me ? 'ME/EPP' : 'outro'}${r.meOk ? '' : ' <b>(diferente do pedido: confira no portal)</b>'}</span></p>` : '') + resultadoHtml(r.preparado, r.conferencia);
+            caixa.innerHTML = (r.modo === 'real' ? `<p class="nota">${icone('check')} <span><b>Proposta salva na BLL.</b> ${esc(r.processo || '')} · Enquadramento gravado: ${r.me ? 'ME/EPP' : 'outro'}${r.meOk ? '' : ' <b>(diferente do pedido: confira no portal)</b>'}${r.anterior?.length ? `<br>Substituiu a proposta que já existia em: ${r.anterior.map((x) => `lote ${esc(x.lote)} (R$ ${esc(String(x.valor).replace('.', ','))})`).join(', ')}.` : ''}</span></p>` : '') + resultadoHtml(r.preparado, r.conferencia);
           } catch (erro) {
-            caixa.innerHTML = erro.dados?.bloqueios ? resultadoHtml({ bloqueios: erro.dados.bloqueios })
+            caixa.innerHTML = erro.dados?.etapa !== undefined && erro.dados?.erro ? falhaHtml(erro.dados) : erro.dados?.bloqueios ? resultadoHtml({ bloqueios: erro.dados.bloqueios })
               : erro.dados?.motivos ? `<div class="nota nota--alerta">${icone('cadeado')} <div><b>Envio real bloqueado:</b><ul>${erro.dados.motivos.map((m) => `<li>${esc(m)}</li>`).join('')}</ul></div></div>`
                 : LH.erroHtml(erro);
           } finally { botao.disabled = false; }
@@ -628,6 +662,8 @@ LH.vistas = LH.vistas || {};
           numero: tr.querySelector("[name=item]").value.trim() || String(i + 1),
           descricao: tr.querySelector('[name=descricao]').value.trim(),
           marca: tr.querySelector('[name=marca]').value.trim(),
+          modelo: tr.querySelector('[name=modelo]')?.value.trim() || '',
+          lote: tr.querySelector('[name=lote]')?.value.trim() || '',
           unidade: tr.querySelector('[name=unidade]').value.trim() || 'UN',
           quantidade: regras.lerNumero(tr.querySelector('[name=quantidade]').value),
           unitario: regras.lerNumero(tr.querySelector('[name=unitario]').value),
@@ -642,6 +678,7 @@ LH.vistas = LH.vistas || {};
           ...(atual?.extras || {}),
           empresa: regras.snapshotEmpresa(empresaForm()),
           plataforma: form.plataforma.value,
+          linkProcesso: String(form.linkProcesso?.value || '').trim(),
           declaracoes: [...raiz.querySelectorAll('[data-decl]')].map((d) => ({
             id: d.dataset.decl, titulo: d.dataset.titulo, ativo: d.querySelector('input[type=checkbox]').checked,
             texto: d.querySelector('textarea').value.trim().slice(0, 2000),
@@ -932,6 +969,7 @@ LH.vistas = LH.vistas || {};
             form.pagamento.value = atual.pagamento;
             form.observacoes.value = atual.observacoes;
             await escolherPortal(portalDe(atual));
+            if (form.linkProcesso) form.linkProcesso.value = atual.extras?.linkProcesso || '';
             foto = atual.extras?.empresa?.razao ? atual.extras.empresa : null;
             const idEmpresa = String(foto?.id || atual.empresaId || '');
             // Empresa excluída do cadastro: continua na proposta, com os dados salvos.
