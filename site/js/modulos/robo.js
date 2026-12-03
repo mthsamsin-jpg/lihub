@@ -481,7 +481,21 @@ LH.vistas = LH.vistas || {};
         try { credsPortal = new Set((await LH.roboReal.credenciais()).map((c) => c.portal)); } catch { credsPortal = null; }
         if (carregado) desenhar();
       };
-      const guiaReal = () => {
+      let estadoPortais = null; // portal -> { etapas: { login, proposta, sala, lance } } (servidor)
+      // Checklist do portal filtrado: o que já foi conferido numa sessão real e o motivo do que falta.
+      const checklistPortal = () => {
+        const et = filtro && estadoPortais?.[filtro]?.etapas;
+        if (!et) return '';
+        const nomes = { login: 'Login', proposta: 'Proposta', sala: 'Sala de disputa', lance: 'Lance' };
+        return `<div class="card robo-guia" role="note"><b>${icone('check')} ${esc(nomePortal(filtro))} · o que já funciona de verdade</b><ul class="robo-checklist">${Object.entries(nomes).map(([k, n]) => {
+          const e = et[k] || {};
+          const estado = e.conferido ? '✅' : e.mapa ? '⚠️' : '❌';
+          const motivo = e.conferido ? `conferido: ${e.prova}` : e.mapa ? 'mapeado; falta conferir numa sessão real' : 'ainda não mapeado';
+          return `<li>${estado} <b>${n}</b> <small class="fraco">${esc(motivo)}</small></li>`;
+        }).join('')}</ul></div>`;
+      };
+      const guiaReal = () => checklistPortal() + guiaLogin();
+      const guiaLogin = () => {
         if (!filtro || !credsPortal || credsPortal.has(filtro)) return '';
         const x = portais().suporte(filtro);
         if (x.etapa !== 'pronto' && x.etapa !== 'leitura') return '';
@@ -547,7 +561,9 @@ LH.vistas = LH.vistas || {};
           sniperSeg: n('sniperSeg') ?? 0, margemMinPct: n('margemMinPct'),
           reducaoTipo: f.reducaoTipo?.value || 'minima', reducaoValor: n('reducaoValor'),
           // Pregão e lote no portal (só no formulário completo; a edição rápida dos limites não mexe neles).
-          ...(f.pregaoRef ? { pregaoRef: f.pregaoRef.value.trim() || null, loteRef: f.loteRef.value.trim() || null } : {}),
+          ...(f.pregaoRef ? { pregaoRef: f.pregaoRef.value.trim() || null, loteRef: f.loteRef.value.trim() || null, linkProcesso: f.linkProcesso?.value.trim() || null } : {}),
+          // Piso confirmado pela pessoa (sem isso o robô só acompanha).
+          ...(f.pisoConfirmado ? { pisoConfirmado: !!f.pisoConfirmado.checked } : {}),
         };
       };
       const porteDaEmpresa = async () => {
@@ -575,6 +591,10 @@ LH.vistas = LH.vistas || {};
                 <label class="campo"><span class="campo__rotulo">Lote no portal</span>
                   <input name="loteRef" maxlength="40" value="${esc(i?.loteRef || '')}" placeholder="ex.: 1"></label>
               </div>
+              <label class="campo"><span class="campo__rotulo">Link do processo no portal</span>
+                <input name="linkProcesso" type="url" maxlength="600" value="${esc(i?.linkProcesso || '')}" placeholder="https://bllcompras.com/Process/ProcessView?param1=..."></label>
+              ${i?.disputaEm ? `<p class="fraco">${icone('relogio')} Disputa: ${esc(new Date(i.disputaEm).toLocaleString('pt-BR'))}</p>` : ''}
+              <label class="campo--check"><input type="checkbox" name="pisoConfirmado" ${i?.pisoConfirmado ? 'checked' : ''}> <span><b>Confirmo o mínimo (piso)</b> acima como o menor valor que aceito vender. Sem isso o robô só acompanha: não dá lances.</span></label>
               <p class="fraco">O robô usa o pregão e o lote para achar a sala no modo real (dá para preencher depois, ao conectar).</p>
               <p class="fraco robo-form__regras" data-regras>${esc(portais().regras(portalInicial))}</p>
               <p class="fraco robo-form__suporte" data-suporte>${icone('info')} <span>${esc(portais().oQueFunciona(portalInicial))}</span></p>
@@ -710,6 +730,8 @@ LH.vistas = LH.vistas || {};
       if (LH.repo?.modo === 'real' && LH.plano?.permite?.('robo')) {
         LH.roboReal?.estadoServidor?.().then((est) => {
           portais().atualizarServidor(est?.portais);
+          estadoPortais = est?.portais || null;
+          if (carregado) desenhar();
           const caixaChips = raiz.querySelector('[data-chips-portais]');
           if (!caixaChips) return;
           caixaChips.innerHTML = chipsPortais();
