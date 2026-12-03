@@ -140,7 +140,8 @@ export class ComprasnetAdapter extends AdaptadorPorSeletores {
     await p.locator(l.continuar).first().click();
     await p.locator(l.senha).first().waitFor({ state: 'visible', timeout: 20_000 }).catch(async () => {
       await this.pararSeCaptcha();
-      throw new ErroAdaptador('O gov.br não pediu a senha depois do CPF (a tela pode ter mudado).', 'login_sem_resposta');
+      const tela = (await p.locator('body').innerText().catch(() => '')).replace(/d{3}.?d{3}.?d{3}-?d{2}/g, '***').replace(/s+/g, ' ').slice(0, 220);
+      throw new ErroAdaptador(`O gov.br não pediu a senha depois do CPF. Tela: "${tela}"`, 'login_sem_resposta');
     });
     await p.fill(l.senha, String(this.credencial.senha ?? ''));
     await p.locator(l.entrar).first().click();
