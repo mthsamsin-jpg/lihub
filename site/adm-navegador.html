@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Navegador remoto · Compras.gov.br (ADM)</title>
+  <style>
+    body { margin: 0; background: #040b16; color: #dfe7f3; font: 14px/1.5 Inter, system-ui, sans-serif; }
+    main { max-width: 1040px; margin: 0 auto; padding: 18px; }
+    h1 { font-size: 1.2rem; margin: 0 0 4px; }
+    .barra { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 10px 0; }
+    button { padding: 7px 12px; border-radius: 8px; border: 1px solid #2a3b55; background: #0f1d32; color: #fff; cursor: pointer; }
+    button.primario { background: #1676c9; border-color: #1676c9; }
+    #url { flex: 1; min-width: 200px; color: #8b98ab; font-size: 12px; word-break: break-all; }
+    #tela { display: block; width: 1000px; max-width: 100%; height: auto; border: 1px solid #1f3250; border-radius: 8px; cursor: pointer; outline: none; }
+    #tela:focus { border-color: #5fd8ef; }
+    .nota { color: #9fb0c6; font-size: 13px; }
+    .teclas button { padding: 4px 9px; font-size: 12px; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Navegador remoto · Compras.gov.br</h1>
+  <p class="nota">Teste de viabilidade (Parte 0). Esta é a tela de um navegador <b>no servidor do LicitaHub</b>. Clique na imagem para focar e use o teclado normalmente: CPF, senha e a confirmação do gov.br são feitos por você. Nada do que você digita é gravado.</p>
+  <div class="barra">
+    <button class="primario" id="abrir">Abrir Compras.gov.br</button>
+    <button id="fechar">Fechar</button>
+    <span id="url">—</span>
+  </div>
+  <img id="tela" tabindex="0" alt="Tela do navegador do servidor (clique para focar)" width="1000" height="700">
+  <div class="barra teclas">
+    <span class="nota">Teclas:</span>
+    <button data-tecla="Enter">Enter</button><button data-tecla="Tab">Tab</button><button data-tecla="Backspace">Apagar</button><button data-tecla="Escape">Esc</button>
+    <button data-rolar="-400">▲ Rolar</button><button data-rolar="400">▼ Rolar</button>
+  </div>
+</main>
+<script>
+(function () {
+  const tela = document.getElementById('tela');
+  const urlEl = document.getElementById('url');
+  const api = (caminho, corpo) => fetch('/api/adm/navegador/' + caminho, {
+    method: corpo === undefined ? 'GET' : 'POST', credentials: 'same-origin',
+    headers: corpo === undefined ? {} : { 'content-type': 'application/json', 'x-lh-adm': '1' },
+    body: corpo === undefined ? undefined : JSON.stringify(corpo),
+  }).then(async (r) => { if (!r.ok) throw new Error((await r.json().catch(() => ({}))).erro || ('HTTP ' + r.status)); return r; });
+  let aberto = false; let ocupado = false;
+  async function atualizar() {
+    if (!aberto || ocupado) return;
+    ocupado = true;
+    try {
+      const r = await api('tela');
+      const url = URL.createObjectURL(await r.blob());
+      const antiga = tela.src; tela.src = url; if (antiga.startsWith('blob:')) URL.revokeObjectURL(antiga);
+      const e = await (await api('estado')).json();
+      urlEl.textContent = e.url || '—';
+      aberto = !!e.aberto;
+    } catch (e) { urlEl.textContent = e.message; if (/Nenhuma janela|ADM/.test(e.message)) aberto = false; } finally { ocupado = false; }
+  }
+  setInterval(atualizar, 800);
+  const agir = (acao) => api('agir', acao).then(() => setTimeout(atualizar, 250)).catch((e) => { urlEl.textContent = e.message; });
+  document.getElementById('abrir').onclick = async () => { urlEl.textContent = 'Abrindo...'; try { await api('abrir', {}); aberto = true; atualizar(); tela.focus(); } catch (e) { urlEl.textContent = e.message; } };
+  document.getElementById('fechar').onclick = async () => { await api('fechar', {}).catch(() => {}); aberto = false; tela.removeAttribute('src'); urlEl.textContent = 'Fechado.'; };
+  tela.addEventListener('click', (ev) => {
+    const r = tela.getBoundingClientRect();
+    agir({ tipo: 'clique', x: Math.round((ev.clientX - r.left) * 1000 / r.width), y: Math.round((ev.clientY - r.top) * 700 / r.height) });
+    tela.focus();
+  });
+  tela.addEventListener('wheel', (ev) => { ev.preventDefault(); agir({ tipo: 'rolar', dy: ev.deltaY }); }, { passive: false });
+  // Teclas: texto comum vai em lote; teclas especiais uma a uma.
+  let buffer = ''; let t = null;
+  const soltar = () => { if (buffer) { const x = buffer; buffer = ''; agir({ tipo: 'texto', texto: x }); } };
+  tela.addEventListener('keydown', (ev) => {
+    if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
+    if (ev.key.length === 1) { ev.preventDefault(); buffer += ev.key; clearTimeout(t); t = setTimeout(soltar, 250); return; }
+    if (['Enter', 'Backspace', 'Tab', 'Escape', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Delete'].includes(ev.key)) { ev.preventDefault(); soltar(); agir({ tipo: 'tecla', tecla: ev.key }); }
+  });
+  document.querySelectorAll('[data-tecla]').forEach((b) => { b.onclick = () => { soltar(); agir({ tipo: 'tecla', tecla: b.dataset.tecla }); tela.focus(); }; });
+  document.querySelectorAll('[data-rolar]').forEach((b) => { b.onclick = () => agir({ tipo: 'rolar', dy: Number(b.dataset.rolar) }); });
+  api('estado').then((r) => r.json()).then((e) => { aberto = !!e.aberto; atualizar(); }).catch((e) => { urlEl.textContent = e.message; });
+}());
+</script>
+</body>
+</html>

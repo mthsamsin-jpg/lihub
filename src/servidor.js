@@ -30,6 +30,7 @@ import { criarGerenciador } from '../worker/gerenciador.js';
 import { criarVigiaPropostas } from '../worker/vigia-propostas.js';
 import { BllAdapter } from '../worker/adaptadores/BllAdapter.js';
 import { criarAdaptador } from '../worker/adaptadores/index.js';
+import { criarNavegadorRemoto } from '../worker/navegador-remoto.js';
 import { canaisDoAmbiente } from '../worker/notificacoes.js';
 import { coletarResultados } from './mercado/coletar.js';
 import { descobrirRetro, dentroDaJanela, termosRetro } from './mercado/retro.js';
@@ -166,6 +167,30 @@ const logColeta = criarLogEstruturado('coleta');
 
 // Modo ADM do site (/adm): login com ADMIN_LOGIN_EMAIL + senha, conteúdo editável.
 const { sessaoAdm } = ligarAdm(app, { supabase: admin, log: criarLog('adm'), producao: config.site.url.startsWith('https://') });
+
+// Navegador remoto (Compras.gov.br · Parte 0, só ADM): a pessoa faz o login do gov.br na
+// tela do servidor. Só abre endereços do Compras.gov.br / gov.br.
+const navegadorRemoto = criarNavegadorRemoto({ executavel: config.roboReal.executavel, log: criarLog('navegador-remoto') });
+const HOSTS_REMOTOS = /(^|\.)gov\.br$/; // comprasnet, acesso (gov.br), serpro...
+const urlPermitida = (u) => { try { const x = new URL(u); return x.protocol === 'https:' && HOSTS_REMOTOS.test(x.hostname); } catch { return false; } };
+const soAdm = (fn) => async (c) => {
+  if (!sessaoAdm(c)) return c.json({ erro: 'Entre no modo ADM.' }, 401);
+  if (c.req.method !== 'GET' && c.req.header('x-lh-adm') !== '1') return c.json({ erro: 'Pedido recusado.' }, 403);
+  try { return await fn(c); } catch (e) { return c.json({ erro: e.message }, e.status || 500); }
+};
+app.post('/api/adm/navegador/abrir', soAdm(async (c) => {
+  const { url = 'https://www.comprasnet.gov.br/seguro/loginPortalUASG.asp' } = await c.req.json().catch(() => ({}));
+  if (!urlPermitida(url)) return c.json({ erro: 'Só endereços do Compras.gov.br / gov.br.' }, 400);
+  return c.json(await navegadorRemoto.abrir(url));
+}));
+app.get('/api/adm/navegador/tela', soAdm(async (c) => new Response(await navegadorRemoto.tela(), { headers: { 'content-type': 'image/jpeg', 'cache-control': 'no-store' } })));
+app.get('/api/adm/navegador/estado', soAdm(async (c) => c.json(await navegadorRemoto.estado())));
+app.post('/api/adm/navegador/agir', soAdm(async (c) => {
+  const acao = await c.req.json().catch(() => ({}));
+  if (acao?.tipo === 'ir' && !urlPermitida(acao.url)) return c.json({ erro: 'Só endereços do Compras.gov.br / gov.br.' }, 400);
+  return c.json(await navegadorRemoto.agir(acao || {}));
+}));
+app.post('/api/adm/navegador/fechar', soAdm(async (c) => { await navegadorRemoto.fechar(); return c.json({ ok: true }); }));
 
 // Disparo manual protegido: Authorization: Bearer <SCRAPER_ADMIN_TOKEN> ou sessão ADM.
 function tokenConfere(c) {

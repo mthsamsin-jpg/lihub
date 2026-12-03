@@ -425,3 +425,9 @@ Um teste externo na plataforma (sem credencial no cofre, sem lance) apontou 5 pr
 - "Enviar ao portal" no modo **real**: exige `PROPOSTA_ENVIO_REAL=permitir` (posto no Render em 03/12), número da proposta digitado, **link do processo na BLL**, **declaração ME/EPP** escolhida pela pessoa e login da BLL testado no cofre. A credencial só abre no servidor. Histórico: início, enviada, falhou.
 - Conferência campo a campo ignora campos que o portal não tem (descrição fixa no edital).
 - Checklist BLL: ✅ login · ✅ proposta · ⚠️ sala (disputa aberta: 16/12) · ⚠️ lance (16/12).
+
+## Compras.gov.br sem extensão · Parte 0: teste de viabilidade do login remoto (03/12/2026)
+
+- Plano aprovado: login pela tela do usolicitahub (navegador do servidor), proposta/acompanhamento/lances pelo robô; no CPF do responsável (pessoa física). Sem certificado A1.
+- `worker/navegador-remoto.js` + rotas `/api/adm/navegador/{abrir,tela,estado,agir,fechar}` (só sessão ADM + cabeçalho X-LH-ADM; só endereços *.gov.br; uma sessão; fecha após 15 min parado). Página `/adm-navegador.html`: mostra a tela do servidor e repassa cliques/teclas. Nada digitado é gravado.
+- Critério: se o gov.br aceitar o login feito por uma pessoa nessa tela, seguimos para a Parte 1; se recusar (parar no CPF), paramos.
