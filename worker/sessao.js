@@ -43,7 +43,14 @@ export class SalaReal {
     return new Promise((r) => { this.espera = r; });
   }
 
-  async enviarLance(valor) {
+  /** Um lance por vez na sala: o lance manual do operador e o do robô nunca saem juntos. */
+  enviarLance(valor) {
+    const vez = (this.filaEnvio || Promise.resolve()).catch(() => {}).then(() => this.enviarAgora(valor));
+    this.filaEnvio = vez;
+    return vez;
+  }
+
+  async enviarAgora(valor) {
     if (this.modo !== 'lances') throw new ErroAdaptador('Sessão só de monitoramento: nenhum lance é enviado.', 'somente_monitorar');
     const v = centavos(valor);
     // TRAVA (2ª conferência): nunca abaixo do piso nem acima do teto.
@@ -314,6 +321,23 @@ export class SessaoReal {
       preco: fechamento, vencemos: nosso != null ? nosso <= fechamento : null, lances: this.preditivo.lances.length,
     }).catch((e) => this.log.erro?.(`Histórico: ${e.message}`));
     await this.salvarPerfis?.(concorrentes).catch((e) => this.log.erro?.(`Perfis: ${e.message}`));
+  }
+
+  /**
+   * Lance MANUAL do operador (botão "Dar lance agora"). Passa pelas mesmas travas do robô:
+   * só em sessão de lances, nunca abaixo do piso (com a margem mínima sobre o custo) nem acima do teto.
+   */
+  async lanceManual(valor) {
+    if (this.encerrada || !this.sala) throw new ErroAdaptador('O robô não está conectado à sala agora.', 'sem_sala');
+    if (this.reconectando) throw new ErroAdaptador('O robô está reconectando à sala. Tente de novo em alguns segundos.', 'sem_sala');
+    const v = Number(valor);
+    const piso = pisoComMargem(this.item);
+    if (!Number.isFinite(v) || v <= 0) throw new ErroAdaptador('Valor de lance inválido.', 'trava');
+    if (centavos(v) < centavos(piso)) throw new ErroAdaptador(`Trava: R$ ${v} fica abaixo do piso de segurança (R$ ${piso}).`, 'trava');
+    await this.sala.enviarLance(v); // confere modo, piso e teto de novo e chama o placeBid
+    await this.atualizarItem({ nosso_lance: v, bid_status: 'running' }).catch((e) => this.log.erro?.(e.message));
+    await this.avisar('lance', { autor: 'nos', porte: 'nos', valor: v, texto: 'Lance manual do operador enviado ao portal' });
+    return { ok: true, valor: v };
   }
 
   atualizarLimites({ piso, teto }) {

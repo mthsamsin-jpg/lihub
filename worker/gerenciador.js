@@ -241,6 +241,12 @@ export function criarGerenciador({
     async pausar(id) { await this.exigir(id).pausar(); },
     async retomar(id) { await this.exigir(id).retomar(); },
     async parar(id) { await this.exigir(id).encerrar('Robô desconectado pelo operador.'); },
+    async lanceManual(id, valor) {
+      try { return await this.exigir(id).lanceManual(valor); } catch (e) {
+        if (e instanceof ErroModoReal) throw e;
+        throw new ErroModoReal(e?.message || 'O portal não aceitou o lance.', 422, e?.codigo || 'lance');
+      }
+    },
     async atualizarLimites(id, linhaItem) {
       const i = itemDoBanco(linhaItem);
       this.exigir(id).atualizarLimites({ piso: i.piso, teto: i.teto });

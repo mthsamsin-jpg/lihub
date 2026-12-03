@@ -366,3 +366,16 @@ Leitura ao vivo da disputa de Sertãozinho (Dispensa 0000123/2026), perfil opera
 - Retiradas a pedido do responsável:
   - Pregões 625/2027 e 910/2027 (botão lixeira → "Confirma a exclusão da proposta" → `DELETE .../itens/<n>/participacao`).
 - Busca por disputas do dia: a API pública do PNCP `/api/consulta/v1/contratacoes/proposta?dataFinal=AAAAMMDD&codigoModalidadeContratacao=6&uf=SP` mostrou **149 pregões de SP no Compras.gov.br só em 03/12**.
+
+## Robô 2.0 · correções do diagnóstico da BLL (03/12/2026)
+
+Um teste externo na plataforma (sem credencial no cofre, sem lance) apontou 5 problemas. Todos corrigidos:
+
+1. **Status contraditório da BLL:** a tela mostrava "Em mapeamento" e depois "Pronto". Agora a BLL já começa como pronta (`robo-portais.js`). O servidor parou de listar `sala.lanceNosso` e `sala.url` como pendentes: a BLL reconhece o nosso lance pelo nome da empresa e acha a sala pela busca de propostas (`nossoPorNome`, `entradaPropria` em `seletores.js`, conferidos em `camposPendentes`).
+2. **"Pronto" sem login:** com um portal pronto (ou ao vivo) e sem credencial do usuário no cofre, a lista mostra o guia "Falta o seu login do <portal>" em 3 passos, com botão direto para o cofre.
+3. **Pregão no item:** o formulário "Novo item" ganhou **Nº do pregão / processo** e **Lote no portal** (`pregao_ref`, `lote_ref`, que já existiam no banco). A conexão do modo real já vem preenchida.
+4. **Lance manual real:** botão **"Dar lance agora"** no quadro do item conectado em "dar lances". Pede o valor, confirma e chama `POST /api/robo/sessoes/:id/lance` (exige `confirmo_lance_real: true`). No servidor, `SessaoReal.lanceManual` aplica as mesmas travas do robô: só em sessão de lances, piso com a margem mínima sobre o custo, teto, sem lance durante reconexão. A `SalaReal` agora envia **um lance por vez**, para o manual e o do robô nunca saírem juntos. Fica registrado em `robo_acoes` (`lance_manual`). Em sessão só de monitoramento, a tela explica que o lance manual exige "dar lances".
+5. **"Simular praça":** o texto dizia "acima"; agora aponta o quadro do item no topo do painel. O painel do robô fica acima do botão flutuante do WhatsApp e ganhou espaço no fim, para o botão não cobrir os cliques.
+
+- Testes: 330 passando (novos: fila de um lance por vez; travas do lance manual).
+- **Próximo teste:** o responsável cadastra o próprio login da BLL no cofre e repete o diagnóstico em "só monitorar".

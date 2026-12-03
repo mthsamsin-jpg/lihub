@@ -65,7 +65,8 @@ window.LH = window.LH || {};
   });
   // Etapa e prioridade (1 = próximo a ser liberado) de cada portal.
   const ROADMAP = {
-    bll: ['login', 1], comprasnet: ['mapeamento', 2], pcp: ['mapeamento', 3], licitanet: ['mapeamento', 4],
+    // BLL já vem como "pronto" (o servidor confirma): sem piscar "Em mapeamento" ao carregar.
+    bll: ['pronto', 1], comprasnet: ['mapeamento', 2], pcp: ['mapeamento', 3], licitanet: ['mapeamento', 4],
     bnc: ['mapeamento', 5], bbmnet: ['mapeamento', 6], 'licitacoes-e': ['mapeamento', 7], comprasbr: ['mapeamento', 8],
     licitar: ['mapeamento', 9], licitamais: ['fila', 10], petronect: ['fila', 11], pncp: ['publica', null], outros: ['manual', null],
   };

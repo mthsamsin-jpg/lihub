@@ -43,6 +43,11 @@ const PedidoSessao = z.object({
   error: 'Para o robô dar lances de verdade, confirme que entende que os lances serão enviados ao portal.',
 });
 
+const PedidoLanceManual = z.object({
+  valor: z.number({ error: 'Informe o valor do lance.' }).positive('O lance precisa ser maior que zero.').max(1e12),
+  confirmo_lance_real: z.literal(true, { error: 'Confirme que este lance será enviado ao portal de verdade.' }),
+});
+
 /**
  * @param {import('hono').Hono} app
  * @param {object} deps
@@ -179,6 +184,19 @@ export function ligarModoReal(app, { admin, cofre, gerenciador, navegadorDisponi
       for (const m of data || []) {
         try { await admin.from('robo_acoes').insert({ organizacao_id: m.organizacao_id, user_id: c.get('usuario').id, origem: 'usuario', acao: acao === 'parar' ? 'emergencia_parar' : 'emergencia_pausar', depois: { afetadas: r.afetadas } }); } catch { /* histórico opcional */ }
       }
+      return c.json(r);
+    } catch (e) { return responderErro(c, e); }
+  });
+
+  // Lance manual (botão "Dar lance agora"): exige confirmação explícita; as travas ficam no servidor.
+  app.post('/api/robo/sessoes/:id/lance', async (c) => {
+    try {
+      exigirGerenciador();
+      const sessao = await sessaoDoMembro(c, c.req.param('id'));
+      const p = await lerJson(c, PedidoLanceManual);
+      if (sessao.modo !== 'lances') throw new ErroModoReal('Esta sessão está só monitorando: conecte em "dar lances" para enviar lance.', 409, 'somente_monitorar');
+      const r = await gerenciador.lanceManual(sessao.id, p.valor);
+      try { await admin.from('robo_acoes').insert({ organizacao_id: sessao.organizacao_id, user_id: c.get('usuario').id, origem: 'usuario', acao: 'lance_manual', depois: { valor: p.valor, sessao_id: sessao.id } }); } catch { /* histórico opcional */ }
       return c.json(r);
     } catch (e) { return responderErro(c, e); }
   });

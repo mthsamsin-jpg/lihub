@@ -1613,3 +1613,11 @@ li.item--termo { box-shadow: inset 3px 0 0 #facc15; border-radius: 8px; }
 }
 .robo-emergencia svg { width: 16px; height: 16px; }
 .robo-emergencia:hover, .robo-emergencia:focus-visible { background: #dc2626; outline: 2px solid #fecaca; outline-offset: 2px; }
+
+/* Guia "falta o seu login" do modo real (robô). */
+.robo-guia { margin-bottom: 12px; border-left: 4px solid #f59e0b; }
+.robo-guia ol { margin: 8px 0 0; padding-left: 20px; display: grid; gap: 6px; }
+/* O botão flutuante do WhatsApp (.zap, 56px no canto) cobria os botões do fim do painel do robô. */
+.robo-chat { z-index: 86; } /* sticky (ou static no celular): o z-index só vale quando posicionado */
+.robo-foco__linha { position: relative; z-index: 86; }
+.robo-chat.robo-chat--col { padding-bottom: 84px; }

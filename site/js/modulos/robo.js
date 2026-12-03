@@ -288,6 +288,9 @@ LH.vistas = LH.vistas || {};
           <div class="robo-foco__topo">${portais().selo(i.plataforma)}<span class="robo-status ${classe}"><i aria-hidden="true"></i>${rotulo}</span></div>
           <b class="robo-foco__nome" title="${esc(i.descricao)}">${esc(i.descricao)}</b>
           <div class="robo-foco__linha"><span>Praça <strong>${moeda(i.melhorLance)}</strong></span><span>Nós <strong>${moeda(i.nossoLance)}</strong></span>${acao}</div>
+          ${i.real?.sessaoId ? (i.real.modo === 'lances'
+            ? `<div class="robo-foco__linha"><button type="button" class="btn btn--pequeno btn--primario" data-foco-acao="lance-manual">${icone('alvo')} Dar lance agora</button><small class="fraco">Lance manual no portal, com as mesmas travas de piso e teto.</small></div>`
+            : '<p class="fraco">Lance manual: só com a conexão em <b>dar lances</b> (esta está só monitorando).</p>') : ''}
           ${blocoPrevisao(i.previsao)}`;
       };
 
@@ -335,7 +338,7 @@ LH.vistas = LH.vistas || {};
           </li>`;
         }).join('');
         painelRanking.innerHTML = `
-          ${r.length ? `<ol class="robo-rank__lista">${linhas}</ol>` : `<p class="robo-chat__vazio">${vivo.modo() === 'real' ? 'Clique em <b>Conectar ao pregão</b> acima para acompanhar a sala real.' : 'Clique em <b>Simular praça</b> acima para os concorrentes começarem a dar lances.'}</p>`}
+          ${r.length ? `<ol class="robo-rank__lista">${linhas}</ol>` : `<p class="robo-chat__vazio">${vivo.modo() === 'real' ? 'Clique em <b>Conectar ao pregão</b>, no quadro do item selecionado (topo deste painel), para acompanhar a sala real.' : 'Clique em <b>Simular praça</b>, no quadro do item selecionado (topo deste painel), para os concorrentes começarem a dar lances.'}</p>`}
           <p class="robo-rank__nota">${icone('balanca')} <span><b>LC 123:</b> ME/EPP até ${LH.robo.MARGEM_LC123}% acima do 1º colocado (quando ele não é ME/EPP) pode cobrir o lance no desempate.${pref.empate ? ` Limite agora: <strong>${moeda(pref.limite)}</strong>.` : ''}</span></p>`;
       };
 
@@ -471,6 +474,24 @@ LH.vistas = LH.vistas || {};
         });
       };
 
+      // Portal pronto (ou ao vivo) mas sem o login do usuário no cofre: guia em 3 passos.
+      let credsPortal = null; // Set dos portais com credencial salva (null = não sei / sem login)
+      const carregarCreds = async () => {
+        if (!LH.roboReal?.credenciais) return;
+        try { credsPortal = new Set((await LH.roboReal.credenciais()).map((c) => c.portal)); } catch { credsPortal = null; }
+        if (carregado) desenhar();
+      };
+      const guiaReal = () => {
+        if (!filtro || !credsPortal || credsPortal.has(filtro)) return '';
+        const x = portais().suporte(filtro);
+        if (x.etapa !== 'pronto' && x.etapa !== 'leitura') return '';
+        const nome = esc(nomePortal(filtro));
+        return `<div class="card robo-guia" role="note"><b>${icone('cadeado')} Falta o seu login do ${nome}</b>
+          <p class="fraco">O ${nome} está liberado no modo real, mas o robô só entra na sala com a sua credencial.</p>
+          <ol><li>Salve o seu login no cofre. <button type="button" class="btn btn--pequeno btn--primario" data-cofre-portal="${esc(filtro)}">${icone('cadeado')} Cadastrar login</button></li>
+          <li>Cadastre o item com o <b>nº do pregão</b> e o <b>lote</b> (botão Novo item).</li>
+          <li>Ligue o <b>Modo real</b> e clique em <b>Conectar ao pregão</b>: escolha <b>só monitorar</b> ou <b>dar lances</b>.</li></ol></div>`;
+      };
       const desenhar = () => {
         // Sala simulada: só itens de teste. Itens ligados a pregões reais (do feed) ficam no modo real.
         const isRealMode = vivo.modo() === 'real';
@@ -480,10 +501,10 @@ LH.vistas = LH.vistas || {};
         if (itens.length && !visiveis.length && filtroTriagem) {
           caixa.innerHTML = `<div class="card">${LH.vazio('chat', filtroTriagem === 'critico' ? 'Ninguém chamou a sua empresa' : 'Nenhuma mensagem não lida', 'As disputas aparecem aqui quando houver mensagens nesse filtro.', '<button class="btn" data-triagem="">Ver todas</button>')}</div>`;
         } else if (itens.length && !visiveis.length) {
-          caixa.innerHTML = `<div class="card">${LH.vazio('computador', `Nenhum item em ${nomePortal(filtro)}`, 'Escolha outro portal ou cadastre um item neste.', `<button class="btn btn--primario" data-novo>${icone('mais')} Novo item</button>`)}</div>`;
+          caixa.innerHTML = guiaReal() + `<div class="card">${LH.vazio('computador', `Nenhum item em ${nomePortal(filtro)}`, 'Escolha outro portal ou cadastre um item neste.', `<button class="btn btn--primario" data-novo>${icone('mais')} Novo item</button>`)}</div>`;
         } else {
-          caixa.innerHTML = itens.length ? visiveis.map(cartao).join('')
-            : `<div class="card">${LH.vazio('alvo', 'Nenhum item no Robô Turbo 2.0', 'Cadastre um item com a quantidade, o preço teto, o seu custo e o preço mínimo de segurança.', `<button class="btn btn--primario" data-novo>${icone('mais')} Novo item</button>`)}</div>`;
+          caixa.innerHTML = guiaReal() + (itens.length ? visiveis.map(cartao).join('')
+            : `<div class="card">${LH.vazio('alvo', 'Nenhum item no Robô Turbo 2.0', 'Cadastre um item com a quantidade, o preço teto, o seu custo e o preço mínimo de segurança.', `<button class="btn btn--primario" data-novo>${icone('mais')} Novo item</button>`)}</div>`);
         }
         desenharRanking();
         desenharFoco();
@@ -525,6 +546,8 @@ LH.vistas = LH.vistas || {};
           teto: n('teto'), custo: n('custo'), piso: n('piso'), decremento: n('decremento') ?? 0.01, intervaloSeg: n('intervalo') ?? 20,
           sniperSeg: n('sniperSeg') ?? 0, margemMinPct: n('margemMinPct'),
           reducaoTipo: f.reducaoTipo?.value || 'minima', reducaoValor: n('reducaoValor'),
+          // Pregão e lote no portal (só no formulário completo; a edição rápida dos limites não mexe neles).
+          ...(f.pregaoRef ? { pregaoRef: f.pregaoRef.value.trim() || null, loteRef: f.loteRef.value.trim() || null } : {}),
         };
       };
       const porteDaEmpresa = async () => {
@@ -546,6 +569,13 @@ LH.vistas = LH.vistas || {};
                   <select name="plataforma">${portais().opcoesAgrupadas(portalInicial)}</select></label>
                 ${campo('itemNumero', 'Nº do item/lote', i?.itemNumero)}
               </div>
+              <div class="form__linha">
+                <label class="campo"><span class="campo__rotulo">Nº do pregão / processo no portal</span>
+                  <input name="pregaoRef" maxlength="120" value="${esc(i?.pregaoRef || '')}" placeholder="ex.: 0000123/2026"></label>
+                <label class="campo"><span class="campo__rotulo">Lote no portal</span>
+                  <input name="loteRef" maxlength="40" value="${esc(i?.loteRef || '')}" placeholder="ex.: 1"></label>
+              </div>
+              <p class="fraco">O robô usa o pregão e o lote para achar a sala no modo real (dá para preencher depois, ao conectar).</p>
               <p class="fraco robo-form__regras" data-regras>${esc(portais().regras(portalInicial))}</p>
               <p class="fraco robo-form__suporte" data-suporte>${icone('info')} <span>${esc(portais().oQueFunciona(portalInicial))}</span></p>
               <div class="form__linha">
@@ -636,7 +666,9 @@ LH.vistas = LH.vistas || {};
 
       // --- Eventos ---
       LH.ao(raiz, 'click', '[data-novo]', () => abrirForm());
-      LH.ao(raiz, 'click', '[data-cofre]', () => LH.roboReal?.abrirCofre());
+      LH.ao(raiz, 'click', '[data-cofre]', async () => { await LH.roboReal?.abrirCofre(); carregarCreds(); });
+      LH.ao(raiz, 'click', '[data-cofre-portal]', async (e, b) => { await LH.roboReal?.abrirCofre({ portal: b.dataset.cofrePortal }); carregarCreds(); });
+      carregarCreds();
       LH.ao(raiz, 'click', '[data-alertas]', () => abrirAlertas());
 
       // Alertas preditivos por e-mail (o da conta). Cada pessoa liga para si;
@@ -814,9 +846,36 @@ LH.vistas = LH.vistas || {};
         }
       }) || (() => {});
       desenharSom();
+      // Lance manual no portal real: valor -> confirmação -> servidor (travas de piso, teto e modo lá).
+      const lanceManual = (i) => {
+        LH.modal({
+          titulo: 'Dar lance agora (portal real)',
+          html: `<form class="form" onsubmit="return false">
+            <p class="fraco">${esc(i.descricao)} · praça ${moeda(i.melhorLance)} · nós ${moeda(i.nossoLance)}</p>
+            ${campo('valorLance', 'Valor do lance, unitário (R$)', null, 'required autofocus')}
+            <p class="fraco">Limites: piso ${moeda(i.piso)} · teto ${moeda(i.teto)}. O servidor recusa qualquer valor fora deles.</p>
+            <p class="texto-perigo" data-erro hidden></p></form>`,
+          acoes: [
+            { rotulo: 'Cancelar', classe: 'btn--fantasma' },
+            { rotulo: 'Enviar lance', classe: 'btn--primario', acao: async (fechar, janela) => {
+              const erro = janela.querySelector('[data-erro]');
+              const v = fmt.lerNumero(janela.querySelector('form').valorLance.value);
+              const falha = !(v > 0) ? 'Informe o valor do lance.' : v < i.piso ? `Abaixo do piso (${moeda(i.piso)}).` : v > i.teto ? `Acima do teto (${moeda(i.teto)}).` : null;
+              if (falha) { erro.textContent = falha; erro.hidden = false; return; }
+              if (!(await LH.confirmar('Confirmar lance real', `Enviar ${moeda(v)} ao ${nomePortal(i.plataforma)} agora? Este lance vale de verdade no pregão.`, 'Enviar lance', true))) return;
+              try {
+                await LH.nuvem.api(`/api/robo/sessoes/${i.real.sessaoId}/lance`, { metodo: 'POST', corpo: { valor: v, confirmo_lance_real: true }, limiteMs: 60_000 });
+                fechar();
+                LH.aviso(`Lance de ${moeda(v)} enviado ao portal.`, 'sucesso');
+              } catch (e) { erro.textContent = e.message; erro.hidden = false; }
+            } },
+          ],
+        });
+      };
       LH.ao(raiz, 'click', '[data-foco-acao]', (e, b) => {
         const i = foco && item(foco);
         if (!i) return;
+        if (b.dataset.focoAcao === 'lance-manual') { lanceManual(i); return; }
         if (b.dataset.focoAcao === 'pausar') vivo.pausar(i.id);
         else { if (i.status !== 'paused') abaDe.delete(i.id); vivo.iniciar(i.id, nomePortal(i.plataforma)); }
       });

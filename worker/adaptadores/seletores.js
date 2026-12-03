@@ -135,6 +135,10 @@ export const SELETORES = {
       // reCAPTCHA v3 "genAction"). Ranking: tabela Razão Social | Melhor Lance | ME (checkbox).
       // Mostra o NOME da empresa: o "nosso" lance é a linha com a razão social do fornecedor
       // (não há seletor próprio), por isso lanceNosso fica null.
+      // O nosso lance é reconhecido pelo NOME (mesmaEmpresa no BllAdapter) e a sala é achada pela
+      // busca de propostas (/Proposal/ProposalSearch, joinAuctionRoom): sem seletor nem URL próprios.
+      nossoPorNome: true,
+      entradaPropria: true,
       linhaLance: '#Ranking tr:has(td)',
       lanceAutor: 'td:nth-child(1)',
       lanceValor: 'td:nth-child(2)',
@@ -246,7 +250,10 @@ export function camposPendentes(sel, grupos = ['login', 'sala', 'lance']) {
     lance: ['campo', 'enviar'],
     proposta: ['url', 'linhaItem', 'itemNumero', 'valor', 'marca', 'salvar'],
   };
-  for (const g of grupos) for (const k of exigidos[g] || []) if (!sel?.[g]?.[k]) faltam.push(`${g}.${k}`);
-  if (grupos.includes('sala') && !sel?.sala?.url && !(sel?.sala?.busca && sel?.sala?.buscar && sel?.sala?.resultado)) faltam.push('sala.url (ou busca/buscar/resultado)');
+  for (const g of grupos) for (const k of exigidos[g] || []) {
+    if (g === 'sala' && k === 'lanceNosso' && sel?.sala?.nossoPorNome) continue; // reconhecido pelo nome da empresa
+    if (!sel?.[g]?.[k]) faltam.push(`${g}.${k}`);
+  }
+  if (grupos.includes('sala') && !sel?.sala?.entradaPropria && !sel?.sala?.url && !(sel?.sala?.busca && sel?.sala?.buscar && sel?.sala?.resultado)) faltam.push('sala.url (ou busca/buscar/resultado)');
   return faltam;
 }

@@ -407,5 +407,5 @@ window.LH = window.LH || {};
     }
   }
 
-  LH.roboReal = { abrirCofre, iniciar, estadoServidor };
+  LH.roboReal = { abrirCofre, iniciar, estadoServidor, credenciais };
 }());

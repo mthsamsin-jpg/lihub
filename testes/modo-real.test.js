@@ -58,7 +58,7 @@ test('adaptadores: BLL tem classe própria e é o único portal liberado; sem na
   const s = situacaoDosPortais();
   assert.equal(s.bll.adaptador, 'BllAdapter');
   assert.ok(Object.entries(s).every(([portal, p]) => p.validado === (portal === 'bll')));
-  assert.ok(camposPendentes(SELETORES.bll).includes('sala.lanceNosso'));
+  assert.ok(!camposPendentes(SELETORES.bll).includes('sala.lanceNosso'));
   const a = new BllAdapter({ credencial: { tipo: 'senha', login: 'x', senha: 'y' }, carregarPlaywright: async () => { throw new Error('não deve abrir navegador'); } });
   await assert.rejects(a.placeBid(100)); // sem página aberta: falha antes de enviar
   // Leitura da sala liberada: sem navegador aberto ele para antes de tocar no portal.
@@ -209,4 +209,39 @@ test('gerenciador: nada a reconciliar quando não há sessões fantasmas', async
   const admin = { from: () => ({ select: () => ({ in: async () => ({ data: [], error: null }) }) }) };
   const g = criarGerenciador({ admin, cofre: null, log: {} });
   assert.equal(await g.reconciliarAoIniciar(), 0);
+});
+
+test('SalaReal: um lance por vez (manual e robô não saem juntos)', async () => {
+  const log = [];
+  const adaptador = { placeBid: async (v) => { log.push(`ini ${v}`); await new Promise((r) => setTimeout(r, 20)); log.push(`fim ${v}`); } };
+  const sala = new SalaReal({ adaptador, piso: 90, teto: 100, modo: 'lances' });
+  await Promise.all([sala.enviarLance(99), sala.enviarLance(98)]);
+  assert.deepEqual(log, ['ini 99', 'fim 99', 'ini 98', 'fim 98']);
+  // Um lance recusado não trava a fila.
+  const falha = new SalaReal({ adaptador: { placeBid: async (v) => { if (v === 97) throw Object.assign(new Error('x'), { codigo: 'lance' }); log.push(`ok ${v}`); } }, piso: 90, teto: 100, modo: 'lances' });
+  await assert.rejects(falha.enviarLance(97));
+  await falha.enviarLance(96);
+  assert.equal(log.at(-1), 'ok 96');
+});
+
+test('SessaoReal.lanceManual: travas de piso (com margem), teto e modo; registra no feed', async () => {
+  const eventos = []; const itens = [];
+  const base = (modo) => {
+    const s = new SessaoReal({
+      sessao: { id: 's1', modo }, item: { teto: 100, custo: 80, piso: 85, margemMinPct: 10, decremento: 0.01 },
+      adaptador: { placeBid: async () => {} }, gravar: async (e) => { eventos.push(e); },
+      atualizarSessao: async () => {}, atualizarItem: async (c) => { itens.push(c); }, log: {},
+    });
+    s.sala = new SalaReal({ adaptador: s.adaptador, piso: 85, teto: 100, modo });
+    return s;
+  };
+  const s = base('lances');
+  await assert.rejects(s.lanceManual(87.99), (e) => e.codigo === 'trava'); // piso efetivo = 80 * 1,10 = 88
+  await assert.rejects(s.lanceManual(100.01), (e) => e.codigo === 'trava');
+  assert.deepEqual(await s.lanceManual(95), { ok: true, valor: 95 });
+  assert.equal(itens.at(-1).nosso_lance, 95);
+  assert.equal(eventos.at(-1).texto, 'Lance manual do operador enviado ao portal');
+  await assert.rejects(base('monitorar').lanceManual(95), (e) => e.codigo === 'somente_monitorar');
+  const fora = base('lances'); fora.sala = null;
+  await assert.rejects(fora.lanceManual(95), (e) => e.codigo === 'sem_sala');
 });

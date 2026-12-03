@@ -35,7 +35,8 @@ test('BLL sala: leitura do lote antes da disputa', () => {
 test('BLL: lance liberado pelo responsável em 02/12/2026; proposta segue travada', () => {
   assert.equal(SELETORES.bll.validado, true);
   assert.equal(SELETORES.bll.proposta.validado, false);
-  assert.ok(camposPendentes(SELETORES.bll).includes('sala.lanceNosso'));
+  assert.ok(!camposPendentes(SELETORES.bll).includes('sala.lanceNosso')); // reconhecido pelo nome
+  assert.deepEqual(camposPendentes(SELETORES.bll, ['sala', 'lance']), []);
   assert.ok(!camposPendentes(SELETORES.bll).includes('lance.campo'));
 });
 
