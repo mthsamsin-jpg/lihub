@@ -18,7 +18,7 @@
  */
 export const REGRAS_PORTAL = Object.freeze({
   padrao: Object.freeze({ nome: 'Padrão conservador', casasDecimais: 2, maxDescricao: 4000, maxMarca: 200, maxModelo: 200, exigeMarca: true, conferido: false }),
-  bll: Object.freeze({ nome: 'BLL Compras', casasDecimais: 2, maxDescricao: 4000, maxMarca: 200, maxModelo: 200, exigeMarca: true, conferido: false }),
+  bll: Object.freeze({ nome: 'BLL Compras', casasDecimais: 2, maxDescricao: 4000, maxMarca: 200, maxModelo: 200, exigeMarca: true, conferido: true }), // conferido em 03/12/2026 (CASAS DECIMAIS: 2)
 });
 export const regrasDo = (portal) => REGRAS_PORTAL[portal] || REGRAS_PORTAL.padrao;
 
@@ -102,6 +102,7 @@ export function conferirCadastro(enviados, lidos, regras = REGRAS_PORTAL.padrao)
     });
     for (const campo of ['marca', 'modelo', 'descricao']) {
       if (!e[campo] && !l[campo]) continue;
+      if (!(campo in l)) continue; // o portal não tem este campo (ex.: descrição fixa no edital da BLL)
       const a = normalizar(e[campo]);
       const b = normalizar(l[campo]);
       const ok = a === b;

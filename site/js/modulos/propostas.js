@@ -548,7 +548,16 @@ LH.vistas = LH.vistas || {};
             <fieldset class="campo envio-modo"><legend class="campo__rotulo">Modo</legend>
               <label class="campo--check"><input type="radio" name="envio-modo" value="simulacao" checked> <span><b>Simulação</b>: nada vai ao portal; mostra o que seria enviado e confere campo a campo.</span></label>
               <label class="campo--check"><input type="radio" name="envio-modo" value="real" ${bll?.real ? '' : 'disabled'}> <span><b>Real</b>${bll?.real ? '' : ' <span class="selo selo--alerta">bloqueado</span>'}</span></label>
-              ${bll?.real ? `<label class="campo"><span class="campo__rotulo">No modo real, confirme digitando o número da proposta (${esc(atual?.numero || '')})</span><input data-envio-confirmacao autocomplete="off"></label>` : `<p class="fraco">${icone('cadeado')} ${esc(motivos.join(' '))}</p>`}
+              ${bll?.real ? `<div data-envio-real hidden>
+                <label class="campo"><span class="campo__rotulo">Link do processo na BLL (página do processo ou da proposta)</span><input data-envio-link type="url" placeholder="https://bllcompras.com/Process/ProcessView?param1=..." autocomplete="off"></label>
+                <p class="fraco">O nº de cada item desta proposta deve ser o <b>nº do lote</b> na BLL. Lotes que não estão aqui ficam fora.</p>
+                <fieldset class="campo"><legend class="campo__rotulo">Declaração de enquadramento (vale para a proposta toda)</legend>
+                  <label class="campo--check"><input type="radio" name="envio-me" value="sim"> <span>A empresa é <b>ME, EPP ou equiparada</b> e quer o tratamento da LC 123/2006</span></label>
+                  <label class="campo--check"><input type="radio" name="envio-me" value="nao"> <span>Outro enquadramento (sem o tratamento da LC 123)</span></label>
+                </fieldset>
+                <p class="nota nota--alerta">${icone('alerta')} <span>Ao enviar, a proposta é <b>salva na BLL</b> e a empresa <b>declara cumprir os requisitos de habilitação</b> e a conformidade com o edital.</span></p>
+                <label class="campo"><span class="campo__rotulo">Para confirmar, digite o número da proposta (${esc(atual?.numero || '')})</span><input data-envio-confirmacao autocomplete="off"></label>
+              </div>` : `<p class="fraco">${icone('cadeado')} ${esc(motivos.join(' '))}</p>`}
             </fieldset>
             <label class="campo--check"><input type="checkbox" data-envio-defeitos> <span>Imitar problemas do portal (arredondar o valor e cortar a marca) para ver a conferência apontando a diferença</span></label>
             <div data-envio-resultado aria-live="polite"></div>
@@ -559,6 +568,13 @@ LH.vistas = LH.vistas || {};
           ],
         });
         void fechar;
+        const janelaEnvio = document.querySelector('.modal-fundo:last-of-type');
+        janelaEnvio?.addEventListener('change', (ev) => {
+          if (ev.target.name !== 'envio-modo') return;
+          const ehReal = ev.target.value === 'real';
+          const area = janelaEnvio.querySelector('[data-envio-real]'); if (area) area.hidden = !ehReal;
+          const b = janelaEnvio.querySelector('.modal__acoes .btn--primario'); if (b) b.textContent = ehReal ? 'Enviar à BLL (real)' : 'Enviar (simulação)';
+        });
         const resultadoHtml = (preparado, conferencia) => {
           const bloq = preparado?.bloqueios || [];
           if (bloq.length) return `<div class="nota nota--alerta">${icone('alerta')} <div><b>Corrija antes de enviar:</b><ul>${bloq.map((b) => `<li>${esc(b.texto)}</li>`).join('')}</ul></div></div>`;
@@ -576,7 +592,7 @@ LH.vistas = LH.vistas || {};
           const defeitos = comDefeitos ? { casasDecimais: 0, cortarMarca: 10 } : undefined;
           const botao = janela.querySelector('.btn--primario');
           botao.disabled = true;
-          caixa.innerHTML = LH.carregando('Enviando ao portal simulado...');
+          caixa.innerHTML = LH.carregando(janela.querySelector('[name="envio-modo"]:checked')?.value === 'real' ? 'Entrando na BLL e salvando a proposta (pode levar até 2 minutos)...' : 'Enviando ao portal simulado...');
           try {
             if (!real) {
               // Demonstração: tudo no navegador (sem servidor), com as mesmas regras.
@@ -588,10 +604,11 @@ LH.vistas = LH.vistas || {};
             }
             const modo = janela.querySelector('[name="envio-modo"]:checked')?.value === 'real' ? 'real' : 'simulacao';
             const corpo = modo === 'real'
-              ? { portal: 'bll', modo, confirmacao: janela.querySelector('[data-envio-confirmacao]')?.value || '' }
+              ? { portal: 'bll', modo, confirmacao: janela.querySelector('[data-envio-confirmacao]')?.value || '', link_processo: janela.querySelector('[data-envio-link]')?.value || '',
+                ...(janela.querySelector('[name="envio-me"]:checked') ? { me: janela.querySelector('[name="envio-me"]:checked').value === 'sim' } : {}) }
               : { portal: 'bll', modo, ...(defeitos ? { defeitos } : {}) };
-            const r = await LH.nuvem.api(`/api/propostas/${atual.id}/enviar`, { metodo: 'POST', corpo, limiteMs: 60_000 });
-            caixa.innerHTML = resultadoHtml(r.preparado, r.conferencia);
+            const r = await LH.nuvem.api(`/api/propostas/${atual.id}/enviar`, { metodo: 'POST', corpo, limiteMs: modo === 'real' ? 180_000 : 60_000 });
+            caixa.innerHTML = (r.modo === 'real' ? `<p class="nota">${icone('check')} <span><b>Proposta salva na BLL.</b> ${esc(r.processo || '')} · Enquadramento gravado: ${r.me ? 'ME/EPP' : 'outro'}${r.meOk ? '' : ' <b>(diferente do pedido: confira no portal)</b>'}</span></p>` : '') + resultadoHtml(r.preparado, r.conferencia);
           } catch (erro) {
             caixa.innerHTML = erro.dados?.bloqueios ? resultadoHtml({ bloqueios: erro.dados.bloqueios })
               : erro.dados?.motivos ? `<div class="nota nota--alerta">${icone('cadeado')} <div><b>Envio real bloqueado:</b><ul>${erro.dados.motivos.map((m) => `<li>${esc(m)}</li>`).join('')}</ul></div></div>`

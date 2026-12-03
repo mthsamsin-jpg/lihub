@@ -18,7 +18,7 @@ test('prepara: valores em unidades exatas, texto no formato do portal', () => {
   const p = prepararEnvio(proposta, regrasDo('bll'));
   assert.equal(p.bloqueios.length, 0);
   assert.deepEqual(p.itens.map((i) => [i.numero, i.valorUnidades, i.valorTexto]), [['1', 2590, '25,90'], ['2', 2890, '28,90']]);
-  assert.match(p.avisos[0], /ainda não foram conferidas/);
+  assert.deepEqual(p.avisos, []); // regras da BLL conferidas em 03/12/2026 (CASAS DECIMAIS: 2)
 });
 
 test('prepara: bloqueia em vez de arredondar ou cortar', () => {
@@ -80,7 +80,7 @@ test('adaptador simulador: login, cadastro e leitura sem acessar nada', async ()
 import { Hono } from 'hono';
 import { ligarEnvioProposta, motivosBloqueioReal } from '../src/api/proposta-envio.js';
 
-function appFalso({ propostas = {}, membros = [], ambiente = {} } = {}) {
+function appFalso({ propostas = {}, membros = [], ambiente = {}, credencial = null, robo = null } = {}) {
   const inseridos = [];
   const admin = {
     from(tabela) {
@@ -90,6 +90,7 @@ function appFalso({ propostas = {}, membros = [], ambiente = {} } = {}) {
         eq(campo, valor) { filtros[campo] = valor; return q; },
         async maybeSingle() {
           if (tabela === 'propostas') return { data: propostas[filtros.id] || null, error: null };
+          if (tabela === 'portal_credentials') return { data: credencial, error: null };
           if (tabela === 'membros') return { data: membros.find((m) => m.organizacao_id === filtros.organizacao_id && m.user_id === filtros.user_id) || null, error: null };
           return { data: null, error: null };
         },
@@ -100,7 +101,8 @@ function appFalso({ propostas = {}, membros = [], ambiente = {} } = {}) {
   };
   const app = new Hono();
   app.use('/api/*', async (c, next) => { c.set('usuario', { id: 'u1' }); await next(); });
-  ligarEnvioProposta(app, { admin, ambiente });
+  const cofre = { decifrar: () => ({ tipo: 'senha', login: 'a@b.c', senha: '1234' }) }; // FALSO
+  ligarEnvioProposta(app, { admin, ambiente, ...(robo ? { cofre, fabricaAdaptador: () => robo } : {}) });
   const pedir = (id, corpo) => app.request(`/api/propostas/${id}/enviar`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(corpo) });
   return { app, pedir, inseridos };
 }
@@ -129,14 +131,66 @@ test('API: pendências bloqueiam (422) antes de qualquer envio', async () => {
   assert.equal((await r.json()).bloqueios[0].campo, 'marca');
 });
 
-test('API: modo real fica bloqueado (403) mesmo com o servidor liberado e a confirmação certa', async () => {
-  const { pedir, inseridos } = appFalso({ propostas: { [ID]: PROP }, membros: [{ organizacao_id: 'org1', user_id: 'u1' }], ambiente: { PROPOSTA_ENVIO_REAL: 'permitir' } });
-  const r = await pedir(ID, { portal: 'bll', modo: 'real', confirmacao: 'PROP-2099-001' });
-  assert.equal(r.status, 403);
-  const j = await r.json();
-  assert.match(j.motivos.join(' '), /não foi mapeado e validado/);
+// Robô FALSO da BLL: grava o que recebeu e devolve na leitura (nenhum portal é acessado).
+function roboFalso({ falhar = null, me = true } = {}) {
+  const r = { chamadas: [], fechado: false, meGravado: null,
+    async abrir() { r.chamadas.push('abrir'); }, async login() { r.chamadas.push('login'); },
+    async cadastrarProposta(d) { r.chamadas.push('cadastrar'); r.dados = d; if (falhar) throw Object.assign(new Error(falhar), { codigo: 'proposta' }); return { gravados: d.itens.length, cabecalho: 'PROMOTOR: TESTE' }; },
+    async lerPropostaCadastrada() { r.meGravado = me; return r.dados.itens.map((i) => ({ numero: i.numero, valor: i.valorUnidades / 100, marca: i.marca, modelo: i.modelo })); },
+    async close() { r.fechado = true; } };
+  return r;
+}
+const REAL = { portal: 'bll', modo: 'real', confirmacao: 'PROP-2099-001', link_processo: 'https://bllcompras.com/Process/ProcessView?param1=x', me: true };
+const BASE = { propostas: { [ID]: PROP }, membros: [{ organizacao_id: 'org1', user_id: 'u1' }], ambiente: { PROPOSTA_ENVIO_REAL: 'permitir' } };
+
+test('API real: bloqueia sem confirmação, link, declaração ME ou servidor liberado (nada vai ao portal)', async () => {
+  const robo = roboFalso();
+  const { pedir, inseridos } = appFalso({ ...BASE, robo, credencial: { id: 'c', segredo_cifrado: 'x', situacao: 'credencial_ok' } });
+  for (const faltando of ['confirmacao', 'link_processo', 'me']) {
+    const corpo = { ...REAL }; delete corpo[faltando];
+    const r = await pedir(ID, corpo);
+    assert.equal(r.status, 403, faltando);
+  }
+  assert.equal((await pedir(ID, { ...REAL, confirmacao: 'errado' })).status, 403);
+  assert.deepEqual(robo.chamadas, []);
   assert.equal(inseridos[0].linha.acao, 'proposta_envio_real_bloqueado');
   assert.ok(motivosBloqueioReal('bll', { ambiente: {} }).some((m) => /PROPOSTA_ENVIO_REAL/.test(m)));
+  assert.deepEqual(motivosBloqueioReal('bll', { ambiente: { PROPOSTA_ENVIO_REAL: 'permitir' } }), []);
+});
+
+test('API real: exige login testado no cofre', async () => {
+  const robo = roboFalso();
+  const semCred = appFalso({ ...BASE, robo });
+  assert.equal((await semCred.pedir(ID, REAL)).status, 409);
+  const naoTestada = appFalso({ ...BASE, robo, credencial: { id: 'c', segredo_cifrado: 'x', situacao: 'nao_testada' } });
+  assert.equal((await naoTestada.pedir(ID, REAL)).status, 409);
+  assert.deepEqual(robo.chamadas, []);
+});
+
+test('API real: envia pela BLL, relê e confere campo a campo', async () => {
+  const robo = roboFalso();
+  const { pedir, inseridos } = appFalso({ ...BASE, robo, credencial: { id: 'c', segredo_cifrado: 'x', situacao: 'credencial_ok' } });
+  const r = await pedir(ID, REAL);
+  assert.equal(r.status, 200);
+  const j = await r.json();
+  assert.equal(j.modo, 'real');
+  assert.equal(j.conferencia.ok, true);
+  assert.equal(j.meOk, true);
+  assert.deepEqual(robo.chamadas, ['abrir', 'login', 'cadastrar']);
+  assert.equal(robo.dados.me, true);
+  assert.equal(robo.dados.linkProcesso, REAL.link_processo);
+  assert.equal(robo.fechado, true);
+  assert.deepEqual(inseridos.map((i) => i.linha.acao), ['proposta_envio_real_inicio', 'proposta_enviada_real']);
+});
+
+test('API real: falha do portal vira 422 e fecha o navegador', async () => {
+  const robo = roboFalso({ falhar: 'Lote(s) 9 não existem neste processo da BLL. Nada foi salvo.' });
+  const { pedir, inseridos } = appFalso({ ...BASE, robo, credencial: { id: 'c', segredo_cifrado: 'x', situacao: 'credencial_ok' } });
+  const r = await pedir(ID, REAL);
+  assert.equal(r.status, 422);
+  assert.match((await r.json()).erro, /Nada foi salvo/);
+  assert.equal(robo.fechado, true);
+  assert.equal(inseridos.at(-1).linha.acao, 'proposta_envio_real_falhou');
 });
 
 test('API: pedido inválido e portal fora da lista', async () => {

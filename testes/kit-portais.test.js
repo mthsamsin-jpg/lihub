@@ -22,10 +22,10 @@ test('checklist: só conta como conferido com prova real datada', () => {
   assert.equal(tudo.completo, true);
 });
 
-test('checklist: situação honesta de 03/12/2026', () => {
+test('checklist: situação honesta de 03/12/2026 (BLL: login e proposta conferidos)', () => {
   const s = situacaoDosPortais();
-  assert.equal(s.bll.etapas.login.conferido, true);
-  for (const e of ['proposta', 'sala', 'lance']) assert.equal(s.bll.etapas[e].conferido, false, `bll.${e}`);
+  for (const e of ['login', 'proposta']) assert.equal(s.bll.etapas[e].conferido, true, `bll.${e}`);
+  for (const e of ['sala', 'lance']) assert.equal(s.bll.etapas[e].conferido, false, `bll.${e}`);
   for (const e of ETAPAS_CHECKLIST) assert.equal(s.comprasnet.etapas[e].conferido, false, `comprasnet.${e}`);
   assert.ok(Object.values(s).every((p) => !p.completo));
 });

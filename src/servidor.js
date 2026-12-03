@@ -29,6 +29,7 @@ import { ligarPncpAoVivo } from './api/pncp-ao-vivo.js';
 import { criarGerenciador } from '../worker/gerenciador.js';
 import { criarVigiaPropostas } from '../worker/vigia-propostas.js';
 import { BllAdapter } from '../worker/adaptadores/BllAdapter.js';
+import { criarAdaptador } from '../worker/adaptadores/index.js';
 import { canaisDoAmbiente } from '../worker/notificacoes.js';
 import { coletarResultados } from './mercado/coletar.js';
 import { descobrirRetro, dentroDaJanela, termosRetro } from './mercado/retro.js';
@@ -118,7 +119,9 @@ ligarModoReal(app, {
   navegadorDisponivel: async () => { try { await import('playwright'); return true; } catch { return false; } },
 });
 // Envio da proposta ao portal (Fase 2 · Parte 9): simulação liberada; real bloqueado até validar.
-ligarEnvioProposta(app, { admin });
+ligarEnvioProposta(app, {
+  admin, cofre, fabricaAdaptador: criarAdaptador, headless: config.roboReal.headless, executavel: config.roboReal.executavel, log: criarLog('proposta-envio'),
+});
 
 // Durabilidade (Fase 4): no boot, sessões que ficaram "ativas" no banco são fantasmas
 // (o processo que as tocava morreu no reinício). Reconcilia: marca erro e libera o item.

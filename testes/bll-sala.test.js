@@ -32,9 +32,10 @@ test('BLL sala: leitura do lote antes da disputa', () => {
   assert.equal(celula('WinnerBidderId'), 'SEM VENCEDOR');
 });
 
-test('BLL: lance liberado pelo responsável em 02/12/2026; proposta segue travada', () => {
+test('BLL: lance liberado (02/12/2026) e proposta conferida num envio real (03/12/2026)', () => {
   assert.equal(SELETORES.bll.validado, true);
-  assert.equal(SELETORES.bll.proposta.validado, false);
+  assert.equal(SELETORES.bll.proposta.validado, true);
+  assert.deepEqual(camposPendentes(SELETORES.bll, ['proposta']), []);
   assert.ok(!camposPendentes(SELETORES.bll).includes('sala.lanceNosso')); // reconhecido pelo nome
   assert.deepEqual(camposPendentes(SELETORES.bll, ['sala', 'lance']), []);
   assert.ok(!camposPendentes(SELETORES.bll).includes('lance.campo'));

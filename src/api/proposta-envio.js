@@ -9,7 +9,8 @@
 //     2. o servidor liberou (PROPOSTA_ENVIO_REAL=permitir no ambiente; desligado por padrão);
 //     3. o usuário confirmou digitando o número da proposta.
 //   Mesmo liberado, a credencial só sai do cofre no servidor (nunca vai ao navegador).
-//   Nenhum portal tem o cadastro validado hoje: o modo real responde 403 com os motivos.
+//   BLL: cadastro conferido num envio real autorizado em 03/12/2026 (Santos 15194/2026).
+//   No real, pede também o link do processo na BLL e a declaração ME/EPP (decisão da pessoa).
 // - Toda tentativa vai para o histórico (robo_acoes), quando a tabela existir.
 import * as z from 'zod/v4';
 import { prepararEnvio, conferirCadastro, regrasDo } from '../../site/js/dominio/envio-portal.js';
@@ -20,6 +21,9 @@ const Pedido = z.object({
   portal: z.enum(['bll'], { error: 'Por enquanto só a BLL Compras.' }),
   modo: z.enum(['simulacao', 'real']).default('simulacao'),
   confirmacao: z.string().trim().max(60).optional(),
+  // Só no modo real (BLL): link do processo na BLL e a declaração de enquadramento ME/EPP.
+  link_processo: z.string().trim().max(600).optional(),
+  me: z.boolean().optional(),
   // Só na simulação: imita problemas do portal para mostrar a conferência funcionando.
   defeitos: z.object({
     casasDecimais: z.number().int().min(0).max(6).optional(),
@@ -45,7 +49,10 @@ export function motivosBloqueioReal(portal, { ambiente = process.env } = {}) {
  * @param {import('hono').Hono} app
  * @param {{ admin: object, ambiente?: object }} deps  admin = cliente Supabase com a chave secreta
  */
-export function ligarEnvioProposta(app, { admin, ambiente = process.env }) {
+export function ligarEnvioProposta(app, {
+  admin, ambiente = process.env, cofre = null, fabricaAdaptador = null, carregarPlaywright = () => import('playwright'),
+  headless = true, executavel = null, log = console,
+}) {
   const registrar = async (usuario, organizacaoId, acao, depois) => {
     // Histórico append-only; sem a tabela (ainda não criada), não atrapalha o envio.
     try {
@@ -80,9 +87,36 @@ export function ligarEnvioProposta(app, { admin, ambiente = process.env }) {
     if (pedido.modo === 'real') {
       const motivos = motivosBloqueioReal(pedido.portal, { ambiente });
       if (pedido.confirmacao !== proposta.numero) motivos.push('Confirme digitando o número da proposta.');
-      await registrar(usuario, proposta.organizacao_id, 'proposta_envio_real_bloqueado', { proposta: proposta.numero, portal: pedido.portal, motivos });
-      // Mesmo com as três condições, nenhum adaptador real implementa o cadastro ainda.
-      return c.json({ erro: 'Envio real bloqueado.', motivos: motivos.length ? motivos : ['O adaptador do portal ainda não implementa o cadastro de proposta.'] }, 403);
+      if (!pedido.link_processo) motivos.push('Informe o link do processo na BLL.');
+      if (typeof pedido.me !== 'boolean') motivos.push('Informe se a empresa é ME/EPP (declaração do edital).');
+      if (!cofre || !fabricaAdaptador) motivos.push('O cofre de credenciais não está configurado neste servidor.');
+      if (motivos.length) {
+        await registrar(usuario, proposta.organizacao_id, 'proposta_envio_real_bloqueado', { proposta: proposta.numero, portal: pedido.portal, motivos });
+        return c.json({ erro: 'Envio real bloqueado.', motivos }, 403);
+      }
+      // Credencial do cofre: só abre aqui no servidor, nunca vai ao navegador.
+      const { data: linha } = await admin.from('portal_credentials').select('id, segredo_cifrado, situacao')
+        .eq('user_id', usuario).eq('portal', pedido.portal).maybeSingle();
+      if (!linha) return c.json({ erro: 'Salve a credencial da BLL no cofre antes de enviar.', codigo: 'sem_credencial' }, 409);
+      if (linha.situacao !== 'credencial_ok') return c.json({ erro: 'Teste o login da BLL no cofre ("Testar login") antes de enviar.', codigo: 'login_nao_testado' }, 409);
+      const credencial = cofre.decifrar(linha.segredo_cifrado, { dono: usuario, portal: pedido.portal });
+      const robo = fabricaAdaptador(pedido.portal, { credencial, carregarPlaywright, headless, executavel, log });
+      await registrar(usuario, proposta.organizacao_id, 'proposta_envio_real_inicio', { proposta: proposta.numero, portal: pedido.portal, itens: preparado.itens.length, me: pedido.me });
+      try {
+        await robo.abrir();
+        await robo.login();
+        const r = await robo.cadastrarProposta({ itens: preparado.itens, regras, linkProcesso: pedido.link_processo, me: pedido.me });
+        const lidos = await robo.lerPropostaCadastrada();
+        const conferencia = conferirCadastro(preparado.itens, lidos, regras);
+        const meOk = robo.meGravado === pedido.me;
+        await registrar(usuario, proposta.organizacao_id, 'proposta_enviada_real', { proposta: proposta.numero, portal: pedido.portal, ok: conferencia.ok && meOk, itens: preparado.itens.length, processo: r.cabecalho });
+        return c.json({ modo: 'real', portal: pedido.portal, processo: r.cabecalho, me: robo.meGravado, meOk, preparado, lidos, conferencia });
+      } catch (e) {
+        await registrar(usuario, proposta.organizacao_id, 'proposta_envio_real_falhou', { proposta: proposta.numero, portal: pedido.portal, erro: e.message });
+        return c.json({ erro: e.message, codigo: e.codigo || 'proposta' }, 422);
+      } finally {
+        await robo.close().catch(() => {});
+      }
     }
 
     const portal = new SimuladorAdapter({ defeitos: pedido.defeitos || {} });

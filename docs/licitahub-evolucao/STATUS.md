@@ -416,3 +416,12 @@ Um teste externo na plataforma (sem credencial no cofre, sem lance) apontou 5 pr
 - **Gravador padrão** (`npm run gravar -- <portal> <etapa>`, `worker/gravador-portal.js`): conecta ao Chrome do robô e grava, só lendo, cada tela (HTML) e cada resposta JSON do portal em `worker/mapeamentos/<portal>/<data>-<etapa>/` com `indice.json`. Limpa senha, tokens anti-falsificação, Bearer e CPF antes de gravar.
 - Mapa único: todo portal usa os mesmos grupos `login`, `proposta`, `sala`, `lance` + `conferido`. Portal novo = mapa + adaptador; cofre, sessão, travas e tela já funcionam.
 - Gravador reescrito em CDP direto: o `connectOverCDP` do Playwright 1.48 trava no Chrome 158 com muitas abas (conecta e não termina de anexar). **O robô local por terminal (`worker/robo-local.js`) usa o mesmo método e deve ter o mesmo problema** — a extensão é o caminho do Compras.gov.br. Relógios e datas na tela não contam como tela nova.
+
+## BLL · Parte 2: proposta conferida e envio pelo usolicitahub (03/12/2026)
+
+- **Prova real:** proposta da SARAY (ME) no Pregão 15194/2026 do Município de Santos, lote 2 (saco infectante laranja 100 L), R$ 1,20, DESCARPACK / SACO INFECTANTE 100 L. Salvar → confirmação de habilitação (Sim, autorizado) → "Proposta Salva"; recarregada e conferida. Disputa: 16/12/2026 09:00.
+- `seletores.js` → `bll.proposta`: validado, `url(link)` (link do processo → /Proposal/Proposal), valor/marca/modelo por linha, ME/EPP (#optionsRadios1/2), Salvar, confirmação "Sim", "Proposta Salva". `bll.conferido.proposta` com a prova.
+- `BllAdapter.cadastrarProposta` (lotes pelo nº, esvazia os não pedidos, confere cada campo antes de salvar, nunca salva divergente) e `lerPropostaCadastrada` (recarrega e lê).
+- "Enviar ao portal" no modo **real**: exige `PROPOSTA_ENVIO_REAL=permitir` (posto no Render em 03/12), número da proposta digitado, **link do processo na BLL**, **declaração ME/EPP** escolhida pela pessoa e login da BLL testado no cofre. A credencial só abre no servidor. Histórico: início, enviada, falhou.
+- Conferência campo a campo ignora campos que o portal não tem (descrição fixa no edital).
+- Checklist BLL: ✅ login · ✅ proposta · ⚠️ sala (disputa aberta: 16/12) · ⚠️ lance (16/12).

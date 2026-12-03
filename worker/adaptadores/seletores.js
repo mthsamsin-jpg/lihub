@@ -80,7 +80,7 @@ export const SELETORES = {
     // Provas reais de cada etapa (checklist uniforme, worker/fases.js -> checklistDoPortal).
     conferido: {
       login: '2026-12-03 · "Testar login" pelo servidor com a conta da SARAY: Login OK',
-      proposta: null, // tela de proposta ainda não mapeada
+      proposta: '2026-12-03 · Santos 15194/2026, lote 2 (R$ 1,20, DESCARPACK): salva com "Proposta Salva" e conferida recarregando a página',
       sala: null, // sala lida em 02/12, mas a disputa não chegou a abrir na gravação
       lance: null, // nenhum lance real confirmado ainda
     },
@@ -174,12 +174,27 @@ export const SELETORES = {
     // Cada item: <tr id="batchItemProp<n>">, colunas Lote | Item | Descrição | Unid. | Quant. |
     // Valor Ref. | ME | Local | Regional | Proposta. Valor com vírgula e 4 casas ("0,0000");
     // o processo informa CASAS DECIMAIS no cabeçalho. Serviços não têm marca/modelo.
-    // "Salvar" JÁ REGISTRA a proposta (declara habilitação e conformidade): validado continua
-    // false até um envio real autorizado conferir sucesso/erro.
+    // "Salvar" JÁ REGISTRA a proposta (declara habilitação e conformidade). CONFERIDO num envio
+    // real autorizado em 03/12/2026 (Santos 15194/2026, lote 2): Salvar -> confirmação "Ao salvar
+    // a proposta o licitante declara o cumprimento dos requisitos para a habilitação..." (Não/Sim)
+    // -> "Proposta Salva"; recarregando, os campos voltam preenchidos e #saveMsg fica oculto.
+    // "Remover" da linha (RemoveBatchProposalItem) só ESVAZIA os campos: linha vazia não entra.
     proposta: {
       ...PENDENTE.proposta,
-      validado: false,
-      url: 'a[href*="/Proposal/Proposal?param1="]',
+      validado: true,
+      // Link do processo (ProcessView ou Proposal, o param1 é o mesmo) -> tela de proposta.
+      url: (link) => {
+        const u = new URL(String(link || ''), 'https://bllcompras.com');
+        if (u.hostname !== 'bllcompras.com' || !u.searchParams.get('param1')) throw new Error('Link do processo da BLL inválido.');
+        return `https://bllcompras.com/Proposal/Proposal?param1=${encodeURIComponent(u.searchParams.get('param1'))}`;
+      },
+      cabecalho: 'text=/Nº EDITAL:/', // PROMOTOR, Nº EDITAL, FASE, CASAS DECIMAIS
+      marca: 'input[name$="].Brand"]',
+      modelo: 'input[name$="].Model"]',
+      me: '#optionsRadios1', // "Declaro ... estar enquadrado como ME, EPP ou equiparada"
+      naoMe: '#optionsRadios2', // "Tenho outro enquadramento"
+      confirmar: '.modal button:has-text("Sim")',
+      sucesso: 'text=Proposta Salva',
       linhaItem: 'tr[id^="batchItemProp"]',
       itemNumero: 'td:nth-child(3)', // 1ª e 2ª colunas visíveis: lote e item (input hidden vem antes)
       valor: 'input[name$="].ProposalValue"]',

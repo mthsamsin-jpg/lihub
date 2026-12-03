@@ -351,6 +351,75 @@ export class BllAdapter extends AdaptadorPorSeletores {
     return p.$$eval('table tbody tr', (trs) => trs.map((tr) => [...tr.querySelectorAll('td')].map((td) => td.innerText.replace(/\s+/g, ' ').trim())));
   }
 
+  /**
+   * CADASTRO DE PROPOSTA (conferido em 03/12/2026, Santos 15194/2026). Abre a proposta do
+   * processo pelo link, declara o enquadramento (ME/EPP ou não, informado pela pessoa), preenche
+   * valor/marca/modelo dos itens pedidos (pelo nº do LOTE), esvazia os demais e salva.
+   * Salvar = declarar habilitação e conformidade com o edital: só chega aqui com a confirmação
+   * explícita feita no LicitaHub (número da proposta digitado). Nunca salva com campo divergente.
+   * dados = { itens: [{ numero, valorTexto, marca, modelo }], linkProcesso, me: boolean }
+   */
+  async cadastrarProposta({ itens, linkProcesso, me }) {
+    const sp = this.sel.proposta;
+    if (!sp?.validado) throw new ErroAdaptador('O cadastro de proposta da BLL não está validado.', 'seletores_pendentes');
+    if (typeof me !== 'boolean') throw new ErroAdaptador('Informe se a empresa é ME/EPP (declaração do edital).', 'proposta');
+    if (!itens?.length) throw new ErroAdaptador('A proposta não tem itens.', 'proposta');
+    const p = this.pagina;
+    let url;
+    try { url = sp.url(linkProcesso); } catch (e) { throw new ErroAdaptador(e.message, 'proposta'); }
+    await p.goto(url);
+    await p.locator(sp.linhaItem).first().waitFor({ state: 'attached', timeout: 30_000 }).catch(() => {
+      throw new ErroAdaptador('A tela de proposta da BLL não abriu (o processo pode não estar recebendo propostas).', 'proposta');
+    });
+    await this.fecharAvisos();
+    this.cabecalhoProposta = (await p.locator('body').innerText().catch(() => '')).match(/PROMOTOR:[^\n]*/)?.[0] || null;
+    const linhas = await p.$$eval(sp.linhaItem, (trs) => trs.map((tr) => ({ id: tr.id, lote: (tr.innerText.trim().split(/\s+/)[0] || '') })));
+    const porLote = new Map(linhas.map((l) => [l.lote, l.id]));
+    const faltando = itens.filter((i) => !porLote.has(String(i.numero)));
+    if (faltando.length) throw new ErroAdaptador(`Lote(s) ${faltando.map((i) => i.numero).join(', ')} não existem neste processo da BLL. Nada foi salvo.`, 'proposta');
+    await p.locator(me ? sp.me : sp.naoMe).check();
+    const pedidos = new Set(itens.map((i) => porLote.get(String(i.numero))));
+    // Linhas não pedidas: esvazia (o "remover" da própria BLL faz só isso).
+    await p.evaluate((ids) => { for (const id of ids) document.querySelectorAll(`#${id} .savedControl`).forEach((e) => { e.value = ''; }); }, linhas.map((l) => l.id).filter((id) => !pedidos.has(id)));
+    const digitar = async (loc, texto) => { await loc.click(); await loc.press('Control+A'); await loc.press('Backspace'); if (texto) await loc.pressSequentially(texto, { delay: 25 }); await loc.blur(); };
+    for (const it of itens) {
+      const linha = p.locator(`#${porLote.get(String(it.numero))}`);
+      const valor = String(it.valorTexto).includes(',') ? String(it.valorTexto).padEnd(String(it.valorTexto).indexOf(',') + 5, '0') : `${it.valorTexto},0000`;
+      await digitar(linha.locator(sp.valor), valor);
+      await digitar(linha.locator(sp.marca), it.marca || '');
+      await digitar(linha.locator(sp.modelo), it.modelo || '');
+      const ficou = { valor: lerReais(await linha.locator(sp.valor).inputValue()), marca: await linha.locator(sp.marca).inputValue(), modelo: await linha.locator(sp.modelo).inputValue() };
+      if (Math.round((ficou.valor ?? -1) * 10000) !== Math.round(lerReais(valor) * 10000) || ficou.marca !== (it.marca || '') || ficou.modelo !== (it.modelo || '')) {
+        throw new ErroAdaptador(`Lote ${it.numero}: o campo ficou diferente do pedido (${JSON.stringify(ficou)}). Nada foi salvo.`, 'proposta');
+      }
+    }
+    await p.locator(sp.salvar).click();
+    const sim = p.locator(sp.confirmar).filter({ visible: true }).first();
+    await sim.waitFor({ state: 'visible', timeout: 15_000 }).catch(() => { throw new ErroAdaptador('A BLL não mostrou a confirmação do Salvar. Nada foi salvo.', 'proposta'); });
+    await sim.click();
+    await p.locator(sp.sucesso).first().waitFor({ state: 'visible', timeout: 30_000 }).catch(() => {
+      throw new ErroAdaptador('A BLL não confirmou "Proposta Salva". Confira a proposta no portal antes de tentar de novo.', 'proposta');
+    });
+    return { gravados: itens.length, cabecalho: this.cabecalhoProposta };
+  }
+
+  /** Relê a proposta salva (recarregando a página): [{ numero, valor, marca, modelo }] + me. */
+  async lerPropostaCadastrada() {
+    const sp = this.sel.proposta;
+    const p = this.pagina;
+    await p.reload();
+    await p.locator(sp.linhaItem).first().waitFor({ state: 'attached', timeout: 30_000 });
+    const r = await p.evaluate((s) => ({
+      me: !!document.querySelector(s.me)?.checked,
+      itens: [...document.querySelectorAll(s.linhaItem)].map((tr) => ({
+        numero: tr.innerText.trim().split(/\s+/)[0],
+        valor: tr.querySelector(s.valor)?.value || '', marca: tr.querySelector(s.marca)?.value || '', modelo: tr.querySelector(s.modelo)?.value || '',
+      })).filter((i) => i.valor && !/^0+(,0+)?$/.test(i.valor)),
+    }), { linhaItem: sp.linhaItem, valor: sp.valor, marca: sp.marca, modelo: sp.modelo, me: sp.me });
+    this.meGravado = r.me;
+    return r.itens.map((i) => ({ ...i, valor: lerReais(i.valor) }));
+  }
+
   /** Verificação humana na tela: o robô PARA (nunca tenta contornar). */
   async pararSeCaptcha() {
     const visivel = await this.pagina.locator(SELETOR_CAPTCHA).filter({ visible: true }).count().catch(() => 0);
