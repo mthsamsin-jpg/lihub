@@ -77,6 +77,18 @@ window.LH = window.LH || {};
   // ---------------------------------------------------------------------------
   // Cofre de credenciais
   // ---------------------------------------------------------------------------
+  // Checklist uniforme do portal (servidor: etapas login/proposta/sala/lance com a prova real).
+  const NOMES_ETAPA = { login: 'Login', proposta: 'Proposta', sala: 'Sala', lance: 'Lance' };
+  function checklistHtml(chave) {
+    const et = estadoCache?.portais?.[chave]?.etapas;
+    if (!et) return '';
+    return `<small class="cofre__detalhe cofre__checklist">${Object.entries(NOMES_ETAPA).map(([k, nome]) => {
+      const e = et[k];
+      const titulo = e?.conferido ? `Conferido: ${e.prova}` : e?.mapa ? 'Mapeado, falta conferir numa sessão real' : 'Ainda não mapeado';
+      return `<span title="${esc(titulo)}">${e?.conferido ? '✅' : e?.mapa ? '⚠️' : '❌'} ${nome}</span>`;
+    }).join(' · ')}</small>`;
+  }
+
   // --- Extensão LicitaHub Robô (Compras.gov.br) ---
   // O gov.br recusa em silêncio o login vindo do servidor (hCaptcha invisível, 03/12/2026):
   // no Compras.gov.br o "login" é a pessoa entrar no gov.br no próprio Chrome, com a extensão.
@@ -90,6 +102,7 @@ window.LH = window.LH || {};
       <span class="cofre__estado">${v
         ? `${icone('plugue')} Extensão LicitaHub Robô instalada <span class="etapa-portal etapa-portal--ok">Pronto</span>`
         : '<span class="fraco">Sem senha aqui: o Compras.gov.br usa a extensão do Chrome</span>'}
+        ${checklistHtml(p.chave)}
         <small class="cofre__detalhe">${v ? 'Entre no gov.br neste Chrome antes da disputa. O robô acompanha a sala por ele.' : 'O gov.br não aceita login vindo do servidor. Instale a extensão e entre no gov.br no seu Chrome.'}</small></span>
       <span class="cofre__acoes">
         ${v ? '' : `<button type="button" class="btn btn--pequeno btn--primario" data-cofre-extensao>${icone('plugue')} Instalar extensão</button>`}
@@ -121,7 +134,8 @@ window.LH = window.LH || {};
               ? `${icone('cadeado')} ${c.tipo === 'certificado' ? `Certificado ${esc(c.certificado_nome || '')}` : `Login ${esc(c.login_mascarado || '')}`} ${seloSituacao(c)}`
               : '<span class="fraco">sem credencial</span>'}
               ${c?.situacao_detalhe && c.situacao !== 'credencial_ok' ? `<small class="cofre__detalhe">${esc(c.situacao_detalhe)}</small>` : ''}
-              ${c && !testavel ? '<small class="cofre__detalhe">Guardada. O login deste portal ainda está sendo mapeado no robô.</small>' : ''}</span>
+              ${c && !testavel ? '<small class="cofre__detalhe">Guardada. O login deste portal ainda está sendo mapeado no robô.</small>' : ''}
+              ${checklistHtml(p.chave)}</span>
             <span class="cofre__acoes">
             ${testavel ? `<button type="button" class="btn btn--pequeno" data-cofre-testar="${p.chave}" title="Entra no portal com esta credencial e sai (sem pregão e sem lance)">${icone('plugue')} Testar login</button>` : ''}
             ${c ? `<button type="button" class="btn btn--pequeno btn--fantasma" data-cofre-pendente="${p.chave}" data-valor="${pendente ? 'nao_testada' : 'aguardando_validacao'}">${pendente ? 'Conta aprovada' : 'Conta em análise'}</button>` : ''}

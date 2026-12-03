@@ -164,3 +164,24 @@ export function cnpjNaPagina(texto, cnpjEsperado) {
   if (achados.includes(alvo)) return 'ok';
   return achados.length ? 'divergente' : 'ausente';
 }
+
+/**
+ * CHECKLIST UNIFORME de cada portal (as 4 etapas do modo real). Uma etapa só conta como
+ * CONFERIDA quando o mapa traz a data da prova real (seletores.js -> conferido.<etapa>:
+ * "aaaa-mm-dd · o que foi visto"). A etapa de LIBERAÇÃO (etapa/validado) é outra coisa:
+ * diz o que o robô tem permissão de fazer; o checklist diz o que já foi visto funcionando.
+ *   login     o robô entra com a conta do cliente
+ *   proposta  cadastro da proposta antes do pregão
+ *   sala      acompanhar uma disputa ABERTA ao vivo
+ *   lance     enviar lance e ver o portal aceitar
+ * "mapa" diz se os campos já estão preenchidos (pendentes = o que falta).
+ */
+export const ETAPAS_CHECKLIST = Object.freeze(['login', 'proposta', 'sala', 'lance']);
+export function checklistDoPortal(sel, pendentesDe) {
+  const etapas = Object.fromEntries(ETAPAS_CHECKLIST.map((e) => {
+    const pendentes = pendentesDe(sel, [e]);
+    const prova = sel?.conferido?.[e] || null;
+    return [e, { conferido: !!prova, prova, mapa: pendentes.length === 0, pendentes }];
+  }));
+  return { etapas, completo: Object.values(etapas).every((e) => e.conferido) };
+}

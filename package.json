@@ -20,6 +20,7 @@
     "verificar": "node --env-file=.env scripts/verificar-supabase.js",
     "test": "node --test \"testes/*.test.js\"",
     "mapear": "node worker/mapear-portal.js",
+    "gravar": "node worker/gravador-portal.js",
     "robo-local": "node worker/robo-local.js",
     "extensao:zip": "powershell -NoProfile -Command \"New-Item -ItemType Directory -Force site/downloads | Out-Null; Compress-Archive -Force -Path extensao/* -DestinationPath site/downloads/licitahub-robo.zip\"",
     "capag": "node --env-file=.env scripts/importar-capag.js",

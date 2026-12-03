@@ -4,7 +4,7 @@ import { BllAdapter } from './BllAdapter.js';
 import { ComprasnetAdapter } from './ComprasnetAdapter.js';
 import { AdaptadorPorSeletores } from './playwright.js';
 import { SELETORES, camposPendentes } from './seletores.js';
-import { etapaDoPortal } from '../fases.js';
+import { checklistDoPortal, etapaDoPortal } from '../fases.js';
 
 const CLASSES = { bll: BllAdapter, comprasnet: ComprasnetAdapter };
 
@@ -21,5 +21,6 @@ export function situacaoDosPortais() {
     validado: !!sel.validado,
     etapa: etapaDoPortal(sel),
     pendentes: camposPendentes(sel),
+    ...checklistDoPortal(sel, camposPendentes), // etapas: login/proposta/sala/lance + completo
   }]));
 }

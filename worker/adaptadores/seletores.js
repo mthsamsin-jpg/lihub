@@ -77,6 +77,13 @@ export const SELETORES = {
   // a sala de disputa ainda precisa ser mapeada numa sessão real.
   bll: {
     ...PENDENTE,
+    // Provas reais de cada etapa (checklist uniforme, worker/fases.js -> checklistDoPortal).
+    conferido: {
+      login: '2026-12-03 · "Testar login" pelo servidor com a conta da SARAY: Login OK',
+      proposta: null, // tela de proposta ainda não mapeada
+      sala: null, // sala lida em 02/12, mas a disputa não chegou a abrir na gravação
+      lance: null, // nenhum lance real confirmado ainda
+    },
     // LIBERADO pelo responsável em 02/12/2026 (lances reais e robô de lance autorizados, ciente do
     // reCAPTCHA da BLL), SEM um lance real de teste antes: o 1º lance real é o teste. Proposta segue travada.
     validado: true,
@@ -199,6 +206,12 @@ export const SELETORES = {
   // acompanha; lance segue BLOQUEADO (validado: false) até a autorização do responsável.
   comprasnet: pendente('https://www.comprasnet.gov.br', {
     etapa: 'leitura',
+    conferido: {
+      login: null, // o gov.br recusa o login vindo do servidor; pela extensão, ainda não testado
+      proposta: null, // envio real feito à mão em 02/12 (910/2027), mas não pelo robô
+      sala: null, // sala lida ao vivo em 03/12 (UNESP 54/2026), mas o robô ainda não acompanhou
+      lance: null,
+    },
     login: {
       ...PENDENTE.login,
       url: 'https://www.comprasnet.gov.br/seguro/loginPortalUASG.asp', // conferido em 03/12/2026

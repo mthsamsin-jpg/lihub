@@ -408,3 +408,10 @@ Um teste externo na plataforma (sem credencial no cofre, sem lance) apontou 5 pr
 - Falta: teste numa disputa real; publicação na Chrome Web Store (conta de desenvolvedor, taxa única de US$ 5, revisão do Google).
 - 03/12/2026 · Login do Compras.gov.br pelo servidor: descartado. Depois de corrigir o falso captcha, o diagnóstico mostrou que o gov.br não sai da tela do CPF quando o acesso vem do Render (hCaptcha invisível recusa em silêncio). Não contornamos.
 - Cofre: a linha do Compras.gov.br não pede senha; mostra "Instalar extensão" (baixa `site/downloads/licitahub-robo.zip` + passos do modo desenvolvedor) e, com a extensão presente, "instalada · Pronto". Gerar o zip: `npm run extensao:zip`. Quando publicar na Chrome Web Store, preencher `LOJA_EXTENSAO` em `site/js/robo-real.js`.
+
+## Base uniforme dos portais · Parte 1 (03/12/2026)
+
+- **Checklist das 4 etapas** (`worker/fases.js` → `checklistDoPortal`): login, proposta, sala, lance. Uma etapa só conta como conferida com **prova real datada** em `seletores.js` → `<portal>.conferido.<etapa>`. "Liberado" (etapa/validado = permissão) é separado de "conferido" (visto funcionando). `/api/robo/real/estado` devolve `etapas` e `completo` por portal; o cofre mostra ✅/⚠️/❌ por etapa.
+- Situação honesta hoje: BLL só **login** conferido (proposta, sala aberta e lance faltam). Compras.gov.br: nenhuma etapa conferida pelo robô. Nenhum portal completo.
+- **Gravador padrão** (`npm run gravar -- <portal> <etapa>`, `worker/gravador-portal.js`): conecta ao Chrome do robô e grava, só lendo, cada tela (HTML) e cada resposta JSON do portal em `worker/mapeamentos/<portal>/<data>-<etapa>/` com `indice.json`. Limpa senha, tokens anti-falsificação, Bearer e CPF antes de gravar.
+- Mapa único: todo portal usa os mesmos grupos `login`, `proposta`, `sala`, `lance` + `conferido`. Portal novo = mapa + adaptador; cofre, sessão, travas e tela já funcionam.
