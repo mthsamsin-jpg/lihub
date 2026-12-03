@@ -18,9 +18,28 @@
 import { ErroAdaptador } from './base.js';
 import { AdaptadorPorSeletores, criarDiferenciador, lerCronometro, lerFase, lerReais, reaisParaCampo } from './playwright.js';
 import { SELETORES } from './seletores.js';
-import { SELETOR_CAPTCHA } from './BllAdapter.js';
 
 const CNET = 'https://cnetmobile.estaleiro.serpro.gov.br/comprasnet-web';
+
+/**
+ * Roda DENTRO da página: há um desafio de captcha REALMENTE visível? O gov.br carrega o
+ * hCaptcha invisível em toda tela de login (um quadro 0x0 e o desafio com visibility:hidden):
+ * isso não é captcha para a pessoa e não pode parar o robô (alarme falso de 03/12/2026).
+ */
+export function captchaVisivelNaPagina() {
+  return [...document.querySelectorAll('iframe')].some((f) => {
+    if (!/hcaptcha|recaptcha|turnstile|challenges.cloudflare/.test(f.src || '')) return false;
+    if (/checkbox-invisible|size=invisible/.test(f.src)) return false;
+    const r = f.getBoundingClientRect();
+    let el = f;
+    while (el) {
+      const cs = getComputedStyle(el);
+      if (cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) === 0) return false;
+      el = el.parentElement;
+    }
+    return r.width > 30 && r.height > 30;
+  });
+}
 
 /**
  * Id da compra no Compras.gov.br: UASG (6) + modalidade (2, pregão = 05) + número (5) + ano (4).
@@ -128,7 +147,7 @@ export class ComprasnetAdapter extends AdaptadorPorSeletores {
     const r = await Promise.race([
       p.waitForURL((u) => /comprasnet\.gov\.br|serpro\.gov\.br/.test(String(u)) && !/sso\.acesso/.test(String(u)), { timeout: 40_000 }).then(() => 'ok'),
       p.waitForSelector(l.erro, { state: 'visible', timeout: 40_000 }).then(() => 'erro'),
-      p.waitForSelector(SELETOR_CAPTCHA, { state: 'visible', timeout: 40_000 }).then(() => 'captcha'),
+      p.waitForFunction(captchaVisivelNaPagina, null, { timeout: 40_000, polling: 500 }).then(() => 'captcha'),
       p.waitForSelector(l.duasEtapas, { state: 'visible', timeout: 40_000 }).then(() => 'duas_etapas'),
     ]).catch(() => 'tempo');
     if (r === 'ok') return;
@@ -137,7 +156,10 @@ export class ComprasnetAdapter extends AdaptadorPorSeletores {
       throw new ErroAdaptador('O gov.br pediu a confirmação em duas etapas (código no celular). O robô não passa dessa etapa sozinho.', 'captcha');
     }
     const texto = r === 'erro' ? (await p.locator(l.erro).first().innerText().catch(() => '')).replace(/\s+/g, ' ').trim() : '';
-    throw new ErroAdaptador(texto ? `O gov.br recusou o login: ${texto}` : 'Não consegui confirmar o login no gov.br.', texto ? 'login' : 'login_sem_resposta');
+    // Diagnóstico: em que tela o robô ficou (sem dados pessoais: só o endereço e o começo do texto).
+    const onde = `${new URL(p.url()).host}${new URL(p.url()).pathname}`;
+    const tela = (await p.locator('body').innerText().catch(() => '')).replace(/d{3}.?d{3}.?d{3}-?d{2}/g, '***').replace(/s+/g, ' ').slice(0, 160);
+    throw new ErroAdaptador(texto ? `O gov.br recusou o login: ${texto}` : `Não consegui confirmar o login no gov.br (parou em ${onde}: "${tela}").`, texto ? 'login' : 'login_sem_resposta');
   }
 
   /**
@@ -247,8 +269,8 @@ export class ComprasnetAdapter extends AdaptadorPorSeletores {
 
   /** Verificação humana visível (o hCaptcha invisível do gov.br não conta): o robô PARA. */
   async pararSeCaptcha() {
-    const visivel = await this.pagina.locator(SELETOR_CAPTCHA).filter({ visible: true }).count().catch(() => 0);
-    if (visivel) throw new ErroAdaptador('O gov.br pediu uma verificação humana (captcha). O robô não contorna essa proteção.', 'captcha');
+    const visivel = await this.pagina.evaluate(captchaVisivelNaPagina).catch(() => false);
+    if (visivel) throw new ErroAdaptador('O gov.br mostrou o desafio "não sou um robô" (captcha) na tela. O robô não contorna essa proteção.', 'captcha');
   }
 }
 
