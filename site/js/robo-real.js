@@ -96,12 +96,12 @@ window.LH = window.LH || {};
         ${c ? `<button type="button" class="btn btn--pequeno btn--fantasma" data-cofre-apagar="${p.chave}" aria-label="Apagar credencial antiga">${icone('lixeira')}</button>` : ''}</span></li>`;
   }
   const passosExtensao = () => LOJA_EXTENSAO
-    ? `<p>Clique em <b>Abrir a Chrome Web Store</b>, depois em <b>Usar no Chrome</b>. Volte aqui e clique em <b>Já instalei</b>.</p>`
+    ? `<p>Clique em <b>Abrir a Chrome Web Store</b> e depois em <b>Usar no Chrome</b>. Assim que a extensão for instalada, esta tela continua sozinha.</p>`
     : `<ol class="robo-guia__passos">
         <li>Clique em <b>Baixar a extensão</b> e descompacte o arquivo numa pasta (botão direito > Extrair tudo).</li>
         <li>No Chrome, abra <code>chrome://extensions</code> e ligue o <b>Modo do desenvolvedor</b> (canto superior direito).</li>
         <li>Clique em <b>Carregar sem compactação</b> e escolha a pasta extraída.</li>
-        <li>Volte aqui, recarregue a página (F5) e clique em <b>Já instalei</b>.</li>
+        <li>Pronto: assim que a extensão for instalada, esta tela continua sozinha.</li>
       </ol>`;
 
   /** Abre o cofre. Resolve true se salvou a credencial do portal pedido. */
@@ -170,25 +170,36 @@ window.LH = window.LH || {};
         area.innerHTML = formHtml(chave);
         area.querySelector('input[name="login"]')?.focus();
       };
+      // A extensão se anuncia (na carga da página ou logo depois de instalada): segue sozinho.
+      const extensaoPronta = async () => {
+        if (!caixa.isConnected) return;
+        const esperando = !!area.querySelector('[data-cofre-esperando]');
+        area.innerHTML = '';
+        await recarregar();
+        if (esperando || portal === 'comprasnet') {
+          LH.aviso('Extensão LicitaHub Robô instalada. Entre no gov.br neste Chrome antes da disputa: o robô acompanha a sala por ele.', 'sucesso', 8000);
+          if (portal === 'comprasnet') { salvou = true; caixa.closest('.modal-fundo')?.querySelector('.modal__acoes [data-i]')?.click(); }
+        }
+      };
+      const aoAnunciar = () => { extensaoPronta(); };
+      window.addEventListener('licitahub-robo:pronto', aoAnunciar);
+      new MutationObserver((_, obs) => { if (!caixa.isConnected) { window.removeEventListener('licitahub-robo:pronto', aoAnunciar); obs.disconnect(); } })
+        .observe(document.body, { childList: true });
       recarregar().then(() => { if (portal && portal !== 'comprasnet') editar(portal); else if (portal === 'comprasnet' && !extensaoInstalada()) caixa.querySelector('[data-cofre-extensao]')?.click(); });
 
       caixa.addEventListener('click', async (e) => {
         const b = e.target.closest('button');
         if (!b) return;
         if (b.hasAttribute('data-cofre-extensao')) {
+          if (extensaoInstalada()) { await extensaoPronta(); return; }
           area.innerHTML = `<div class="cofre__form">
             <div class="cofre__form-topo">${LH.portaisRobo.selo('comprasnet')}<b>Instalar a extensão LicitaHub Robô</b></div>
             <p>A extensão só <b>lê</b> a sala de disputa do Compras.gov.br e manda ao robô. Ela não guarda senha e não dá lances.</p>
             ${passosExtensao()}
             <div class="cofre__form-acoes">
               ${LOJA_EXTENSAO ? `<a class="btn btn--primario" href="${LOJA_EXTENSAO}" target="_blank" rel="noopener">Abrir a Chrome Web Store</a>` : `<a class="btn btn--primario" href="${ZIP_EXTENSAO}" download>Baixar a extensão</a>`}
-              <button type="button" class="btn btn--fantasma" data-cofre-verificar>Já instalei</button>
+              <span class="fraco" data-cofre-esperando>${icone('plugue')} Aguardando a instalação...</span>
             </div></div>`;
-          return;
-        }
-        if (b.hasAttribute('data-cofre-verificar')) {
-          if (extensaoInstalada()) { LH.aviso('Extensão LicitaHub Robô instalada. Entre no gov.br neste Chrome antes da disputa.', 'sucesso', 7000); area.innerHTML = ''; await recarregar(); }
-          else LH.aviso('Ainda não encontrei a extensão. Depois de instalar, recarregue esta página (F5) e abra o cofre de novo.', 'alerta', 8000);
           return;
         }
         if (b.dataset.cofreEditar) editar(b.dataset.cofreEditar);
@@ -470,6 +481,8 @@ window.LH = window.LH || {};
 
   /** Robô local (Compras.gov.br): cria a sessão "só acompanhar" e mostra a chave e o comando. */
   async function iniciarLocal(i, h) {
+    // Sem a extensão: abre o cofre na instalação; assim que ela se anuncia, segue daqui.
+    if (!extensaoInstalada() && !(await abrirCofre({ portal: 'comprasnet' }))) return;
     const pedido = await pedirConexao(i, { portal: i.plataforma, situacao: 'credencial_ok', local: true });
     if (!pedido) return;
     const corpo = { robo_item_id: i.id, ...pedido, modo: 'monitorar', origem: 'local' };

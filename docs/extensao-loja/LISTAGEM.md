@@ -52,6 +52,7 @@ do painel de desenvolvedor da Chrome Web Store (https://chrome.google.com/websto
 **Justificativa de cada permissão:**
 - `storage`: guardar, só durante a sessão do navegador (`chrome.storage.session`), qual pregão está sendo acompanhado e a chave da sessão do robô.
 - `alarms`: a cada minuto, conferir se a aba da sala de disputa continua aberta e reabri-la se o usuário a fechou.
+- `scripting`: logo após a instalação, injetar o script da própria extensão (`ponte-site.js`) nas abas de usolicitahub.com.br já abertas, para o site reconhecer a extensão sem o usuário recarregar a página. Não injeta código em nenhum outro site.
 - Acesso a `https://usolicitahub.com.br/*`: receber a chave da sessão quando o usuário clica para conectar o item e enviar as leituras da sala para a API do LicitaHub.
 - Acesso a `https://cnetmobile.estaleiro.serpro.gov.br/*`: abrir e ler (somente leitura) a sala de disputa do Compras.gov.br.
 

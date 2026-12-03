@@ -1,12 +1,13 @@
 {
   "manifest_version": 3,
   "name": "LicitaHub Robô",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Acompanha a sala de disputa do Compras.gov.br para o Robô Turbo 2.0 do LicitaHub. Só lê a tela: não dá lances e não guarda senhas.",
   "minimum_chrome_version": "120",
   "permissions": [
     "storage",
-    "alarms"
+    "alarms",
+    "scripting"
   ],
   "host_permissions": [
     "https://usolicitahub.com.br/*",

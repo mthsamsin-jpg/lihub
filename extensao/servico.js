@@ -81,3 +81,12 @@ chrome.alarms.onAlarm.addListener(async (a) => {
   if (!robo) return;
   if (!robo.ultimaEm || Date.now() - robo.ultimaEm > 60_000) await abrirSala(robo).catch(() => {});
 });
+
+// Logo depois de instalar (ou atualizar): apresenta a extensão às abas do LicitaHub que já
+// estavam abertas, para o site reconhecer na hora, sem a pessoa recarregar a página.
+chrome.runtime.onInstalled.addListener(async () => {
+  const abas = await chrome.tabs.query({ url: 'https://usolicitahub.com.br/*' }).catch(() => []);
+  for (const aba of abas) {
+    chrome.scripting.executeScript({ target: { tabId: aba.id }, files: ['ponte-site.js'] }).catch(() => {});
+  }
+});

@@ -33,7 +33,7 @@ test('extensão: permissões mínimas (só os dois sites, sem acesso a todas as 
   const m = JSON.parse(arq('manifest.json'));
   assert.equal(m.manifest_version, 3);
   assert.deepEqual([...m.host_permissions].sort(), ['https://cnetmobile.estaleiro.serpro.gov.br/*', 'https://usolicitahub.com.br/*']);
-  assert.deepEqual([...m.permissions].sort(), ['alarms', 'storage']);
+  assert.deepEqual([...m.permissions].sort(), ['alarms', 'scripting', 'storage']);
   assert.ok(!JSON.stringify(m).includes('<all_urls>'));
   assert.ok(!m.externally_connectable);
 });
