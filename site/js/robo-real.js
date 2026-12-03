@@ -77,6 +77,33 @@ window.LH = window.LH || {};
   // ---------------------------------------------------------------------------
   // Cofre de credenciais
   // ---------------------------------------------------------------------------
+  // --- Extensão LicitaHub Robô (Compras.gov.br) ---
+  // O gov.br recusa em silêncio o login vindo do servidor (hCaptcha invisível, 03/12/2026):
+  // no Compras.gov.br o "login" é a pessoa entrar no gov.br no próprio Chrome, com a extensão.
+  // Quando a extensão estiver na Chrome Web Store, preencher LOJA_EXTENSAO com o link dela.
+  const LOJA_EXTENSAO = null;
+  const ZIP_EXTENSAO = '/downloads/licitahub-robo.zip';
+  const extensaoInstalada = () => document.documentElement.dataset.licitahubRobo || null;
+  function linhaExtensao(p, c) {
+    const v = extensaoInstalada();
+    return `<li class="cofre__linha">${LH.portaisRobo.selo(p.chave)}
+      <span class="cofre__estado">${v
+        ? `${icone('plugue')} Extensão LicitaHub Robô instalada <span class="etapa-portal etapa-portal--ok">Pronto</span>`
+        : '<span class="fraco">Sem senha aqui: o Compras.gov.br usa a extensão do Chrome</span>'}
+        <small class="cofre__detalhe">${v ? 'Entre no gov.br neste Chrome antes da disputa. O robô acompanha a sala por ele.' : 'O gov.br não aceita login vindo do servidor. Instale a extensão e entre no gov.br no seu Chrome.'}</small></span>
+      <span class="cofre__acoes">
+        ${v ? '' : `<button type="button" class="btn btn--pequeno btn--primario" data-cofre-extensao>${icone('plugue')} Instalar extensão</button>`}
+        ${c ? `<button type="button" class="btn btn--pequeno btn--fantasma" data-cofre-apagar="${p.chave}" aria-label="Apagar credencial antiga">${icone('lixeira')}</button>` : ''}</span></li>`;
+  }
+  const passosExtensao = () => LOJA_EXTENSAO
+    ? `<p>Clique em <b>Abrir a Chrome Web Store</b>, depois em <b>Usar no Chrome</b>. Volte aqui e clique em <b>Já instalei</b>.</p>`
+    : `<ol class="robo-guia__passos">
+        <li>Clique em <b>Baixar a extensão</b> e descompacte o arquivo numa pasta (botão direito > Extrair tudo).</li>
+        <li>No Chrome, abra <code>chrome://extensions</code> e ligue o <b>Modo do desenvolvedor</b> (canto superior direito).</li>
+        <li>Clique em <b>Carregar sem compactação</b> e escolha a pasta extraída.</li>
+        <li>Volte aqui, recarregue a página (F5) e clique em <b>Já instalei</b>.</li>
+      </ol>`;
+
   /** Abre o cofre. Resolve true se salvou a credencial do portal pedido. */
   function abrirCofre({ portal = null } = {}) {
     if (!logado()) { LH.aviso('O cofre de credenciais precisa de login (não funciona no modo demonstração).', 'alerta'); return Promise.resolve(false); }
@@ -85,6 +112,7 @@ window.LH = window.LH || {};
       const listaHtml = (lista) => {
         const por = Object.fromEntries(lista.map((c) => [c.portal, c]));
         return PORTAIS_COFRE().map((p) => {
+          if (p.chave === 'comprasnet') return linhaExtensao(p, por[p.chave]);
           const c = por[p.chave];
           const testavel = c && loginTestavel(p.chave);
           const pendente = c?.situacao === 'aguardando_validacao';
@@ -142,11 +170,27 @@ window.LH = window.LH || {};
         area.innerHTML = formHtml(chave);
         area.querySelector('input[name="login"]')?.focus();
       };
-      recarregar().then(() => { if (portal) editar(portal); });
+      recarregar().then(() => { if (portal && portal !== 'comprasnet') editar(portal); else if (portal === 'comprasnet' && !extensaoInstalada()) caixa.querySelector('[data-cofre-extensao]')?.click(); });
 
       caixa.addEventListener('click', async (e) => {
         const b = e.target.closest('button');
         if (!b) return;
+        if (b.hasAttribute('data-cofre-extensao')) {
+          area.innerHTML = `<div class="cofre__form">
+            <div class="cofre__form-topo">${LH.portaisRobo.selo('comprasnet')}<b>Instalar a extensão LicitaHub Robô</b></div>
+            <p>A extensão só <b>lê</b> a sala de disputa do Compras.gov.br e manda ao robô. Ela não guarda senha e não dá lances.</p>
+            ${passosExtensao()}
+            <div class="cofre__form-acoes">
+              ${LOJA_EXTENSAO ? `<a class="btn btn--primario" href="${LOJA_EXTENSAO}" target="_blank" rel="noopener">Abrir a Chrome Web Store</a>` : `<a class="btn btn--primario" href="${ZIP_EXTENSAO}" download>Baixar a extensão</a>`}
+              <button type="button" class="btn btn--fantasma" data-cofre-verificar>Já instalei</button>
+            </div></div>`;
+          return;
+        }
+        if (b.hasAttribute('data-cofre-verificar')) {
+          if (extensaoInstalada()) { LH.aviso('Extensão LicitaHub Robô instalada. Entre no gov.br neste Chrome antes da disputa.', 'sucesso', 7000); area.innerHTML = ''; await recarregar(); }
+          else LH.aviso('Ainda não encontrei a extensão. Depois de instalar, recarregue esta página (F5) e abra o cofre de novo.', 'alerta', 8000);
+          return;
+        }
         if (b.dataset.cofreEditar) editar(b.dataset.cofreEditar);
         // FASE 1: teste de login (o servidor entra no portal e sai; nada de pregão nem lance).
         if (b.dataset.cofreTestar) {

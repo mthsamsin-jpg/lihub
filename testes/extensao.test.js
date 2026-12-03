@@ -48,3 +48,16 @@ test('extensão: só lê a sala (nenhum clique, campo ou lance) e confere a orig
   assert.match(arq('servico.js'), /remetente\.id !== chrome\.runtime\.id/);
   assert.match(arq('servico.js'), /chrome\.storage\.session/); // a chave some quando o Chrome fecha
 });
+
+test('extensão: o zip para download traz todos os arquivos da pasta extensao/', async () => {
+  const { readdirSync } = await import('node:fs');
+  const zip = readFileSync(new URL('../site/downloads/licitahub-robo.zip', import.meta.url));
+  for (const n of readdirSync(new URL('../extensao/', import.meta.url))) assert.ok(zip.includes(Buffer.from(n)), `${n} fora do zip (rode npm run extensao:zip)`);
+});
+
+test('cofre: Compras.gov.br oferece a instalação da extensão (sem pedir senha)', () => {
+  const js = readFileSync(new URL('../site/js/robo-real.js', import.meta.url), 'utf8');
+  assert.match(js, /if \(p\.chave === 'comprasnet'\) return linhaExtensao/);
+  assert.match(js, /data-cofre-extensao/);
+  assert.match(js, /\/downloads\/licitahub-robo\.zip/);
+});
