@@ -597,16 +597,22 @@ LH.vistas = LH.vistas || {};
           const area = janelaEnvio.querySelector('[data-envio-real]'); if (area) area.hidden = !ehReal;
           const b = janelaEnvio.querySelector('.modal__acoes .btn--primario'); if (b) b.textContent = ehReal ? 'Enviar à BLL (real)' : 'Enviar (simulação)';
         });
-        const resultadoHtml = (preparado, conferencia) => {
+        const resultadoHtml = (preparado, conferencia, real = false) => {
           const bloq = preparado?.bloqueios || [];
           if (bloq.length) return `<div class="nota nota--alerta">${icone('alerta')} <div><b>Corrija antes de enviar:</b><ul>${bloq.map((b) => `<li>${esc(b.texto)}</li>`).join('')}</ul></div></div>`;
           const linhas = conferencia.itens.flatMap((it) => it.campos.map((c) => `<tr class="${c.ok ? '' : 'envio-dif'}">
             <td>${esc(it.numero)}</td><td>${esc(c.campo)}</td><td>${esc(c.enviado ?? '—')}</td><td>${esc(c.lido ?? '—')}</td>
-            <td>${c.ok ? `<span class="selo selo--sucesso">${icone('check')} igual</span>` : `<span class="selo selo--perigo">${icone('fechar')} diferente</span> <small>${esc(c.texto || '')}</small>`}</td></tr>`)).join('');
-          return `<p class="${conferencia.ok ? 'nota' : 'nota nota--alerta'}">${icone(conferencia.ok ? 'check' : 'alerta')} ${conferencia.ok ? 'Conferência ok: o portal (simulado) gravou exatamente o que foi enviado.' : 'A conferência encontrou diferenças: revise antes de confiar no cadastro.'}
+            <td>${c.ok ? `<span class="selo selo--sucesso">${icone('check')} igual</span>`
+              : c.lido == null && (c.informativo || c.naoLido) ? `<span class="selo">${icone('info')} ${real ? 'não lida na BLL' : 'não lida'}</span> <small>${esc(c.texto || '')}</small>`
+                : c.informativo ? `<span class="selo">${icone('info')} só informativo</span> <small>${esc(c.texto || '')}</small>`
+                  : `<span class="selo selo--perigo">${icone('fechar')} diferente</span> <small>${esc(c.texto || '')}</small>`}</td></tr>`)).join('');
+          // "simulado" só na Simulação; no envio real quem gravou foi a BLL.
+          const textoOk = real ? 'Conferência ok: a BLL gravou exatamente o que foi enviado.' : 'Conferência ok: o portal (simulado) gravou exatamente o que foi enviado.';
+          const textoDif = real ? 'A BLL gravou diferente do enviado: confira no portal (NÃO reenvie sem conferir).' : 'A conferência encontrou diferenças: revise antes de confiar no cadastro.';
+          return `<p class="${conferencia.ok ? 'nota' : 'nota nota--alerta'}">${icone(conferencia.ok ? 'check' : 'alerta')} ${conferencia.ok ? textoOk : textoDif}
               ${conferencia.sobrando?.length ? ` Itens no portal que não estão na proposta: ${esc(conferencia.sobrando.join(', '))}.` : ''}</p>
             ${(preparado.avisos || []).map((a) => `<p class="fraco">${icone('info')} ${esc(a)}</p>`).join('')}
-            <div class="tabela-rolagem"><table class="tabela"><thead><tr><th>Item</th><th>Campo</th><th>Enviado</th><th>No portal</th><th>Conferência</th></tr></thead><tbody>${linhas}</tbody></table></div>`;
+            <div class="tabela-rolagem envio-conferencia"><table class="tabela"><thead><tr><th>Item</th><th>Campo</th><th>Enviado</th><th>No portal</th><th>Conferência</th></tr></thead><tbody>${linhas}</tbody></table></div>`;
         };
         // Falha do envio real: frase simples + "Ver detalhes" (copiável) + foto da tela do servidor.
         const falhaHtml = (d) => `<div class="nota nota--alerta">${icone('alerta')} <div><b>${esc(d.erro)}</b>
@@ -663,7 +669,7 @@ LH.vistas = LH.vistas || {};
             let r;
             try { r = await LH.nuvem.api(`/api/propostas/${atual.id}/enviar`, { metodo: 'POST', corpo, limiteMs: modo === 'real' ? 300_000 : 60_000 }); } finally { clearInterval(andamento); andamento = null; }
             const okReal = r.situacao === 'salva_conferida' || r.situacao === 'salva_pela_releitura';
-            caixa.innerHTML = (r.modo === 'real' ? `<p class="${okReal ? 'nota' : 'nota nota--alerta'}">${icone(okReal ? 'check' : 'alerta')} <span><b>${esc(r.titulo || 'Proposta salva na BLL.')}</b> ${esc(r.processo || '')} · Enquadramento gravado: ${r.me ? 'ME/EPP' : 'outro'}${r.meOk ? '' : ' <b>(diferente do pedido: confira no portal)</b>'}${(r.substituicao || []).map((s) => `<br>${esc(s.texto)}`).join('')}</span></p>` : '') + resultadoHtml(r.preparado, r.conferencia);
+            caixa.innerHTML = (r.modo === 'real' ? `<p class="${okReal ? 'nota' : 'nota nota--alerta'}">${icone(okReal ? 'check' : 'alerta')} <span><b>${esc(r.titulo || 'Proposta salva na BLL.')}</b> ${esc(r.processo || '')} · Enquadramento gravado: ${r.me ? 'ME/EPP' : 'outro'}${r.meOk ? '' : ' <b>(diferente do pedido: confira no portal)</b>'}${(r.substituicao || []).map((s) => `<br>${esc(s.texto)}`).join('')}</span></p>` : '') + resultadoHtml(r.preparado, r.conferencia, r.modo === 'real');
           } catch (erro) {
             caixa.innerHTML = erro.dados?.etapa !== undefined && erro.dados?.erro ? falhaHtml(erro.dados) : erro.dados?.bloqueios ? resultadoHtml({ bloqueios: erro.dados.bloqueios })
               : erro.dados?.motivos ? `<div class="nota nota--alerta">${icone('cadeado')} <div><b>Envio real bloqueado:</b><ul>${erro.dados.motivos.map((m) => `<li>${esc(m)}</li>`).join('')}</ul></div></div>`

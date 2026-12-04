@@ -440,3 +440,21 @@ input[type="date"], input[type="time"] { color-scheme: dark; }
   .robo-quadro, .portal-card, .kpi, .acesso-rapido, .robo-portais__toggle,
   .lista__item, .contador { transition: none; }
 }
+
+/* 04/12/2026 · Janelas em tela estreita (~360–400 px): a coluna da grade do fundo crescia com o
+   conteúdo (tabela de conferência, links longos) e a janela passava da tela, cortada à direita.
+   Agora: coluna limitada à tela, textos quebram, tabela rola por dentro, botões sempre visíveis. */
+.modal-fundo { grid-template-columns: minmax(0, 1fr); overflow: hidden; }
+.modal { min-width: 0; max-width: 100%; justify-self: center; overflow-x: hidden; }
+.modal__corpo, .modal__corpo > *, .modal form, .modal .form__linha > * { min-width: 0; max-width: 100%; }
+.modal__corpo, .modal h2 { overflow-wrap: anywhere; }
+.modal .tabela-rolagem { max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.modal input, .modal select, .modal textarea { max-width: 100%; min-width: 0; }
+@media (max-width: 480px) {
+  .modal-fundo { padding: 8px; }
+  .modal { padding: 16px; max-height: calc(100dvh - 16px); }
+  .modal .form__linha { grid-template-columns: minmax(0, 1fr) !important; display: grid; }
+  /* Fechar / Enviar ficam presos ao pé da janela, sempre visíveis e clicáveis. */
+  .modal__acoes { position: sticky; bottom: -16px; margin: 16px -16px -16px; padding: 12px 16px; background: var(--fundo-2, #0b1424); border-top: 1px solid rgba(148, 163, 184, 0.18); z-index: 1; }
+  .modal__acoes .btn { flex: 1 1 auto; white-space: normal; }
+}

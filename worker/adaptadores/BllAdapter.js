@@ -637,8 +637,10 @@ export class BllAdapter extends AdaptadorPorSeletores {
       itens: [...document.querySelectorAll(s.linhaItem)].map((tr) => ({
         numero: tr.innerText.trim().split(/\s+/)[0],
         valor: tr.querySelector(s.valor)?.value || '', marca: tr.querySelector(s.marca)?.value || '', modelo: tr.querySelector(s.modelo)?.value || '',
+        // Descrição do lote (texto do edital, 3ª coluna). null = não deu para ler.
+        descricao: s.descricao ? (tr.querySelector(s.descricao)?.innerText || '').replace(/\s+/g, ' ').trim() || null : null,
       })).filter((i) => i.valor && !/^0+(,0+)?$/.test(i.valor)),
-    }), { linhaItem: sp.linhaItem, valor: sp.valor, marca: sp.marca, modelo: sp.modelo, me: sp.me });
+    }), { linhaItem: sp.linhaItem, valor: sp.valor, marca: sp.marca, modelo: sp.modelo, me: sp.me, descricao: sp.descricao || null });
     this.meGravado = r.me;
     return r.itens.map((i) => ({ ...i, valor: lerReais(i.valor) }));
   }

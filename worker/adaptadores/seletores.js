@@ -195,6 +195,8 @@ export const SELETORES = {
       naoMe: '#optionsRadios2', // "Tenho outro enquadramento"
       // A confirmação do Salvar NÃO é um .modal: é <div class="overlay"><div class="popup">
       // ... <button>Não</button><button class="btn btn-primary">Sim</button> (gravação 03/12, 0139).
+      // Descrição do lote na linha (3ª coluna: nº, item, DESCRIÇÃO, unidade...), conferida na gravação de 03/12.
+      descricao: 'td:nth-of-type(3)',
       janelaConfirmacao: '.overlay .popup',
       confirmar: '.overlay .popup button.btn-primary:has-text("Sim")',
       // Resposta da BLL: #infoModal "Proposta Salva" (e a página vai para /Base/ErrorView?model=Proposta%20Salva).

@@ -18,7 +18,7 @@
  */
 export const REGRAS_PORTAL = Object.freeze({
   padrao: Object.freeze({ nome: 'Padrão conservador', casasDecimais: 2, maxDescricao: 4000, maxMarca: 200, maxModelo: 200, exigeMarca: true, conferido: false }),
-  bll: Object.freeze({ nome: 'BLL Compras', casasDecimais: 2, maxDescricao: 4000, maxMarca: 200, maxModelo: 200, exigeMarca: true, conferido: true }), // conferido em 03/12/2026 (CASAS DECIMAIS: 2)
+  bll: Object.freeze({ nome: 'BLL Compras', casasDecimais: 2, maxDescricao: 4000, maxMarca: 200, maxModelo: 200, exigeMarca: true, conferido: true, descricaoDoEdital: true }), // conferido em 03/12/2026 (CASAS DECIMAIS: 2)
 });
 export const regrasDo = (portal) => REGRAS_PORTAL[portal] || REGRAS_PORTAL.padrao;
 
@@ -93,7 +93,8 @@ export function prepararEnvio(proposta, regras = REGRAS_PORTAL.padrao) {
  * @returns {{ ok: boolean, itens: { numero, campos: { campo, enviado, lido, ok, texto? }[] }[], sobrando: string[] }}
  */
 export function conferirCadastro(enviados, lidos, regras = REGRAS_PORTAL.padrao) {
-  const casas = ({ ...REGRAS_PORTAL.padrao, ...regras }).casasDecimais;
+  const r = { ...REGRAS_PORTAL.padrao, ...regras };
+  const casas = r.casasDecimais;
   const porNumero = new Map((lidos || []).map((l) => [String(l.numero).trim(), l]));
   const itens = (enviados || []).map((e) => {
     const l = porNumero.get(String(e.numero));
@@ -102,13 +103,32 @@ export function conferirCadastro(enviados, lidos, regras = REGRAS_PORTAL.padrao)
     const lv = paraUnidades(l.valor, 6);
     const lidoUn = lv == null ? null : Math.round(lv.unidades / 10 ** (6 - casas));
     const valorOk = lidoUn === e.valorUnidades && (lv?.unidades % 10 ** (6 - casas) === 0);
+    // Mesmo formato nas duas colunas (1,20): a comparação é por número; o texto é só para mostrar.
+    const lidoTexto = l.valor == null || l.valor === '' ? null : lv && lv.unidades % 10 ** (6 - casas) === 0 ? unidadesParaTexto(lidoUn, casas) : String(l.valor).replace('.', ',');
     campos.push({
-      campo: 'valor', enviado: e.valorTexto, lido: l.valor == null ? null : String(l.valor), ok: valorOk,
+      campo: 'valor', enviado: e.valorTexto, lido: lidoTexto, ok: valorOk,
       texto: valorOk ? undefined : lv == null ? 'O portal não mostra o valor.' : 'O valor gravado é diferente do enviado (o portal pode ter arredondado).',
     });
     for (const campo of ['marca', 'modelo', 'descricao']) {
-      if (!e[campo] && !l[campo]) continue;
-      if (!(campo in l)) continue; // o portal não tem este campo (ex.: descrição fixa no edital da BLL)
+      // Descrição na BLL: o texto é o do EDITAL (o robô não envia descrição). A linha aparece
+      // sempre, mas é só informativa: não muda o resultado da conferência (valor, marca, modelo).
+      if (campo === 'descricao' && r.descricaoDoEdital) {
+        const lida = l.descricao == null || String(l.descricao).trim() === '' ? null : String(l.descricao).replace(/\s+/g, ' ').trim();
+        const a = normalizar(e.descricao); const b = normalizar(lida);
+        const parecida = !!lida && (a === b || b.includes(a) || a.includes(b));
+        campos.push({
+          campo, enviado: e.descricao || '', lido: lida, ok: parecida, informativo: true,
+          texto: lida == null ? 'Não lida na BLL: a descrição não foi conferida.' : parecida ? undefined : 'Na BLL vale a descrição do edital (o robô não envia descrição): confira se é o mesmo produto.',
+        });
+        continue;
+      }
+      // Vazio dos dois lados: a linha aparece mesmo assim (as 4 linhas sempre na tela).
+      if (!e[campo] && !l[campo]) { campos.push({ campo, enviado: '', lido: l[campo] ?? '', ok: true }); continue; }
+      if (!(campo in l)) {
+        // O portal não mostra este campo: a linha aparece como "não lido" (não é omitida).
+        if (e[campo]) campos.push({ campo, enviado: e[campo], lido: null, ok: false, naoLido: true, texto: 'Não lido no portal: não foi conferido.' });
+        continue;
+      }
       const a = normalizar(e[campo]);
       const b = normalizar(l[campo]);
       const ok = a === b;
@@ -122,7 +142,8 @@ export function conferirCadastro(enviados, lidos, regras = REGRAS_PORTAL.padrao)
   });
   const enviadosSet = new Set((enviados || []).map((e) => String(e.numero)));
   const sobrando = [...porNumero.keys()].filter((n) => !enviadosSet.has(n));
-  return { ok: !sobrando.length && itens.every((i) => i.campos.every((c) => c.ok)), itens, sobrando };
+  // Linhas informativas (descrição do edital na BLL) não decidem a conferência.
+  return { ok: !sobrando.length && itens.every((i) => i.campos.every((c) => c.ok || c.informativo)), itens, sobrando };
 }
 
 /**

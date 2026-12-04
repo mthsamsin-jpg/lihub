@@ -2,6 +2,7 @@
 // Nenhum portal é acessado: o "portal" é o simulador.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { prepararEnvio, conferirCadastro, simularPortal, regrasDo, REGRAS_PORTAL } from '../site/js/dominio/envio-portal.js';
 import { SimuladorAdapter } from '../worker/adaptadores/SimuladorAdapter.js';
 
@@ -289,4 +290,46 @@ test('API real: nada confirma (sem resposta e releitura vazia) = erro "NÃO reen
   assert.equal(r.corpo.depoisDoSalvar, true);
   assert.equal(r.corpo.captura, 'FOTO');
   assert.equal(robo.chamadas.filter((c) => c === 'cadastrar').length, 1);
+});
+
+test('Conferência REAL (BLL simulada): 4 linhas, valor no mesmo formato (1,20) e descrição do edital informativa', async () => {
+  const robo = roboFalso();
+  const ler = robo.lerPropostaCadastrada;
+  // A BLL devolve o valor como número (1.2) e a descrição do edital da 3ª coluna.
+  robo.lerPropostaCadastrada = async () => (await ler()).map((l) => ({ ...l, descricao: `${String(PROP.itens.find((i) => String(i.lote ?? i.numero) === String(l.numero))?.descricao || '')} (texto do edital)` }));
+  const { pedir } = appFalso({ ...BASE, robo, credencial: { id: 'c', segredo_cifrado: 'x', situacao: 'credencial_ok' } });
+  const res = await pedir(ID, REAL);
+  const r = await res.json();
+  assert.equal(res.status, 200);
+  for (const it of r.conferencia.itens) {
+    assert.deepEqual(it.campos.map((c) => c.campo), ['valor', 'marca', 'modelo', 'descricao']);
+    const valor = it.campos[0];
+    assert.match(valor.lido, /^\d+,\d{2}$/, 'NO PORTAL no formato 1,20');
+    assert.equal(valor.lido, valor.enviado, 'mesmo texto nas duas colunas');
+    assert.equal(it.campos[3].informativo, true);
+  }
+  assert.equal(r.conferencia.ok, true);
+  assert.equal(r.situacao, 'salva_conferida');
+});
+
+test('Conferência: valor "1.2" lido = "1,20" enviado (comparação por número); descrição não lida aparece como "não lida"', () => {
+  const regras = regrasDo('bll');
+  const { itens } = prepararEnvio({ itens: [{ numero: '1', lote: '2', descricao: 'SACO INFECTANTE 100 L', marca: 'DESCARPACK', modelo: 'SACO 100 L', unitario: '1,20', quantidade: 1600 }] }, regras);
+  const c = conferirCadastro(itens, [{ numero: '1', valor: 1.2, marca: 'DESCARPACK', modelo: 'SACO 100 L', descricao: null }], regras);
+  const [valor, , , descricao] = c.itens[0].campos;
+  assert.deepEqual([valor.enviado, valor.lido, valor.ok], ['1,20', '1,20', true]);
+  assert.equal(descricao.campo, 'descricao');
+  assert.equal(descricao.lido, null);
+  assert.match(descricao.texto, /Não lida na BLL/);
+  assert.equal(c.ok, true, 'a descrição (do edital) não decide a conferência');
+  const dif = conferirCadastro(itens, [{ numero: '1', valor: '1,10', marca: 'DESCARPACK', modelo: 'SACO 100 L', descricao: 'OUTRA COISA' }], regras);
+  assert.equal(dif.ok, false, 'valor diferente continua reprovando');
+});
+
+test('Tela: texto da conferência real fala da BLL; "simulado" só na simulação', () => {
+  const fonte = readFileSync(new URL('../site/js/modulos/propostas.js', import.meta.url), 'utf8');
+  assert.match(fonte, /Conferência ok: a BLL gravou exatamente o que foi enviado\./);
+  assert.match(fonte, /A BLL gravou diferente do enviado/);
+  assert.match(fonte, /resultadoHtml\(r\.preparado, r\.conferencia, r\.modo === 'real'\)/);
+  assert.match(fonte, /real \? 'Conferência ok: a BLL[^']*' : 'Conferência ok: o portal \(simulado\)/);
 });
