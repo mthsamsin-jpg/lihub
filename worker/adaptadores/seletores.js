@@ -193,8 +193,12 @@ export const SELETORES = {
       modelo: 'input[name$="].Model"]',
       me: '#optionsRadios1', // "Declaro ... estar enquadrado como ME, EPP ou equiparada"
       naoMe: '#optionsRadios2', // "Tenho outro enquadramento"
-      confirmar: '.modal button:has-text("Sim")',
-      sucesso: 'text=Proposta Salva',
+      // A confirmação do Salvar NÃO é um .modal: é <div class="overlay"><div class="popup">
+      // ... <button>Não</button><button class="btn btn-primary">Sim</button> (gravação 03/12, 0139).
+      janelaConfirmacao: '.overlay .popup',
+      confirmar: '.overlay .popup button.btn-primary:has-text("Sim")',
+      // Resposta da BLL: #infoModal "Proposta Salva" (e a página vai para /Base/ErrorView?model=Proposta%20Salva).
+      sucesso: '#infoModal:has-text("Proposta Salva")',
       linhaItem: 'tr[id^="batchItemProp"]',
       itemNumero: 'td:nth-child(3)', // 1ª e 2ª colunas visíveis: lote e item (input hidden vem antes)
       valor: 'input[name$="].ProposalValue"]',

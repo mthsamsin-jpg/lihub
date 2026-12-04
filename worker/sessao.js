@@ -24,8 +24,8 @@ import { ErroAdaptador } from './adaptadores/base.js';
 
 /** Ponte entre o adaptador (que empurra eventos) e o motor (que puxa com proximoEvento). */
 export class SalaReal {
-  constructor({ adaptador, piso, teto, modo }) {
-    Object.assign(this, { adaptador, piso, teto, modo });
+  constructor({ adaptador, piso, teto, modo, leituraOk = () => true }) {
+    Object.assign(this, { adaptador, piso, teto, modo, leituraOk });
     this.fila = [];
     this.espera = null;
     this.aberta = true;
@@ -51,7 +51,13 @@ export class SalaReal {
   }
 
   async enviarAgora(valor) {
+    if (!this.aberta) throw new ErroAdaptador('O robô foi parado: nenhum lance é enviado depois do "Parar".', 'parado');
     if (this.modo !== 'lances') throw new ErroAdaptador('Sessão só de monitoramento: nenhum lance é enviado.', 'somente_monitorar');
+    // Nunca lance com a leitura da sala falhando (o robô estaria "às cegas").
+    if (!this.leituraOk()) {
+      // Não derruba a sessão: o motor decide de novo quando a sala voltar a ser lida.
+      throw Object.assign(new ErroAdaptador('A leitura da sala está falhando: lance não enviado até a sala ser lida de novo.', 'leitura_falhando'), { recuperavel: true });
+    }
     const v = centavos(valor);
     // TRAVA (2ª conferência): nunca abaixo do piso nem acima do teto.
     if (v == null || v < centavos(this.piso) || v > centavos(this.teto)) {
@@ -110,6 +116,7 @@ export class SessaoReal {
     this.reconectando = false;
     this.reconexoes = 0;
     this.melhor = null;
+    this.leituraOk = true; // vira false quando a leitura da sala falha (trava de lance)
     this.lancesVistos = new Set(); // não repete no feed o que já apareceu antes de uma reconexão
     adaptador.aoCurar = (campo, de, para) => this.avisar('alerta', { texto: `O portal mudou a tela (${campo}). O robô achou o elemento por outro caminho: ${para}.` });
   }
@@ -142,19 +149,20 @@ export class SessaoReal {
       await this.avisar('status', { texto: `Entrando no portal ${adaptador.portal}...` });
       await adaptador.login();
       let conta = await this.conferirConta();
-      await adaptador.joinAuctionRoom({ pregao: sessao.pregao_ref, lote: sessao.lote_ref });
+      await adaptador.joinAuctionRoom({ pregao: sessao.pregao_ref, lote: sessao.lote_ref, disputaEm: item.disputaEm ?? null });
       if (conta === 'ausente') conta = await this.conferirConta(); // algumas salas mostram o CNPJ do licitante
       if (conta === 'ausente' && this.fornecedor?.cnpj) {
         if (sessao.modo === 'lances') {
           throw new ErroAdaptador(`Não consegui confirmar no portal que a conta logada é do CNPJ ${this.fornecedor.cnpj} (${this.fornecedor.razao_social}). Por segurança, nenhum lance será enviado.`, 'conta_nao_confirmada');
         }
-        await this.avisar('alerta', { texto: `O portal não mostrou o CNPJ da conta logada: confira se ela é de ${this.fornecedor.razao_social}. Só monitorando.` });
+        // Só monitorando: a empresa vem do Cadastro de Fornecedor (nenhum lance sai sem a conta conferida).
+        await this.avisar('status', { texto: `Empresa da sessão: ${this.fornecedor.razao_social} (CNPJ ${this.fornecedor.cnpj}, do cadastro). O portal não mostra o CNPJ na tela; para dar lances o robô exige essa conferência.` });
       }
       const inicial = await adaptador.lerSala();
       await this.atualizarSessao({ status: 'conectado' });
       await this.avisar('status', { texto: `Conectado à sala do pregão ${sessao.pregao_ref}${sessao.lote_ref ? `, lote ${sessao.lote_ref}` : ''}. Modo: ${sessao.modo === 'lances' ? 'robô dando lances' : 'só monitorando'}.` });
 
-      this.sala = new SalaReal({ adaptador, piso: item.piso, teto: item.teto, modo: sessao.modo });
+      this.sala = new SalaReal({ adaptador, piso: item.piso, teto: item.teto, modo: sessao.modo, leituraOk: () => this.leituraOk && !this.reconectando });
       if (sessao.modo === 'lances') this.criarDisputa(inicial);
       this.pararLeitura = adaptador.watchBids((ev) => this.aoEvento(ev));
       if (this.disputa) this.disputa.iniciar().catch((e) => this.falhar(e));
@@ -219,8 +227,10 @@ export class SessaoReal {
   aoEvento(ev) {
     if (this.encerrada) return;
     if (ev.tipo === 'queda') { this.reconectar(ev.motivo); return; }
-    if (ev.tipo === 'erro') { this.avisar('alerta', { texto: `Leitura da sala: ${ev.texto}` }); return; }
+    if (ev.tipo === 'erro') { this.leituraOk = false; this.avisar('alerta', { texto: `Leitura da sala: ${ev.texto}` }); return; }
+    this.leituraOk = true;
     if (ev.tipo === 'aviso') { this.avisar('status', { texto: ev.texto }); return; }
+    if (ev.tipo === 'aguardando') { this.avisar('status', { texto: ev.texto }); return; }
     if (ev.tipo === 'tempo') { if (this.disputa) this.sala?.empurrar(ev); return; }
     if (ev.tipo === 'fase') {
       this.atualizarItem({ fase: ev.fase }).catch(() => {});
@@ -269,7 +279,7 @@ export class SessaoReal {
         await adaptador.abrir();
         await adaptador.login();
         await this.conferirConta();
-        await adaptador.joinAuctionRoom({ pregao: sessao.pregao_ref, lote: sessao.lote_ref });
+        await adaptador.joinAuctionRoom({ pregao: sessao.pregao_ref, lote: sessao.lote_ref, disputaEm: this.item.disputaEm ?? null });
         const sala = await adaptador.lerSala();
         // O que aconteceu na sala enquanto o robô estava fora entra na disputa agora.
         if (this.disputa) {
@@ -365,6 +375,7 @@ export class SessaoReal {
     await this.adaptador.close().catch(() => {});
     if (terminou) await this.registrarHistorico();
     if (texto) await this.avisar('status', { texto });
+    if (this.sessao.modo === 'lances') await this.avisar('status', { texto: `Robô parado às ${new Date().toLocaleTimeString('pt-BR', { timeZone: 'America/Sao_Paulo' })}: nenhum lance é enviado a partir daqui.` });
     await this.atualizarSessao(erro ? { status: 'erro', erro: erro.slice(0, 1000), encerrado_em: new Date().toISOString() } : { status: 'encerrada', encerrado_em: new Date().toISOString() }).catch(() => {});
     await this.atualizarItem({ bid_status: parouNoPiso ? 'stopped_at_floor' : 'idle' }).catch(() => {});
   }

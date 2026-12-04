@@ -62,7 +62,7 @@ test('SessaoReal: conta de outro CNPJ encerra a sessão sem lance', async () => 
   await s.encerrar();
 });
 
-test('SessaoReal: CNPJ não confirmado bloqueia lances, mas permite monitorar com alerta', async () => {
+test('SessaoReal: CNPJ não confirmado bloqueia lances, mas permite monitorar informando a empresa do cadastro', async () => {
   const l = sessao('lances', 'ausente');
   await l.s.iniciar();
   assert.ok(l.eventos.some((e) => /nenhum lance será enviado/.test(e.texto || '')));
@@ -71,7 +71,7 @@ test('SessaoReal: CNPJ não confirmado bloqueia lances, mas permite monitorar co
   const m = sessao('monitorar', 'ausente');
   await m.s.iniciar();
   assert.ok(m.status.includes('conectado'));
-  assert.ok(m.eventos.some((e) => e.tipo === 'alerta' && /CNPJ da conta logada/.test(e.texto)));
+  assert.ok(m.eventos.some((e) => e.tipo === 'status' && /O portal não mostra o CNPJ/.test(e.texto)), 'só monitorando: informa a empresa do cadastro');
   await m.s.encerrar();
 });
 

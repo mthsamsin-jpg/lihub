@@ -11,6 +11,7 @@
 import { ErroAdaptador } from './base.js';
 import { AdaptadorPorSeletores, criarDiferenciador, lerFase, lerReais, reaisParaCampo } from './playwright.js';
 import { SELETORES } from './seletores.js';
+import { cnpjNaPagina } from '../fases.js';
 
 // Verificação humana VISÍVEL (desafio do reCAPTCHA, caixa "não sou um robô", hCaptcha,
 // Turnstile): o robô para e avisa. O reCAPTCHA v3 invisível (só o selo no canto,
@@ -120,6 +121,60 @@ function lerLotesNaPagina(s) {
   }));
 }
 
+/** Quanto o robô espera a BLL responder a cada passo do Salvar. */
+export const SALVAR_MS = 60_000;
+/** Fases do LicitaHub em que a BLL aceita lance. */
+export const FASES_DE_LANCE_BLL = ['aberta', 'prorrogacao', 'desempate'];
+
+/**
+ * Roda DENTRO da página, a cada 300 ms depois do Salvar. Devolve null (ainda nada) ou:
+ *   { tipo: 'confirmar' }              janela "Ao salvar a proposta..." (div.overlay > .popup, Não/Sim)
+ *   { tipo: 'salva' }                  #infoModal "Proposta Salva" ou a página /Base/ErrorView?model=Proposta Salva
+ *   { tipo: 'mensagem', texto }        outra janela da BLL (erro/aviso)
+ */
+export function respostaDoSalvarNaPagina({ janela, ignorarConfirmacao }) {
+  const vis = (e) => { if (!e) return false; const r = e.getBoundingClientRect(); const cs = getComputedStyle(e); return r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none'; };
+  const limpar = (t) => String(t || '').replace(/\s+/g, ' ').replace(/×/g, '').trim();
+  if (/ErrorView/i.test(location.href) && /Proposta(%20|\+|\s)Salva/i.test(decodeURIComponent(location.href))) return { tipo: 'salva' };
+  if (!ignorarConfirmacao) {
+    for (const c of document.querySelectorAll(janela || '.overlay .popup')) {
+      if (vis(c) && [...c.querySelectorAll('button')].some((b) => limpar(b.innerText) === 'Sim' && vis(b))) return { tipo: 'confirmar' };
+    }
+  }
+  const caixas = [...document.querySelectorAll('#infoModal, #errorModal, #warningModal, .modal.show, .bootbox, .swal2-popup')].filter(vis);
+  for (const c of caixas) {
+    const txt = limpar(c.innerText);
+    if (!txt) continue;
+    if (/proposta salva/i.test(txt)) return { tipo: 'salva' };
+    return { tipo: 'mensagem', texto: txt.slice(0, 300) };
+  }
+  return null;
+}
+
+/** Texto da página da sala que indica que a disputa ainda não abriu. */
+export const SALA_FECHADA = /aguardando disputa|nenhum (registro|lote)|n[aã]o h[aá] (lotes|registros)|sem lotes|ainda n[aã]o (foi )?(iniciad|aberta)/i;
+
+/**
+ * A sala está "ainda não aberta"? (nenhum lote na tela, ou todos AGUARDANDO DISPUTA, ou a data
+ * da disputa ainda não chegou). Nesse caso o robô espera, sem contar falha nem reconectar.
+ * @returns {{ fechada: boolean, texto: string|null, proximaMs: number }}
+ */
+export function salaAindaFechada({ lotes = [], textoPagina = '', disputaEm = null, agora = Date.now() }) {
+  const quando = disputaEm ? new Date(disputaEm) : null;
+  const valida = quando && !Number.isNaN(quando.getTime());
+  const falta = valida ? quando.getTime() - agora : null;
+  const todosAguardando = lotes.length > 0 && lotes.every((l) => l.fase == null && /aguardando/i.test(l.faseTexto || ''));
+  const semLotes = lotes.length === 0;
+  const antesDaHora = falta != null && falta > 0;
+  const fechada = todosAguardando || (semLotes && (antesDaHora || SALA_FECHADA.test(textoPagina)));
+  if (!fechada) return { fechada: false, texto: null, proximaMs: 0 };
+  const dataTxt = valida ? quando.toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }).replace(',', '') : null;
+  const texto = `Sala ainda não aberta${dataTxt ? `: disputa em ${dataTxt}` : ''}. O robô confere de tempos em tempos.`;
+  // Checagem espaçada: 10 min longe da hora; 1 min na última meia hora; 15 s depois da hora.
+  const proximaMs = falta == null ? 60_000 : falta > 30 * 60_000 ? 10 * 60_000 : falta > 0 ? 60_000 : 15_000;
+  return { fechada: true, texto, proximaMs };
+}
+
 export class BllAdapter extends AdaptadorPorSeletores {
   constructor(deps) {
     super({ ...deps, portal: 'bll', seletores: deps.seletores || SELETORES.bll });
@@ -193,6 +248,7 @@ export class BllAdapter extends AdaptadorPorSeletores {
     }
     const { indice, perfil } = escolherPerfilBll(linhas, this.cnpjEsperado);
     this.perfil = perfil;
+    this.linhaPerfil = linhas[indice] || ''; // costuma trazer o CNPJ do operador escolhido
     await links.nth(indice).click();
   }
 
@@ -206,7 +262,8 @@ export class BllAdapter extends AdaptadorPorSeletores {
    * Sala da BLL (lista de lotes). Só abre com o perfil de operador ativo. O link da sala
    * vem da lista de propostas da empresa (/Proposal/ProposalSearch), pelo número do processo.
    */
-  async joinAuctionRoom({ pregao, lote }) {
+  async joinAuctionRoom({ pregao, lote, disputaEm = null }) {
+    this.disputaEm = disputaEm || this.disputaEm || null;
     if (this.perfil === 'representante') {
       throw new ErroAdaptador('Na BLL, a conta entrou como REPRESENTANTE LEGAL: para acompanhar e disputar, o perfil OPERADOR DE PARTICIPANTE do CNPJ precisa estar ativo (painel da BLL > Perfis / Gerenciar operadores).', 'conta_sem_operador');
     }
@@ -215,15 +272,17 @@ export class BllAdapter extends AdaptadorPorSeletores {
     if (!p) throw new ErroAdaptador('O navegador do robô não está aberto.', 'sem_navegador');
     await this.fecharAvisos();
     const alvo = normalizarProcesso(pregao);
-    await p.goto(`${this.sel.urlBase}/Proposal/ProposalSearch`);
-    await p.locator('table tbody tr').first().waitFor({ state: 'attached', timeout: 20_000 }).catch(() => {});
+    this.etapa = 'abrir sala';
+    await this.irPara(`${this.sel.urlBase}/Proposal/ProposalSearch`);
+    await p.locator('table tbody tr').first().waitFor({ state: 'attached', timeout: 60_000 }).catch(() => {});
     const linhas = await p.$$eval('table tbody tr', (trs) => trs.map((tr) => ({
       texto: tr.innerText.replace(/\s+/g, ' '), href: tr.querySelector('a[href*="BatchList"]')?.getAttribute('href') || null,
     }))).catch(() => []);
     const achada = linhas.find((l) => l.href && (l.texto.match(/\d+\s*\/\s*\d{4}/g) || []).some((n) => normalizarProcesso(n) === alvo));
     if (!achada) throw new ErroAdaptador(`Não achei o processo ${pregao} nas propostas da empresa na BLL (a sala só aparece para quem tem proposta).`, 'sala');
-    await p.goto(new URL(achada.href, this.sel.urlBase).toString());
-    await p.waitForSelector(this.sel.sala.pronta).catch(() => {
+    // CNPJ da conta: a lista de propostas é SÓ da empresa logada; a linha do processo traz o CNPJ?
+    if (this.cnpjEsperado && achada.texto.replace(/\D/g, '').includes(String(this.cnpjEsperado).replace(/\D/g, ''))) this.cnpjConfirmado = true;
+    await this.irPara(new URL(achada.href, this.sel.urlBase).toString(), this.sel.sala.pronta).catch(() => {
       throw new ErroAdaptador(`A sala do processo ${pregao} não carregou na BLL.`, 'sala');
     });
     // Trava: a sala aberta é mesmo a do processo pedido?
@@ -233,6 +292,20 @@ export class BllAdapter extends AdaptadorPorSeletores {
       throw new ErroAdaptador(`A sala aberta mostra o processo ${mostrado || '?'}, não o ${pregao}. Nada foi enviado.`, 'sala');
     }
     this.loteAlvo = lote ?? null;
+  }
+
+  /**
+   * A conta logada é da empresa esperada? Ordem: linha do perfil escolhido (modal da BLL),
+   * lista de propostas da empresa (joinAuctionRoom) e, por fim, a página atual.
+   */
+  async conferirConta(cnpj) {
+    if (!cnpj) return 'ausente';
+    if (this.linhaPerfil) {
+      const r = cnpjNaPagina(this.linhaPerfil, cnpj);
+      if (r !== 'ausente') return r;
+    }
+    if (this.cnpjConfirmado) return 'ok';
+    return super.conferirConta(cnpj);
   }
 
   exigirSala() {
@@ -279,6 +352,10 @@ export class BllAdapter extends AdaptadorPorSeletores {
     const l = this.sel.lance;
     const p = this.pagina;
     const lote = this.loteAlvo ?? '1';
+    // ANTES do lance: a sala tem de estar lida AGORA, com o lote na tela e em fase de lances.
+    const antes = await this.lerSala().catch((e) => { throw new ErroAdaptador(`Não consegui ler a sala antes do lance (${e.message}). Lance não enviado.`, 'lance'); });
+    if (!antes.lote || String(antes.lote.lote) !== String(lote)) throw new ErroAdaptador(`O lote ${lote} não está na tela da sala. Lance não enviado.`, 'lance');
+    if (!FASES_DE_LANCE_BLL.includes(antes.fase)) throw new ErroAdaptador(`A fase do lote ${lote} é "${antes.faseTexto || 'desconhecida'}": não aceita lance agora. Lance não enviado.`, 'lance');
     const campo = p.locator(l.campo).first();
     if (!(await campo.isVisible().catch(() => false))) {
       await p.locator(`tr#row${lote} ${s.abrirLote}`).first().click();
@@ -304,7 +381,14 @@ export class BllAdapter extends AdaptadorPorSeletores {
       p.waitForSelector(l.erro, { state: 'visible', timeout: 15_000 }).then(() => 'erro'),
       p.waitForSelector(l.aviso, { state: 'visible', timeout: 15_000 }).then(() => 'aviso'),
     ]).catch(() => 'tempo');
-    if (r === 'ok') return;
+    if (r === 'ok') {
+      // DEPOIS do lance: relê a sala e confere se o nosso lance apareceu (ranking do modal).
+      const depois = await this.lerSala().catch(() => null);
+      const nosso = depois?.lances?.find((x) => x.nosso && Math.round(x.valor * 100) <= Math.round(Number(valor) * 100));
+      this.ultimoLanceConferido = !!nosso;
+      if (!nosso) this.log?.aviso?.(`BLL: o lance de ${texto} foi aceito, mas ainda não apareceu no ranking lido.`);
+      return { conferido: !!nosso };
+    }
     const seletor = r === 'erro' ? l.erro : l.aviso;
     const msg = r === 'tempo' ? '' : (await p.locator(seletor).first().innerText().catch(() => '')).replace(/\s+/g, ' ').trim();
     await this.fecharAvisos();
@@ -318,20 +402,32 @@ export class BllAdapter extends AdaptadorPorSeletores {
     let parado = false;
     let falhas = 0;
     let timer = null;
+    let avisoFechada = null;
     const ciclo = async () => {
       if (parado) return;
+      let espera = this.intervaloSegurancaMs;
       try {
         const sala = await this.lerSala();
         if (sala.recarregou) callback({ tipo: 'aviso', texto: 'A BLL parou de atualizar a sala; o robô recarregou a página (F5).' });
-        if (!sala.lotes.length) throw new Error('nenhum lote na tela');
-        falhas = 0;
-        novidade(sala);
+        const textoPagina = sala.lotes.length ? '' : await this.pagina.locator('body').innerText().catch(() => '');
+        const fechada = salaAindaFechada({ lotes: sala.lotes, textoPagina, disputaEm: this.disputaEm });
+        if (fechada.fechada) {
+          // Antes da disputa não é falha: avisa UMA vez e confere de novo com calma.
+          falhas = 0;
+          if (fechada.texto !== avisoFechada) { avisoFechada = fechada.texto; callback({ tipo: 'aguardando', texto: fechada.texto }); }
+          espera = Math.max(espera, fechada.proximaMs);
+        } else {
+          if (!sala.lotes.length) throw new Error('nenhum lote na tela');
+          if (avisoFechada) { avisoFechada = null; callback({ tipo: 'aviso', texto: 'A sala da BLL abriu: o robô passou a ler os lances.' }); }
+          falhas = 0;
+          novidade(sala);
+        }
       } catch (e) {
         falhas += 1;
         if (falhas >= 3) { callback({ tipo: 'queda', motivo: `A leitura da sala da BLL falhou ${falhas} vezes: ${e.message}` }); return; }
         callback({ tipo: 'erro', texto: e.message });
       }
-      if (!parado) timer = setTimeout(ciclo, this.intervaloSegurancaMs);
+      if (!parado) timer = setTimeout(ciclo, espera);
     };
     timer = setTimeout(ciclo, 0);
     return () => { parado = true; clearTimeout(timer); };
@@ -346,8 +442,8 @@ export class BllAdapter extends AdaptadorPorSeletores {
       throw new ErroAdaptador('Para ver as propostas na BLL, o perfil OPERADOR DE PARTICIPANTE precisa estar ativo.', 'conta_sem_operador');
     }
     const p = this.pagina;
-    await p.goto(`${this.sel.urlBase}/Proposal/ProposalSearch`);
-    await p.locator('table tbody tr').first().waitFor({ state: 'attached', timeout: 20_000 }).catch(() => {});
+    await this.irPara(`${this.sel.urlBase}/Proposal/ProposalSearch`);
+    await p.locator('table tbody tr').first().waitFor({ state: 'attached', timeout: 60_000 }).catch(() => {});
     await this.fecharAvisos();
     return p.$$eval('table tbody tr', (trs) => trs.map((tr) => [...tr.querySelectorAll('td')].map((td) => td.innerText.replace(/\s+/g, ' ').trim())));
   }
@@ -395,6 +491,7 @@ export class BllAdapter extends AdaptadorPorSeletores {
     let url;
     this.etapa = 'abrir processo';
     try { url = sp.url(linkProcesso); } catch (e) { throw new ErroAdaptador(e.message, 'proposta'); }
+    this.urlProposta = url;
     await this.irPara(url, sp.linhaItem).catch(() => {
       throw new ErroAdaptador('A tela de proposta da BLL não abriu (o processo pode não estar recebendo propostas, ou o link está errado).', 'proposta');
     });
@@ -469,27 +566,18 @@ export class BllAdapter extends AdaptadorPorSeletores {
       this.etapa = 'salvar';
       await p.locator(sp.salvar).click();
       salvou = true;
-      this.etapa = 'confirmar';
-      // A BLL responde com a confirmação (Não/Sim) ou com outra janela (erro/aviso): lê qual veio.
-      const resposta = await p.waitForFunction(() => {
-        const vis = (e) => { const r = e.getBoundingClientRect(); const cs = getComputedStyle(e); return r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none'; };
-        const caixas = [...document.querySelectorAll('.modal, .bootbox, .swal2-popup, [role=dialog], .jconfirm-box')].filter(vis);
-        for (const c of caixas) {
-          const sim = [...c.querySelectorAll('button')].find((b) => b.innerText.trim() === 'Sim' && vis(b));
-          if (sim) return { tipo: 'confirmar' };
-          const txt = c.innerText.replace(/\s+/g, ' ').trim();
-          if (txt) return { tipo: /salva/i.test(txt) ? 'salva' : 'mensagem', texto: txt.slice(0, 300) };
-        }
-        return null;
-      }, null, { timeout: 20_000, polling: 300 }).then((h) => h.jsonValue()).catch(() => null);
-      if (!resposta) throw new ErroAdaptador('A BLL não respondeu ao Salvar em 20 s. Confira a proposta no portal antes de tentar de novo (o robô não repete o envio).', 'proposta');
-      if (resposta.tipo === 'mensagem') throw new ErroAdaptador(`A BLL respondeu ao Salvar: "${resposta.texto}". Confira a proposta no portal antes de tentar de novo.`, 'proposta');
-      if (resposta.tipo === 'confirmar') {
-        await p.locator(sp.confirmar).filter({ visible: true }).first().click();
-        await p.locator(sp.sucesso).first().waitFor({ state: 'visible', timeout: 30_000 }).catch(() => {
-          throw new ErroAdaptador('A BLL não confirmou "Proposta Salva". Confira a proposta no portal antes de tentar de novo (o robô não repete o envio).', 'proposta');
-        });
+      // 1ª resposta: a janela "Ao salvar a proposta o licitante declara..." (Não/Sim). A pessoa já
+      // fez essa declaração no LicitaHub (número da proposta digitado + aviso), então o robô clica "Sim".
+      this.etapa = 'responder confirmação';
+      let resposta = await this.esperarRespostaDoSalvar();
+      if (resposta?.tipo === 'confirmar') {
+        await p.locator(sp.confirmar).first().click();
+        this.etapa = 'confirmar o salvamento';
+        resposta = await this.esperarRespostaDoSalvar({ ignorarConfirmacao: true });
       }
+      if (!resposta) throw new ErroAdaptador(`A BLL não respondeu na etapa "${this.etapa}" em ${SALVAR_MS / 1000} s. Confira a proposta no portal antes de tentar de novo (o robô não repete o envio).`, 'proposta');
+      if (resposta.tipo === 'confirmar') throw new ErroAdaptador('A janela de confirmação da BLL continuou aberta depois do "Sim". Confira a proposta no portal (o robô não repete o envio).', 'proposta');
+      if (resposta.tipo === 'mensagem') throw new ErroAdaptador(`A BLL respondeu ao Salvar: "${resposta.texto}". Confira a proposta no portal antes de tentar de novo.`, 'proposta');
       return { gravados: itens.length, cabecalho: this.cabecalhoProposta, anterior: atual.linhas.filter((l) => pedidos.has(l.id) && l.valor && !/^0+(,0+)?$/.test(l.valor)).map((l) => ({ lote: l.lote, valor: lerReais(l.valor), marca: l.marca, modelo: l.modelo })) };
     } catch (e) {
       const erro = await this.falhaNaEtapa(e);
@@ -498,12 +586,24 @@ export class BllAdapter extends AdaptadorPorSeletores {
     }
   }
 
-  /** Relê a proposta salva (recarregando a página): [{ numero, valor, marca, modelo }] + me. */
+  /** Espera a BLL responder ao Salvar (janela de confirmação, "Proposta Salva" ou outra mensagem). */
+  esperarRespostaDoSalvar({ ignorarConfirmacao = false } = {}) {
+    const sp = this.sel.proposta;
+    return this.pagina.waitForFunction(respostaDoSalvarNaPagina, { janela: sp.janelaConfirmacao, ignorarConfirmacao }, { timeout: SALVAR_MS, polling: 300 })
+      .then((h) => h.jsonValue()).catch(() => null);
+  }
+
+  /**
+   * Relê a proposta salva: [{ numero, valor, marca, modelo }] + me. Depois do "Proposta Salva" a
+   * BLL leva a página para /Base/ErrorView, por isso o robô ABRE de novo a proposta (só leitura).
+   */
   async lerPropostaCadastrada() {
     const sp = this.sel.proposta;
     const p = this.pagina;
-    await p.reload();
-    await p.locator(sp.linhaItem).first().waitFor({ state: 'attached', timeout: 30_000 });
+    this.etapa = 'conferir';
+    if (this.urlProposta) await this.irPara(this.urlProposta, sp.linhaItem);
+    else await p.reload();
+    await p.locator(sp.linhaItem).first().waitFor({ state: 'attached', timeout: 60_000 });
     const r = await p.evaluate((s) => ({
       me: !!document.querySelector(s.me)?.checked,
       itens: [...document.querySelectorAll(s.linhaItem)].map((tr) => ({

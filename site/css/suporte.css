@@ -38,3 +38,11 @@
 body:has(.robo-mini) .zap { display: none; }
 @media (max-width: 600px) { .zap { right: 16px; bottom: 16px; } .zap__botao { width: 52px; height: 52px; } }
 @media print { .zap { display: none !important; } }
+/* 04/12/2026: a caixa do .zap (grade com o painel fechado) podia ficar por cima de botões
+   vizinhos e "comer" o clique. Só o botão e o painel aberto recebem clique; com janela aberta
+   ou no Robô em tela estreita, o botão some. */
+.zap { pointer-events: none; }
+.zap > * { pointer-events: auto; }
+.zap > [hidden] { pointer-events: none; }
+body:has(.modal-fundo) .zap { display: none; }
+@media (max-width: 900px) { body:has(.robo-item) .zap { display: none; } }

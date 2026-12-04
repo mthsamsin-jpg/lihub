@@ -43,7 +43,11 @@ const itemDoBanco = (r) => ({
   reducaoTipo: r.reducao_tipo || 'minima', reducaoValor: num(r.reducao_valor),
   intervaloSeg: r.intervalo_seg ?? 20, nossoPorte: r.nosso_porte || 'demais', fugirEmpate: !!r.fugir_empate, quantidade: r.quantidade || 1,
   sniperSeg: r.sniper_seg ?? 0, margemMinPct: num(r.margem_min_pct), empresaId: r.empresa_id ?? null,
+  disputaEm: r.disputa_em ?? null,
 });
+
+/** Porte do Cadastro de Fornecedor -> porte do item do robô (LC 123). */
+export const porteDoItem = (porte) => ({ MEI: 'me', ME: 'me', EPP: 'epp' })[String(porte || '').toUpperCase()] || null;
 
 /**
  * @param {object} deps
@@ -163,7 +167,10 @@ export function criarGerenciador({
       const credencial = local ? null : await abrirSegredo(linhaCred, usuario.id, item.plataforma);
 
       const fornecedor = snapshotFornecedor(empresa, { situacaoCredencial: linhaCred.situacao || 'nao_testada', loginMascarado: linhaCred.login_mascarado || null });
-      await falhaBanco(admin.from('robo_itens').update({ pregao_ref: pregao, lote_ref: lote, empresa_id: empresa.id }).eq('id', item.id), 'Falha ao gravar o pregão no item');
+      // "Nós: ME/EPP" vem do porte da empresa cadastrada (antes ficava "Demais").
+      const porte = porteDoItem(empresa.porte);
+      if (porte) item.nossoPorte = porte;
+      await falhaBanco(admin.from('robo_itens').update({ pregao_ref: pregao, lote_ref: lote, empresa_id: empresa.id, ...(porte ? { nosso_porte: porte } : {}) }).eq('id', item.id), 'Falha ao gravar o pregão no item');
       const sessao = await falhaBanco(admin.from('robo_sessoes').insert({
         organizacao_id: item.organizacaoId, robo_item_id: item.id, user_id: usuario.id, portal: item.plataforma,
         pregao_ref: pregao, lote_ref: lote, modo, empresa_id: empresa.id, empresa_snapshot: fornecedor,

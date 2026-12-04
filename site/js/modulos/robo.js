@@ -256,7 +256,9 @@ LH.vistas = LH.vistas || {};
       let feedTodos = false;
       let soMeu = false; // "Só o que me envolve": mensagens que citam a nossa empresa (lidas ou não)
       const meEnvolve = (m) => !!triagem?.triar(m)?.motivo.regra;
-      const noFeed = (m) => (feedTodos || !m.itemId || m.itemId === foco) && (!soMeu || meEnvolve(m));
+      // Sem item selecionado, mostra tudo (antes escondia as mensagens de todos os itens e o
+      // contador "3 avisos" não batia com o painel vazio).
+      const noFeed = (m) => (feedTodos || !foco || !m.itemId || m.itemId === foco) && (!soMeu || meEnvolve(m));
       const feedVazio = () => `<li class="robo-chat__vazio">${soMeu ? 'Nenhuma mensagem cita a sua empresa por enquanto.' : feedTodos || !foco
         ?'As mensagens oficiais e os lances aparecem aqui quando um robô estiver ativo.'
         : 'Os lances da praça deste item aparecem aqui assim que o robô for iniciado.'}</li>`;

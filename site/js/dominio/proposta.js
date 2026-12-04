@@ -71,6 +71,9 @@ window.LH = window.LH || {};
       disputaEm: disputaIso(cab.abertura, cab.hora),
       empresaId: proposta.empresaId || proposta.extras?.empresa?.id || null,
     };
+    // Porte da empresa proponente -> "Nós" do robô (LC 123). Sem porte no cadastro, não mexe.
+    const porteEmpresa = ({ MEI: 'me', ME: 'me', EPP: 'epp', DEMAIS: 'demais' })[String(proposta.extras?.empresa?.porte || proposta.empresa?.porte || '').toUpperCase()];
+    if (porteEmpresa) comuns.nossoPorte = porteEmpresa;
     const lic = proposta.licitacaoId != null && proposta.licitacaoId !== '' ? Number(proposta.licitacaoId) : null;
     const plano = { criar: [], atualizar: [], erros: [] };
     for (const i of proposta.itens || []) {

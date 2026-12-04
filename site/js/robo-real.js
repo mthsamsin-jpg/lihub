@@ -306,7 +306,7 @@ window.LH = window.LH || {};
             : 'O acompanhamento ao vivo deste portal ainda não foi liberado: a sala de disputa está sendo mapeada. Enquanto isso, teste o login no cofre e use a <b>Sala Simulada</b>.'} Nenhum lance é enviado.</span></p>`}
           <label class="campo"><span class="campo__rotulo">Empresa (Cadastro de Fornecedor)</span><select name="empresa" required>
             <option value="">Escolha a empresa...</option>
-            ${empresas.map((e) => `<option value="${esc(e.id)}"${String(e.id) === String(empresaSel) ? ' selected' : ''}>${esc(e.razao)} · ${esc(e.cnpj)}</option>`).join('')}
+            ${empresas.map((e) => `<option value="${esc(e.id)}"${(String(e.id) === String(empresaSel) || (!empresaSel && empresas.length === 1)) ? ' selected' : ''}>${esc(e.razao)} · ${esc(e.cnpj)}</option>`).join('')}
           </select></label>
           <div class="form__linha">
             <label class="campo"><span class="campo__rotulo">Nº do pregão / processo no portal</span><input name="pregao" required maxlength="120" value="${esc(i.pregaoRef || '')}" placeholder="ex.: 90012/2026"></label>

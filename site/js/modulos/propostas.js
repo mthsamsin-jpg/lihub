@@ -485,7 +485,7 @@ LH.vistas = LH.vistas || {};
         let robos;
         try { robos = await LH.roboAoVivo.carregar(); } catch (erro) { LH.aviso(erro.message, 'perigo'); return; }
         // Os portais do Gerador são os mesmos aceitos pelo robô; sem portal escolhido, Comprasnet.
-        const plano = DP.planoEnvioRobo(d, robos, { plataforma: plataforma || 'comprasnet', margemPct });
+        const plano = DP.planoEnvioRobo({ ...d, empresa: { porte: empresaForm()?.porte || null } }, robos, { plataforma: plataforma || 'comprasnet', margemPct });
         if (!plano.criar.length && !plano.atualizar.length) {
           LH.aviso(plano.erros.length ? `Nada para enviar: ${plano.erros.map((e) => `item ${e.numero} ${e.motivo}`).join('; ')}.` : 'Inclua os itens com valor unitário primeiro.', 'alerta', 9000);
           return;

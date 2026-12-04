@@ -1617,6 +1617,8 @@ li.item--termo { box-shadow: inset 3px 0 0 #facc15; border-radius: 8px; }
 /* Guia "falta o seu login" do modo real (robô). */
 .robo-guia { margin-bottom: 12px; border-left: 4px solid #f59e0b; }
 .robo-guia ol { margin: 8px 0 0; padding-left: 20px; display: grid; gap: 6px; }
+.robo-guia > b svg, .robo-guia b svg, .robo-checklist svg, .cofre__checklist svg { width: 16px; height: 16px; flex: none; vertical-align: -3px; }
+.robo-checklist { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 4px; }
 /* O botão flutuante do WhatsApp (.zap, 56px no canto) cobria os botões do fim do painel do robô: espaço no fim.
    (Sem z-index aqui: acima de 80 o painel passava por cima das janelas, .modal-fundo.) */
 .robo-chat.robo-chat--col { padding-bottom: 84px; }
