@@ -122,7 +122,9 @@ function lerLotesNaPagina(s) {
 }
 
 /** Quanto o robô espera a BLL responder a cada passo do Salvar. */
-export const SALVAR_MS = 60_000;
+export const SALVAR_MS = 90_000;
+/** De quanto em quanto tempo o robô olha a resposta da BLL depois do Salvar. */
+export const OLHAR_MS = 1_000;
 /** Fases do LicitaHub em que a BLL aceita lance. */
 export const FASES_DE_LANCE_BLL = ['aberta', 'prorrogacao', 'desempate'];
 
@@ -135,20 +137,27 @@ export const FASES_DE_LANCE_BLL = ['aberta', 'prorrogacao', 'desempate'];
 export function respostaDoSalvarNaPagina({ janela, ignorarConfirmacao }) {
   const vis = (e) => { if (!e) return false; const r = e.getBoundingClientRect(); const cs = getComputedStyle(e); return r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none'; };
   const limpar = (t) => String(t || '').replace(/\s+/g, ' ').replace(/×/g, '').trim();
+  // "Carregando", "Aguarde", "Processando": a BLL ainda está trabalhando. NÃO é resposta.
+  const ocupado = (t) => /^(carregando|aguarde|processando|salvando|enviando)\b[\s.…]*$/i.test(t) || (t.length < 40 && /carregando|aguarde|processando/i.test(t));
   if (/ErrorView/i.test(location.href) && /Proposta(%20|\+|\s)Salva/i.test(decodeURIComponent(location.href))) return { tipo: 'salva' };
   if (!ignorarConfirmacao) {
     for (const c of document.querySelectorAll(janela || '.overlay .popup')) {
       if (vis(c) && [...c.querySelectorAll('button')].some((b) => limpar(b.innerText) === 'Sim' && vis(b))) return { tipo: 'confirmar' };
     }
   }
-  const caixas = [...document.querySelectorAll('#infoModal, #errorModal, #warningModal, .modal.show, .bootbox, .swal2-popup')].filter(vis);
+  const caixas = [...document.querySelectorAll('#infoModal, #errorModal, #warningModal, .modal.show, .bootbox, .swal2-popup, .overlay .popup')].filter(vis);
+  let carregando = false;
+  let mensagem = null;
   for (const c of caixas) {
     const txt = limpar(c.innerText);
     if (!txt) continue;
     if (/proposta salva/i.test(txt)) return { tipo: 'salva' };
-    return { tipo: 'mensagem', texto: txt.slice(0, 300) };
+    if (ocupado(txt)) { carregando = true; continue; }
+    if (/ao salvar a proposta o licitante declara/i.test(txt)) continue; // a declaração que já foi respondida
+    mensagem = mensagem || txt.slice(0, 300);
   }
-  return null;
+  if (mensagem) return { tipo: 'mensagem', texto: mensagem };
+  return carregando ? { tipo: 'carregando' } : null;
 }
 
 /** Texto da página da sala que indica que a disputa ainda não abriu. */
@@ -568,17 +577,19 @@ export class BllAdapter extends AdaptadorPorSeletores {
       salvou = true;
       // 1ª resposta: a janela "Ao salvar a proposta o licitante declara..." (Não/Sim). A pessoa já
       // fez essa declaração no LicitaHub (número da proposta digitado + aviso), então o robô clica "Sim".
-      this.etapa = 'responder confirmação';
+      this.etapa = 'responder declaração';
       let resposta = await this.esperarRespostaDoSalvar();
-      if (resposta?.tipo === 'confirmar') {
+      if (resposta.tipo === 'confirmar') {
         await p.locator(sp.confirmar).first().click();
-        this.etapa = 'confirmar o salvamento';
+        this.etapa = 'aguardando a BLL';
         resposta = await this.esperarRespostaDoSalvar({ ignorarConfirmacao: true });
       }
-      if (!resposta) throw new ErroAdaptador(`A BLL não respondeu na etapa "${this.etapa}" em ${SALVAR_MS / 1000} s. Confira a proposta no portal antes de tentar de novo (o robô não repete o envio).`, 'proposta');
-      if (resposta.tipo === 'confirmar') throw new ErroAdaptador('A janela de confirmação da BLL continuou aberta depois do "Sim". Confira a proposta no portal (o robô não repete o envio).', 'proposta');
-      if (resposta.tipo === 'mensagem') throw new ErroAdaptador(`A BLL respondeu ao Salvar: "${resposta.texto}". Confira a proposta no portal antes de tentar de novo.`, 'proposta');
-      return { gravados: itens.length, cabecalho: this.cabecalhoProposta, anterior: atual.linhas.filter((l) => pedidos.has(l.id) && l.valor && !/^0+(,0+)?$/.test(l.valor)).map((l) => ({ lote: l.lote, valor: lerReais(l.valor), marca: l.marca, modelo: l.modelo })) };
+      if (resposta.tipo === 'mensagem') throw new ErroAdaptador(`A BLL respondeu ao Salvar: "${resposta.texto}". NÃO reenvie: confira a proposta no portal.`, 'proposta');
+      if (resposta.tipo === 'confirmar') throw new ErroAdaptador('A janela de declaração da BLL continuou aberta depois do "Sim". NÃO reenvie: confira a proposta no portal.', 'proposta');
+      // 'salva' = a BLL disse "Proposta Salva"; senão ('sumiu' / 'sem_resposta') quem decide é a RELEITURA.
+      const confirmacao = resposta.tipo === 'salva' ? 'bll' : 'releitura';
+      this.log?.info?.(`BLL: resposta ao Salvar = ${resposta.tipo}${resposta.carregando ? ' (ainda carregando)' : ''}.`);
+      return { confirmacao, resposta: resposta.tipo, gravados: itens.length, cabecalho: this.cabecalhoProposta, anterior: atual.linhas.filter((l) => pedidos.has(l.id) && l.valor && !/^0+(,0+)?$/.test(l.valor)).map((l) => ({ lote: l.lote, valor: lerReais(l.valor), marca: l.marca, modelo: l.modelo })) };
     } catch (e) {
       const erro = await this.falhaNaEtapa(e);
       erro.depoisDoSalvar = salvou;
@@ -586,11 +597,28 @@ export class BllAdapter extends AdaptadorPorSeletores {
     }
   }
 
-  /** Espera a BLL responder ao Salvar (janela de confirmação, "Proposta Salva" ou outra mensagem). */
-  esperarRespostaDoSalvar({ ignorarConfirmacao = false } = {}) {
+  /**
+   * Espera a BLL responder ao Salvar, olhando a página a cada 1 s por até 90 s.
+   * "Carregando" = continua esperando. Devolve:
+   *   { tipo: 'confirmar' | 'salva' | 'mensagem', texto? }  resposta da BLL
+   *   { tipo: 'sumiu' }       o "Carregando" sumiu sem mensagem (segue para a conferência)
+   *   { tipo: 'sem_resposta', carregando }  esgotou o tempo
+   */
+  async esperarRespostaDoSalvar({ ignorarConfirmacao = false } = {}) {
     const sp = this.sel.proposta;
-    return this.pagina.waitForFunction(respostaDoSalvarNaPagina, { janela: sp.janelaConfirmacao, ignorarConfirmacao }, { timeout: SALVAR_MS, polling: 300 })
-      .then((h) => h.jsonValue()).catch(() => null);
+    const dormir = this.dormir || ((ms) => new Promise((r) => { setTimeout(r, ms); }));
+    const agora = this.relogio || Date.now;
+    const fim = agora() + (this.salvarMs ?? SALVAR_MS);
+    let carregou = false;
+    for (;;) {
+      // Durante a navegação para /Base/ErrorView o evaluate falha: trata como "ainda nada".
+      const r = await this.pagina.evaluate(respostaDoSalvarNaPagina, { janela: sp.janelaConfirmacao, ignorarConfirmacao }).catch(() => null);
+      if (r?.tipo === 'carregando') carregou = true;
+      else if (r) return r;
+      else if (carregou) return { tipo: 'sumiu' };
+      if (agora() >= fim) return { tipo: 'sem_resposta', carregando: carregou };
+      await dormir(this.olharMs ?? OLHAR_MS);
+    }
   }
 
   /**

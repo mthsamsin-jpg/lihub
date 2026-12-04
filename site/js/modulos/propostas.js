@@ -648,8 +648,22 @@ LH.vistas = LH.vistas || {};
               ? { portal: 'bll', modo, confirmacao: janela.querySelector('[data-envio-confirmacao]')?.value || '', link_processo: janela.querySelector('[data-envio-link]')?.value || '',
                 ...(janela.querySelector('[name="envio-me"]:checked') ? { me: janela.querySelector('[name="envio-me"]:checked').value === 'sim' } : {}) }
               : { portal: 'bll', modo, ...(defeitos ? { defeitos } : {}) };
-            const r = await LH.nuvem.api(`/api/propostas/${atual.id}/enviar`, { metodo: 'POST', corpo, limiteMs: modo === 'real' ? 180_000 : 60_000 });
-            caixa.innerHTML = (r.modo === 'real' ? `<p class="nota">${icone('check')} <span><b>Proposta salva na BLL.</b> ${esc(r.processo || '')} · Enquadramento gravado: ${r.me ? 'ME/EPP' : 'outro'}${r.meOk ? '' : ' <b>(diferente do pedido: confira no portal)</b>'}${r.anterior?.length ? `<br>Substituiu a proposta que já existia em: ${r.anterior.map((x) => `lote ${esc(x.lote)} (R$ ${esc(String(x.valor).replace('.', ','))})`).join(', ')}.` : ''}</span></p>` : '') + resultadoHtml(r.preparado, r.conferencia);
+            // Envio real: mostra a etapa ao vivo (login, abrir processo, ..., aguardando a BLL, conferir).
+            let andamento = null;
+            if (modo === 'real') {
+              const ETAPAS_TELA = ['login', 'abrir processo', 'localizar lote', 'preencher', 'salvar', 'responder declaração', 'aguardando a BLL', 'conferir'];
+              const NOMES = { login: 'Entrando na BLL', 'abrir processo': 'Abrindo o processo', 'localizar lote': 'Localizando o lote', preencher: 'Preenchendo', salvar: 'Salvando', 'responder declaração': 'Respondendo a declaração', 'aguardando a BLL': 'Aguardando a BLL', conferir: 'Conferindo o que ficou gravado' };
+              const desenhar = (a) => {
+                const atualIdx = ETAPAS_TELA.indexOf(a?.etapa);
+                caixa.innerHTML = `<div class="envio-etapas" role="status" aria-live="polite"><b>${esc(NOMES[a?.etapa] || 'Abrindo o navegador do robô')}...</b>${a?.segundos != null ? ` <span class="fraco">${a.segundos} s</span>` : ''}<ol>${ETAPAS_TELA.map((k, n) => `<li class="${n < atualIdx ? 'feito' : n === atualIdx ? 'agora' : ''}">${n < atualIdx ? '✓' : n === atualIdx ? '▸' : '·'} ${esc(NOMES[k])}</li>`).join('')}</ol></div>`;
+              };
+              desenhar(null);
+              andamento = setInterval(() => { LH.nuvem.api(`/api/propostas/${atual.id}/envio-andamento`).then((a) => { if (andamento && a?.etapa) desenhar(a); }).catch(() => {}); }, 1500);
+            }
+            let r;
+            try { r = await LH.nuvem.api(`/api/propostas/${atual.id}/enviar`, { metodo: 'POST', corpo, limiteMs: modo === 'real' ? 300_000 : 60_000 }); } finally { clearInterval(andamento); andamento = null; }
+            const okReal = r.situacao === 'salva_conferida' || r.situacao === 'salva_pela_releitura';
+            caixa.innerHTML = (r.modo === 'real' ? `<p class="${okReal ? 'nota' : 'nota nota--alerta'}">${icone(okReal ? 'check' : 'alerta')} <span><b>${esc(r.titulo || 'Proposta salva na BLL.')}</b> ${esc(r.processo || '')} · Enquadramento gravado: ${r.me ? 'ME/EPP' : 'outro'}${r.meOk ? '' : ' <b>(diferente do pedido: confira no portal)</b>'}${(r.substituicao || []).map((s) => `<br>${esc(s.texto)}`).join('')}</span></p>` : '') + resultadoHtml(r.preparado, r.conferencia);
           } catch (erro) {
             caixa.innerHTML = erro.dados?.etapa !== undefined && erro.dados?.erro ? falhaHtml(erro.dados) : erro.dados?.bloqueios ? resultadoHtml({ bloqueios: erro.dados.bloqueios })
               : erro.dados?.motivos ? `<div class="nota nota--alerta">${icone('cadeado')} <div><b>Envio real bloqueado:</b><ul>${erro.dados.motivos.map((m) => `<li>${esc(m)}</li>`).join('')}</ul></div></div>`

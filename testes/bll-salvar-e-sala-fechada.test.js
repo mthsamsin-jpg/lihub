@@ -30,14 +30,10 @@ function paginaProposta(respostas) {
     goto: async () => {}, reload: async () => {}, url: () => 'https://bllcompras.com/Proposal/Proposal?param1=x',
     locator: loc,
     screenshot: async () => Buffer.from('foto'),
-    evaluate: async (fn, arg) => (arg && arg.linhaItem
-      ? { me: null, linhas: [{ id: 'batchItemProp2', lote: '2', valor: '', marca: '', modelo: '' }] }
-      : undefined),
-    waitForFunction: async (fn) => {
-      assert.equal(fn, respostaDoSalvarNaPagina);
-      const r = respostas.shift();
-      if (r === undefined) throw new Error('Timeout 60000ms exceeded');
-      return { jsonValue: async () => r };
+    // A cada olhada (1 s) a BLL "mostra" a próxima resposta da lista; acabou a lista = nada na tela.
+    evaluate: async (fn, arg) => {
+      if (fn === respostaDoSalvarNaPagina) return respostas.length ? respostas.shift() : null;
+      return arg && arg.linhaItem ? { me: null, linhas: [{ id: 'batchItemProp2', lote: '2', valor: '', marca: '', modelo: '' }] } : undefined;
     },
   };
 }
@@ -45,8 +41,14 @@ function paginaProposta(respostas) {
 function adaptador(pagina) {
   const a = new BllAdapter({ credencial: { login: 'x', senha: '1' }, log: { info() {}, aviso() {}, erro() {} } });
   a.pagina = pagina;
+  // Relógio falso: cada "dormir" anda o tempo (o teste não espera 90 s de verdade).
+  a.agoraMs = 0;
+  a.relogio = () => a.agoraMs;
+  a.dormir = async (ms) => { a.agoraMs += ms; };
   return a;
 }
+const CARREGANDO = { tipo: 'carregando' };
+const vezes = (n, x) => Array.from({ length: n }, () => x);
 
 test('BLL Salvar: responde "Sim" na janela de confirmação e só então espera "Proposta Salva"', async () => {
   const p = paginaProposta([{ tipo: 'confirmar' }, { tipo: 'salva' }]);
@@ -59,21 +61,43 @@ test('BLL Salvar: responde "Sim" na janela de confirmação e só então espera 
   assert.ok(p.cliques.includes(`check ${sp.me}`), 'ME/EPP declarado');
 });
 
-test('BLL Salvar: sem resposta depois do "Sim", para na etapa certa e NÃO repete o envio', async () => {
-  const p = paginaProposta([{ tipo: 'confirmar' }]);
-  await assert.rejects(adaptador(p).cadastrarProposta({ itens: [ITEM], linkProcesso: LINK, me: true }), (e) => {
-    assert.equal(e.etapa, 'confirmar o salvamento');
-    assert.equal(e.depoisDoSalvar, true);
-    assert.match(e.message, /não repete o envio/);
-    assert.ok(e.captura, 'foto da tela do servidor');
-    return true;
-  });
+test('BLL Salvar: "Carregando" é ESPERA: aguarda de 10 a 40 s até "Proposta Salva"', async () => {
+  for (const s of [10, 25, 40]) {
+    const p = paginaProposta([{ tipo: 'confirmar' }, ...vezes(s, CARREGANDO), { tipo: 'salva' }]);
+    const a = adaptador(p);
+    const r = await a.cadastrarProposta({ itens: [ITEM], linkProcesso: LINK, me: true });
+    assert.equal(r.confirmacao, 'bll', `${s} s`);
+    assert.equal(a.agoraMs, s * 1000, 'olhou a cada 1 s');
+    assert.equal(p.cliques.filter((c) => c === sp.salvar).length, 1);
+  }
+});
+
+test('BLL Salvar: "Carregando" some sem mensagem = segue para a conferência pela releitura', async () => {
+  const p = paginaProposta([{ tipo: 'confirmar' }, ...vezes(5, CARREGANDO)]);
+  const r = await adaptador(p).cadastrarProposta({ itens: [ITEM], linkProcesso: LINK, me: true });
+  assert.equal(r.confirmacao, 'releitura');
+  assert.equal(r.resposta, 'sumiu');
+});
+
+test('BLL Salvar: nada responde em 90 s = devolve para a releitura decidir, SEM repetir o Salvar', async () => {
+  const p = paginaProposta([{ tipo: 'confirmar' }, ...vezes(200, CARREGANDO)]);
+  const a = adaptador(p);
+  const r = await a.cadastrarProposta({ itens: [ITEM], linkProcesso: LINK, me: true });
+  assert.equal(r.resposta, 'sem_resposta');
+  assert.equal(r.confirmacao, 'releitura');
+  assert.equal(a.agoraMs, 90_000);
   assert.equal(p.cliques.filter((c) => c === sp.salvar).length, 1);
 });
 
-test('BLL Salvar: mensagem de erro da BLL vira erro claro (e não tenta de novo)', async () => {
-  const p = paginaProposta([{ tipo: 'confirmar' }, { tipo: 'mensagem', texto: 'Prazo de envio encerrado' }]);
-  await assert.rejects(adaptador(p).cadastrarProposta({ itens: [ITEM], linkProcesso: LINK, me: false }), /Prazo de envio encerrado/);
+test('BLL Salvar: mensagem de erro da BLL vira erro claro com "NÃO reenvie" (e não tenta de novo)', async () => {
+  const p = paginaProposta([{ tipo: 'confirmar' }, CARREGANDO, { tipo: 'mensagem', texto: 'Prazo de envio encerrado' }]);
+  await assert.rejects(adaptador(p).cadastrarProposta({ itens: [ITEM], linkProcesso: LINK, me: false }), (e) => {
+    assert.match(e.message, /Prazo de envio encerrado.*NÃO reenvie/);
+    assert.equal(e.etapa, 'aguardando a BLL');
+    assert.equal(e.depoisDoSalvar, true);
+    assert.ok(e.captura);
+    return true;
+  });
   assert.equal(p.cliques.filter((c) => c === sp.salvar).length, 1);
 });
 
@@ -104,6 +128,9 @@ test('BLL Salvar: a função da página reconhece confirmação, "Proposta Salva
   assert.deepEqual(comDom({ href: 'https://bllcompras.com/Base/ErrorView?model=Proposta%20Salva' }, () => respostaDoSalvarNaPagina({})), { tipo: 'salva' });
   assert.equal(comDom({ info: 'Valor inválido' }, () => respostaDoSalvarNaPagina({})).tipo, 'mensagem');
   assert.equal(comDom({}, () => respostaDoSalvarNaPagina({})), null);
+  // O popup "Carregando" da BLL NÃO é resposta (era o erro do teste real de 04/12, 13:34).
+  assert.deepEqual(comDom({ info: 'Carregando' }, () => respostaDoSalvarNaPagina({})), { tipo: 'carregando' });
+  assert.deepEqual(comDom({ info: 'Aguarde...' }, () => respostaDoSalvarNaPagina({})), { tipo: 'carregando' });
 });
 
 // ---------------- Sala ainda não aberta ----------------

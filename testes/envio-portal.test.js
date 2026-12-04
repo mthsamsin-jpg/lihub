@@ -134,11 +134,12 @@ test('API: pendências bloqueiam (422) antes de qualquer envio', async () => {
 });
 
 // Robô FALSO da BLL: grava o que recebeu e devolve na leitura (nenhum portal é acessado).
-function roboFalso({ falhar = null, me = true } = {}) {
+function roboFalso({ falhar = null, me = true, confirmacao = 'bll', gravado = 'igual', anterior = [] } = {}) {
   const r = { chamadas: [], fechado: false, meGravado: null,
     async abrir() { r.chamadas.push('abrir'); }, async login() { r.chamadas.push('login'); },
-    async cadastrarProposta(d) { r.chamadas.push('cadastrar'); r.dados = d; if (falhar) throw Object.assign(new Error(falhar), { codigo: 'proposta' }); return { gravados: d.itens.length, cabecalho: 'PROMOTOR: TESTE' }; },
-    async lerPropostaCadastrada() { r.meGravado = me; return r.dados.itens.map((i) => ({ numero: i.numero, valor: i.valorUnidades / 100, marca: i.marca, modelo: i.modelo })); },
+    async cadastrarProposta(d) { r.chamadas.push('cadastrar'); r.dados = d; if (falhar) throw Object.assign(new Error(falhar), { codigo: 'proposta' }); return { confirmacao, resposta: confirmacao === 'bll' ? 'salva' : 'sumiu', gravados: d.itens.length, cabecalho: 'PROMOTOR: TESTE', anterior }; },
+    async lerPropostaCadastrada() { r.chamadas.push('reler'); r.meGravado = me; return gravado === 'nada' ? [] : r.dados.itens.map((i) => ({ numero: i.lote ?? i.numero, valor: i.valorUnidades / 100, marca: i.marca, modelo: i.modelo })); },
+    async capturar() { return 'FOTO'; },
     async close() { r.fechado = true; } };
   return r;
 }
@@ -178,7 +179,7 @@ test('API real: envia pela BLL, relê e confere campo a campo', async () => {
   assert.equal(j.modo, 'real');
   assert.equal(j.conferencia.ok, true);
   assert.equal(j.meOk, true);
-  assert.deepEqual(robo.chamadas, ['abrir', 'login', 'cadastrar']);
+  assert.deepEqual(robo.chamadas, ['abrir', 'login', 'cadastrar', 'reler']);
   assert.equal(robo.dados.me, true);
   assert.equal(robo.dados.linkProcesso, REAL.link_processo);
   assert.equal(robo.fechado, true);
@@ -256,4 +257,36 @@ test('API pré-checagem: entra, lê o processo e os lotes, sem salvar nada', asy
   assert.equal(j.lotes[0].existente.valor, 1.2);
   assert.ok(!robo.chamadas.includes('cadastrar'));
   assert.equal(robo.fechado, true);
+});
+
+test('API real: "Carregando" sem resposta final, mas a releitura bate = "Salvou (confirmado pela releitura)"', async () => {
+  const robo = roboFalso({ confirmacao: 'releitura' });
+  const { pedir } = appFalso({ ...BASE, robo, credencial: { id: 'c', segredo_cifrado: 'x', situacao: 'credencial_ok' } });
+  const res = await pedir(ID, REAL); const r = { status: res.status, corpo: await res.json() };
+  assert.equal(r.status, 200);
+  assert.equal(r.corpo.situacao, 'salva_pela_releitura');
+  assert.match(r.corpo.titulo, /confirmado pela releitura/);
+  assert.equal(robo.chamadas.filter((c) => c === 'cadastrar').length, 1);
+});
+
+test('API real: "Proposta Salva" + releitura = "Proposta salva na BLL (conferida)" e diz se substituiu', async () => {
+  const robo = roboFalso({ anterior: [{ lote: '1', valor: 9.99, marca: 'X', modelo: 'Y' }] });
+  const { pedir } = appFalso({ ...BASE, robo, credencial: { id: 'c', segredo_cifrado: 'x', situacao: 'credencial_ok' } });
+  const res = await pedir(ID, REAL); const r = { status: res.status, corpo: await res.json() };
+  assert.equal(r.corpo.situacao, 'salva_conferida');
+  assert.match(r.corpo.titulo, /Proposta salva na BLL \(conferida\)/);
+  assert.ok(robo.chamadas.includes('reler'), 'sempre relê');
+  assert.equal(r.corpo.substituicao.length, 1);
+  assert.match(r.corpo.substituicao[0].texto, /Substituiu a proposta que já existia no lote 1/);
+});
+
+test('API real: nada confirma (sem resposta e releitura vazia) = erro "NÃO reenvie", sem repetir o Salvar', async () => {
+  const robo = roboFalso({ confirmacao: 'releitura', gravado: 'nada' });
+  const { pedir } = appFalso({ ...BASE, robo, credencial: { id: 'c', segredo_cifrado: 'x', situacao: 'credencial_ok' } });
+  const res = await pedir(ID, REAL); const r = { status: res.status, corpo: await res.json() };
+  assert.equal(r.status, 422);
+  assert.match(r.corpo.erro, /Não consegui confirmar\. NÃO reenvie\. Confira os lotes 1, 2 na BLL/);
+  assert.equal(r.corpo.depoisDoSalvar, true);
+  assert.equal(r.corpo.captura, 'FOTO');
+  assert.equal(robo.chamadas.filter((c) => c === 'cadastrar').length, 1);
 });

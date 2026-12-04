@@ -81,11 +81,16 @@ export function ligarEnvioProposta(app, {
     return { robo: fabricaAdaptador(portal, { credencial, carregarPlaywright, headless, executavel, log }) };
   };
   // Erro para a tela: frase simples + etapa + detalhe técnico (botão "Ver detalhes") + foto da tela.
-  const ETAPAS = { login: 'entrar na BLL', 'abrir processo': 'abrir o processo', 'localizar lote': 'localizar o lote', preencher: 'preencher a proposta', salvar: 'salvar', confirmar: 'confirmar o salvamento', conferir: 'conferir o que ficou gravado' };
+  const ETAPAS = {
+    abrir: 'abrir o navegador', login: 'entrar na BLL', 'abrir processo': 'abrir o processo', 'localizar lote': 'localizar o lote', preencher: 'preencher a proposta',
+    salvar: 'salvar', 'responder declaração': 'responder a declaração', 'aguardando a BLL': 'aguardar a BLL', confirmar: 'confirmar o salvamento', conferir: 'conferir o que ficou gravado',
+  };
+  // Andamento ao vivo do envio real (a tela pergunta a cada 1,5 s): proposta -> { robo, inicio }.
+  const andamentos = new Map();
   const falhaParaTela = (e, robo) => {
     const etapa = e?.etapa || robo?.etapa || null;
     return {
-      erro: `Parou na etapa "${ETAPAS[etapa] || etapa || 'desconhecida'}": ${e?.message || 'erro'}`,
+      erro: `Parou na etapa "${ETAPAS[etapa] || etapa || 'desconhecida'}": ${e?.message || 'erro'}${e?.depoisDoSalvar && !/NÃO reenvie/.test(e?.message || '') ? ' NÃO reenvie: confira a proposta na BLL.' : ''}`,
       codigo: e?.codigo || 'proposta', etapa,
       depoisDoSalvar: !!e?.depoisDoSalvar,
       detalhes: String(e?.detalhes || e?.stack || e?.message || '').slice(0, 4000),
@@ -128,6 +133,15 @@ export function ligarEnvioProposta(app, {
     }
   });
 
+  // Etapa atual do envio real desta proposta (só quem é da organização vê: o id é da proposta dela
+  // e o texto não tem dado sensível). Sem envio em andamento: { etapa: null }.
+  app.get('/api/propostas/:id/envio-andamento', (c) => {
+    const a = andamentos.get(c.req.param('id'));
+    if (!a || a.usuario !== c.get('usuario').id) return c.json({ etapa: null });
+    const etapa = a.robo.etapa || 'abrir';
+    return c.json({ etapa, texto: ETAPAS[etapa] || etapa, segundos: Math.round((Date.now() - a.inicio) / 1000) });
+  });
+
   app.get('/api/propostas/envio/estado', (c) => c.json({
     portais: { bll: { real: motivosBloqueioReal('bll', { ambiente }).length === 0, motivos: motivosBloqueioReal('bll', { ambiente }), regras: regrasDo('bll') } },
   }));
@@ -168,21 +182,45 @@ export function ligarEnvioProposta(app, {
       if (aberto.erro) return c.json(aberto.erro, 409);
       const { robo } = aberto;
       await registrar(usuario, proposta.organizacao_id, 'proposta_envio_real_inicio', { proposta: proposta.numero, portal: pedido.portal, itens: preparado.itens.length, me });
+      andamentos.set(id, { robo, usuario, inicio: Date.now() });
+      let r = null;
       try {
+        robo.etapa = 'abrir';
         await robo.abrir();
+        robo.etapa = 'login';
         await robo.login();
-        const r = await robo.cadastrarProposta({ itens: preparado.itens, regras, linkProcesso: link, me });
+        r = await robo.cadastrarProposta({ itens: preparado.itens, regras, linkProcesso: link, me });
+        // SEMPRE confere relendo a proposta na BLL (a resposta do popup sozinha não basta).
         robo.etapa = 'conferir';
         const lidos = paraNumeroDoItem(await robo.lerPropostaCadastrada(), preparado.itens);
         const conferencia = conferirCadastro(preparado.itens, lidos, regras);
         const meOk = robo.meGravado === me;
-        await registrar(usuario, proposta.organizacao_id, 'proposta_enviada_real', { proposta: proposta.numero, portal: pedido.portal, ok: conferencia.ok && meOk, itens: preparado.itens.length, processo: r.cabecalho });
-        return c.json({ modo: 'real', portal: pedido.portal, processo: r.cabecalho, anterior: r.anterior || [], me: robo.meGravado, meOk, preparado, lidos, conferencia });
+        const ok = conferencia.ok && meOk;
+        const lotes = preparado.itens.length > 1 ? `os lotes ${preparado.itens.map((i) => i.lote).join(', ')}` : `o lote ${preparado.itens[0]?.lote}`;
+        if (!ok && r.confirmacao !== 'bll') {
+          // Nem a BLL disse "Proposta Salva" nem a releitura bate: não dá para afirmar nada.
+          throw Object.assign(new Error(`Não consegui confirmar. NÃO reenvie. Confira ${lotes} na BLL.`), { etapa: 'conferir', depoisDoSalvar: true, codigo: 'nao_confirmado', detalhes: JSON.stringify({ resposta: r.resposta, conferencia, meGravado: robo.meGravado, me }, null, 1), captura: await robo.capturar?.() });
+        }
+        const situacao = !ok ? 'divergente' : r.confirmacao === 'bll' ? 'salva_conferida' : 'salva_pela_releitura';
+        const titulo = situacao === 'salva_conferida' ? 'Proposta salva na BLL (conferida).'
+          : situacao === 'salva_pela_releitura' ? 'Salvou (confirmado pela releitura).'
+            : 'A BLL disse "Proposta Salva", mas o que ficou gravado é diferente do enviado: confira no portal (NÃO reenvie sem conferir).';
+        // Lote que já tinha proposta da empresa: substituiu (gravado = enviado) ou manteve?
+        const substituicao = (r.anterior || []).map((a) => {
+          const item = preparado.itens.find((i) => String(i.lote) === String(a.lote));
+          const lido = lidos.find((l) => String(l.numero) === String(item?.numero));
+          const novo = lido && item && Math.round(Number(lido.valor) * 100) === item.valorUnidades;
+          return { lote: a.lote, anterior: a, substituiu: !!novo, texto: novo ? `Substituiu a proposta que já existia no lote ${a.lote}.` : `A proposta que já existia no lote ${a.lote} continua lá (não foi substituída).` };
+        });
+        await registrar(usuario, proposta.organizacao_id, 'proposta_enviada_real', { proposta: proposta.numero, portal: pedido.portal, ok, situacao, resposta: r.resposta, itens: preparado.itens.length, processo: r.cabecalho });
+        return c.json({ modo: 'real', portal: pedido.portal, situacao, titulo, processo: r.cabecalho, anterior: r.anterior || [], substituicao, me: robo.meGravado, meOk, preparado, lidos, conferencia });
       } catch (e) {
+        if (r && !e.depoisDoSalvar) e.depoisDoSalvar = true; // a falha veio na conferência, depois do Salvar
         const f = falhaParaTela(e, robo);
         await registrar(usuario, proposta.organizacao_id, 'proposta_envio_real_falhou', { proposta: proposta.numero, portal: pedido.portal, etapa: f.etapa, erro: e.message, depoisDoSalvar: f.depoisDoSalvar });
         return c.json(f, 422);
       } finally {
+        andamentos.delete(id);
         await robo.close().catch(() => {});
       }
     }
