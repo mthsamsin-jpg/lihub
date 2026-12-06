@@ -66,6 +66,28 @@ export function criarNavegadorRemoto({ carregarPlaywright = () => import('playwr
       return { ok: true };
     },
 
+    /**
+     * Parte 0: a sessão do login feito pela pessoa serve para o robô? Copia os cookies da
+     * janela aberta para um navegador NOVO (como o robô faria) e abre a área do fornecedor.
+     * Nada é gravado: a cópia vive só durante esta conferência.
+     */
+    async conferirSessao(url = 'https://cnetmobile.estaleiro.serpro.gov.br/comprasnet-web/seguro/fornecedor/compras') {
+      const p = exigir();
+      const estadoSessao = await p.context().storageState();
+      const { chromium } = await carregarPlaywright();
+      const nav = await chromium.launch({ headless: true, ...(executavel ? { executablePath: executavel } : {}) });
+      try {
+        const ctx = await nav.newContext({ storageState: estadoSessao, locale: 'pt-BR', timezoneId: 'America/Sao_Paulo' });
+        const pg = await ctx.newPage();
+        await pg.goto(url, { waitUntil: 'domcontentloaded', timeout: 40_000 }).catch(() => {});
+        await pg.waitForTimeout(5000);
+        const final = pg.url();
+        const texto = (await pg.locator('body').innerText().catch(() => '')).replace(/\d{3}\.?\d{3}\.?\d{3}-?\d{2}/g, '***').replace(/\s+/g, ' ').slice(0, 200);
+        const naLogin = /sso\.acesso\.gov\.br|loginPortal|acesso-nao-autorizado/i.test(final);
+        return { logado: !naLogin, url: final, titulo: await pg.title().catch(() => ''), texto, cookies: estadoSessao.cookies.length };
+      } finally { await nav.close().catch(() => {}); }
+    },
+
     fechar,
   };
 }

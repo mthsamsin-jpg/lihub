@@ -190,6 +190,7 @@ app.post('/api/adm/navegador/agir', soAdm(async (c) => {
   if (acao?.tipo === 'ir' && !urlPermitida(acao.url)) return c.json({ erro: 'Só endereços do Compras.gov.br / gov.br.' }, 400);
   return c.json(await navegadorRemoto.agir(acao || {}));
 }));
+app.post('/api/adm/navegador/conferir-sessao', soAdm(async (c) => c.json(await navegadorRemoto.conferirSessao())));
 app.post('/api/adm/navegador/fechar', soAdm(async (c) => { await navegadorRemoto.fechar(); return c.json({ ok: true }); }));
 
 // Disparo manual protegido: Authorization: Bearer <SCRAPER_ADMIN_TOKEN> ou sessão ADM.

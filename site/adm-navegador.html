@@ -25,6 +25,7 @@
   <p class="nota">Teste de viabilidade (Parte 0). Esta é a tela de um navegador <b>no servidor do LicitaHub</b>. Clique na imagem para focar e use o teclado normalmente: CPF, senha e a confirmação do gov.br são feitos por você. Nada do que você digita é gravado.</p>
   <div class="barra">
     <button class="primario" id="abrir">Abrir Compras.gov.br</button>
+    <button id="conferir">Conferir sessão (robô)</button>
     <button id="fechar">Fechar</button>
     <span id="url">—</span>
   </div>
@@ -60,6 +61,10 @@
   setInterval(atualizar, 800);
   const agir = (acao) => api('agir', acao).then(() => setTimeout(atualizar, 250)).catch((e) => { urlEl.textContent = e.message; });
   document.getElementById('abrir').onclick = async () => { urlEl.textContent = 'Abrindo...'; try { await api('abrir', {}); aberto = true; atualizar(); tela.focus(); } catch (e) { urlEl.textContent = e.message; } };
+  document.getElementById('conferir').onclick = async () => {
+    urlEl.textContent = 'Conferindo a sessão num navegador novo...';
+    try { const r = await (await api('conferir-sessao', {})).json(); urlEl.textContent = (r.logado ? 'SESSÃO OK para o robô: ' : 'Sessão NÃO serviu: ') + r.url + ' · ' + r.titulo + ' · ' + r.texto; } catch (e) { urlEl.textContent = e.message; }
+  };
   document.getElementById('fechar').onclick = async () => { await api('fechar', {}).catch(() => {}); aberto = false; tela.removeAttribute('src'); urlEl.textContent = 'Fechado.'; };
   tela.addEventListener('click', (ev) => {
     const r = tela.getBoundingClientRect();
