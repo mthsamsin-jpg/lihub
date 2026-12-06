@@ -18,6 +18,7 @@ import { ComprasnetAdapter } from './adaptadores/ComprasnetAdapter.js';
 const URL_BASE = (process.env.LICITAHUB_URL || 'https://usolicitahub.com.br').replace(/\/$/, '');
 const PORTA = Number(process.env.CHROME_ROBO_PORTA || 9333);
 const INTERVALO_MS = 3_000;
+const INTERVALO_LANCES_MS = 1_000; // dando lances: a sala é lida a cada segundo
 const ESPERA_LOGIN_MS = 10_000;
 const ESPERA_SALA_MS = 60_000;
 const LOGIN_URL = 'https://www.comprasnet.gov.br/seguro/loginPortalUASG.asp';
@@ -38,6 +39,28 @@ export function paraLeitura(sala, aviso = null, agoraMs = Date.now(), conexao = 
     aviso: aviso ? String(aviso).slice(0, 300) : null,
     conexao,
   };
+}
+
+const reaisTexto = (v) => Number(v).toFixed(2).replace('.', ',');
+
+/**
+ * Executa um lance mandado pelo LicitaHub, com a 4ª trava (aqui no PC): comando dentro da
+ * validade, robô na sala, valor entre o piso e o teto. Qualquer dúvida: NÃO envia.
+ */
+export async function executarLance(adaptador, comando, { naSala, recebido, agora = Date.now } = {}) {
+  const centavos = (v) => Math.round(Number(v) * 100);
+  if (!naSala) return { ok: false, erro: 'o robô ainda não está na sala' };
+  if (!(comando.validoPorMs > 0) || agora() - recebido > comando.validoPorMs) return { ok: false, erro: 'comando vencido (chegou atrasado)' };
+  const v = centavos(comando.valor);
+  if (!(v > 0) || comando.piso == null || comando.teto == null) return { ok: false, erro: 'comando sem valor, piso ou teto' };
+  if (v < centavos(comando.piso) || v > centavos(comando.teto)) return { ok: false, erro: `trava: ${reaisTexto(comando.valor)} fora do piso/teto` };
+  if (comando.item != null && adaptador.itemAlvo != null && String(comando.item) !== String(adaptador.itemAlvo)) return { ok: false, erro: `item ${comando.item} não é o desta sessão` };
+  try {
+    await adaptador.placeBid(comando.valor);
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, erro: String(e.message || e).slice(0, 300) };
+  }
 }
 
 /** Texto da área logada do Compras.gov.br? (sem login o portal volta para a tela de perfis/gov.br) */
@@ -163,13 +186,39 @@ async function principal() {
   if (chave.startsWith('pr_')) return modoProposta(chave);
   const info = await api(chave, '/api/robo-local/sessao');
   if (info.portal !== 'comprasnet') throw new Error(`Esta sessão é do portal ${info.portal}: o robô local só atende o Compras.gov.br.`);
-  dizer(`Sessão ${info.sessao_id.slice(0, 8)} · pregão ${info.pregao}${info.lote ? ` · item ${info.lote}` : ''} · só acompanhando.`);
+  const lances = info.modo === 'lances';
+  dizer(`Sessão ${info.sessao_id.slice(0, 8)} · pregão ${info.pregao}${info.lote ? ` · item ${info.lote}` : ''} · ${lances ? 'DANDO LANCES (decididos pelo LicitaHub, com piso e teto conferidos aqui também)' : 'só acompanhando'}.`);
 
   const pagina = await abrirChromeDoRobo();
   const adaptador = new ComprasnetAdapter({ credencial: null, log: { info: dizer, aviso: dizer } });
   adaptador.pagina = pagina; // usa o Chrome da pessoa (ela faz o login): sem abrir() nem login()
 
+  // Uma coisa por vez na página: leitura da sala e lance nunca se atropelam.
+  let vez = Promise.resolve();
+  const naVez = (fn) => { const r = vez.then(fn, fn); vez = r.catch(() => {}); return r; };
+
   let naSala = false;
+  let ativo = true;
+  if (lances) {
+    (async () => {
+      while (ativo) {
+        let comando = null;
+        try {
+          ({ comando } = await api(chave, '/api/robo-local/comando?espera=20000'));
+        } catch (e) {
+          if (e.status === 401) { ativo = false; break; }
+          await esperar(2_000);
+          continue;
+        }
+        if (!comando) continue;
+        const recebido = Date.now();
+        const r = await naVez(() => executarLance(adaptador, comando, { naSala, recebido }));
+        dizer(r.ok ? `Lance de R$ ${reaisTexto(comando.valor)} enviado.` : `Lance de R$ ${reaisTexto(comando.valor)} NÃO enviado: ${r.erro}`);
+        await api(chave, '/api/robo-local/comando', { id: comando.id, ok: r.ok, erro: r.erro || null }).catch(() => {});
+      }
+    })();
+  }
+
   for (;;) {
     try {
       if (!naSala) {
@@ -179,11 +228,11 @@ async function principal() {
         dizer('Na sala. Mandando leituras ao LicitaHub... (deixe esta janela e o Chrome do robô abertos)');
       }
       if (/acesso-nao-autorizado|sso\.acesso\.gov\.br/.test(pagina.url())) throw Object.assign(new Error('A sessão do gov.br expirou: entre de novo no Chrome do robô.'), { codigo: 'login' });
-      const sala = await adaptador.lerSala();
+      const sala = await naVez(() => adaptador.lerSala());
       await api(chave, '/api/robo-local/leitura', paraLeitura(sala, null, Date.now(), 'na_sala'));
-      await esperar(INTERVALO_MS);
+      await esperar(lances ? INTERVALO_LANCES_MS : INTERVALO_MS);
     } catch (e) {
-      if (e.status === 401) { dizer('A sessão foi encerrada no LicitaHub. Robô local parado.'); break; }
+      if (e.status === 401) { ativo = false; dizer('A sessão foi encerrada no LicitaHub. Robô local parado.'); break; }
       naSala = false;
       const espera = e.codigo === 'login' ? 0 : ESPERA_SALA_MS;
       dizer(`Aviso: ${e.message}${espera ? ` Tentando de novo em ${espera / 1000} s.` : ''}`);

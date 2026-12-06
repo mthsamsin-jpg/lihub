@@ -198,6 +198,22 @@ export function ligarModoReal(app, { admin, cofre, gerenciador, navegadorDisponi
     } catch (e) { return responderErro(c, e); }
   });
 
+  // Lances pelo robô local (Parte 3): o PC busca o próximo comando (espera até 20 s) e responde.
+  app.get('/api/robo-local/comando', async (c) => {
+    try {
+      const { adaptador } = ponte(c);
+      const comando = await adaptador.proximoComando(Math.min(20_000, Math.max(0, Number(c.req.query('espera')) || 20_000)));
+      return c.json({ comando });
+    } catch (e) { return responderErro(c, e); }
+  });
+  app.post('/api/robo-local/comando', async (c) => {
+    try {
+      const { adaptador } = ponte(c);
+      const r = await lerJson(c, z.object({ id: z.string().min(4).max(40), ok: z.boolean(), erro: z.string().max(300).nullable().optional() }));
+      return c.json({ aceito: adaptador.resultadoComando(r) });
+    } catch (e) { return responderErro(c, e); }
+  });
+
   // Parada de emergência (Parte 10). Sem o modo real ligado, responde 0 afetadas (nada a parar).
   app.post('/api/robo/emergencia', async (c) => {
     try {

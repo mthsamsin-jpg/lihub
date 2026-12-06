@@ -503,14 +503,14 @@ window.LH = window.LH || {};
     if (!extensaoInstalada() && !(await abrirCofre({ portal: 'comprasnet' }))) return;
     const pedido = await pedirConexao(i, { portal: i.plataforma, situacao: 'credencial_ok', local: true });
     if (!pedido) return;
-    const corpo = { robo_item_id: i.id, ...pedido, modo: 'monitorar', origem: 'local' };
-    delete corpo.confirmo_lances_reais;
+    // Lances pelo robô local: o servidor só aceita com o portal liberado e ROBO_LOCAL_LANCES=permitir.
+    const corpo = { robo_item_id: i.id, ...pedido, origem: 'local' };
     try {
       const { sessao } = await LH.nuvem.api('/api/robo/sessoes', { metodo: 'POST', corpo });
       h.mudar(i.id, { empresaId: pedido.empresa_id, pregaoRef: pedido.pregao, loteRef: pedido.lote || null, nossoLance: null, melhorLance: null, fase: null, alertaPiso: null });
       const d = new DisputaRemota({ sessao, item: i, h });
       h.prender(i.id, d);
-      h.falar('Sistema', `Compras.gov.br · pregão ${pedido.pregao}${pedido.lote ? `, item ${pedido.lote}` : ''} · só acompanhando pelo seu computador. Aguardando o robô local...`, 'robo-chat__msg--sistema', { itemId: i.id });
+      h.falar('Sistema', `Compras.gov.br · pregão ${pedido.pregao}${pedido.lote ? `, item ${pedido.lote}` : ''} · ${pedido.modo === 'lances' ? 'robô dando lances' : 'só acompanhando'} pelo seu computador. Aguardando o robô local...`, 'robo-chat__msg--sistema', { itemId: i.id });
       const comando = `npm run robo-local -- ${sessao.chave_local}`;
       const extensao = document.documentElement.dataset.licitahubRobo;
       const r = extensao ? await falarComExtensao({ tipo: 'robo-local:iniciar', chave: sessao.chave_local }) : null;
@@ -528,7 +528,7 @@ window.LH = window.LH || {};
             </ol>
             <p><b>Sua chave:</b></p>
             <pre class="robo-local__comando" style="white-space:pre-wrap;word-break:break-all;user-select:all">${LH.esc(sessao.chave_local)}</pre>
-            <p class="fraco">Deixe o computador ligado e a janela do robô aberta durante a disputa. A chave só vale para esta sessão e só envia leituras da sala (nenhum lance).</p>
+            <p class="fraco">Deixe o computador ligado e a janela do robô aberta durante a disputa. A chave só vale para esta sessão. ${pedido.modo === 'lances' ? 'Os lances são decididos aqui no LicitaHub (piso e teto conferidos também no seu PC) e saem pelo Chrome do robô.' : 'Só envia leituras da sala (nenhum lance).'}</p>
             <p class="fraco">Para quem usa o terminal: <code>${LH.esc(comando)}</code></p>`,
           acoes: [{ rotulo: 'Copiar chave', classe: 'btn--primario', acao: () => { navigator.clipboard?.writeText(sessao.chave_local); LH.aviso('Chave copiada. Cole no LicitaHub Robô.', 'sucesso'); } }, { rotulo: 'Fechar' }],
         });

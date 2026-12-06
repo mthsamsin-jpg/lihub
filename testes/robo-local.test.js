@@ -103,3 +103,75 @@ test('robô local: acha o Chrome nas pastas de sempre', () => {
   assert.match(acharChrome(env, (c) => c.includes('AppData')), /AppData.Local.Google.Chrome.Application.chrome\.exe$/);
   assert.equal(acharChrome(env, () => false), null);
 });
+
+// ---------------- Parte 3: lances pelo robô local ----------------
+import { executarLance } from '../worker/robo-local.js';
+
+const ponteComLances = (extra = {}) => {
+  const a = new PonteLocalAdapter({ portal: 'comprasnet', lances: true, limites: { piso: 8, teto: 10 }, ...extra });
+  a.receber(leitura());
+  return a;
+};
+
+test('lance local: vira comando, o PC executa e responde', async () => {
+  const a = ponteComLances();
+  const lance = a.placeBid(8.95);
+  const c = await a.proximoComando(1_000);
+  assert.equal(c.valor, 8.95);
+  assert.equal(c.item, '7');
+  assert.deepEqual([c.piso, c.teto], [8, 10]);
+  assert.ok(c.validoPorMs > 0 && c.validoPorMs <= 8_000);
+  assert.equal(a.resultadoComando({ id: c.id, ok: true }), true);
+  await lance;
+});
+
+test('lance local: recusa do portal volta como erro recuperável', async () => {
+  const a = ponteComLances();
+  const lance = a.placeBid(8.95);
+  const c = await a.proximoComando(1_000);
+  a.resultadoComando({ id: c.id, ok: false, erro: 'intervalo mínimo' });
+  await assert.rejects(lance, (e) => e.codigo === 'lance' && e.recuperavel && /intervalo mínimo/.test(e.message));
+});
+
+test('lance local: sem resposta, desiste (sem reenviar) e o comando some', async () => {
+  const a = ponteComLances({ respostaMs: 50 });
+  await assert.rejects(a.placeBid(8.95), (e) => e.codigo === 'lance' && e.recuperavel);
+  assert.equal(await a.proximoComando(0), null);
+});
+
+test('lance local: comando vencido nunca é entregue ao PC', async () => {
+  const a = ponteComLances({ validadeMs: 20, respostaMs: 5_000 });
+  const lance = a.placeBid(8.95).catch(() => {});
+  await new Promise((r) => { setTimeout(r, 40); });
+  assert.equal(await a.proximoComando(0), null);
+  await a.close();
+  await lance;
+});
+
+test('lance local: sessão só de monitorar continua recusando', async () => {
+  await assert.rejects(new PonteLocalAdapter({ portal: 'comprasnet' }).placeBid(9), (e) => e.codigo === 'somente_monitorar');
+});
+
+test('lance local: a 4ª trava no PC (validade, piso/teto, item, sala)', async () => {
+  const enviados = [];
+  const adaptador = { itemAlvo: '7', placeBid: async (v) => { enviados.push(v); } };
+  const base = { id: 'x', valor: 8.95, item: '7', piso: 8, teto: 10, validoPorMs: 5_000 };
+  const agora = () => 1_000;
+  assert.deepEqual(await executarLance(adaptador, base, { naSala: true, recebido: 1_000, agora }), { ok: true });
+  assert.match((await executarLance(adaptador, { ...base, valor: 7.99 }, { naSala: true, recebido: 1_000, agora })).erro, /trava/);
+  assert.match((await executarLance(adaptador, { ...base, valor: 10.01 }, { naSala: true, recebido: 1_000, agora })).erro, /trava/);
+  assert.match((await executarLance(adaptador, base, { naSala: true, recebido: 1_000, agora: () => 7_000 })).erro, /vencido/);
+  assert.match((await executarLance(adaptador, { ...base, item: '8' }, { naSala: true, recebido: 1_000, agora })).erro, /item 8/);
+  assert.match((await executarLance(adaptador, base, { naSala: false, recebido: 1_000, agora })).erro, /na sala/);
+  assert.match((await executarLance(adaptador, { ...base, piso: null }, { naSala: true, recebido: 1_000, agora })).erro, /piso/);
+  assert.deepEqual(enviados, [8.95]); // só o primeiro passou
+});
+
+test('gerenciador: lances pelo robô local só com ROBO_LOCAL_LANCES e o portal liberado', async () => {
+  const item = { id: 'i1', organizacao_id: 'o1', plataforma: 'comprasnet', descricao: 'Copo', max_price: 10, min_floor_price: 5, quantidade: 1, piso_confirmado: true };
+  const sem = criarGerenciador({ admin: {}, cofre: null, log: {} });
+  await assert.rejects(sem.iniciar({ usuario: { id: 'u1' }, item, pregao: 'UASG 102314 54/2026', modo: 'lances', origem: 'local' }), (e) => e.codigo === 'somente_monitorar');
+  // Com a chave do servidor ligada, ainda falta o portal liberar lances (comprasnet.validado).
+  const com = criarGerenciador({ admin: {}, cofre: null, log: {}, lancesLocais: true });
+  await assert.rejects(com.iniciar({ usuario: { id: 'u1' }, item, pregao: 'UASG 102314 54/2026', modo: 'lances', origem: 'local' }), (e) => e.codigo === 'lances_nao_liberados');
+});

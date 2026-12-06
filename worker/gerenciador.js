@@ -78,6 +78,7 @@ export function criarGerenciador({
   admin, cofre, carregarPlaywright = () => import('playwright'), fabricaAdaptador = criarAdaptador,
   maxSessoes = 3, permitirNaoValidado = false, headless = true, executavel = null, log = console, canais = canaisDoAmbiente(),
   limiteInicial = 2000, sessoesMinimas = 3, intervaloTesteMs = 90_000, tempoTesteMs = 90_000,
+  lancesLocais = false, // ROBO_LOCAL_LANCES=permitir: lances pelo robô local (além de comprasnet.validado)
 }) {
   const ativas = new Map(); // sessao_id -> SessaoReal
   const locais = new Map(); // sessao_id -> { chave, adaptador }: ponte com o robô local
@@ -144,7 +145,7 @@ export function criarGerenciador({
       }
       if (local) {
         if (!PORTAIS_ROBO_LOCAL.includes(item.plataforma)) throw new ErroModoReal('O robô local só atende o Compras.gov.br por enquanto.', 400, 'portal');
-        if (modo !== 'monitorar') throw new ErroModoReal('Pelo robô local o Compras.gov.br está só acompanhando: lances ainda não autorizados.', 409, 'somente_monitorar');
+        if (modo !== 'monitorar' && !lancesLocais) throw new ErroModoReal('Pelo robô local o Compras.gov.br está só acompanhando: lances ainda não autorizados neste servidor (ROBO_LOCAL_LANCES).', 409, 'somente_monitorar');
       }
       // Travas das fases: situação da credencial + etapa do portal (+ cautela nos primeiros lances).
       // Robô local: o login é feito pela pessoa no Chrome dela (nenhuma credencial do cofre é usada).
@@ -176,7 +177,7 @@ export function criarGerenciador({
         pregao_ref: pregao, lote_ref: lote, modo, empresa_id: empresa.id, empresa_snapshot: fornecedor,
       }).select('*').single(), 'Falha ao criar a sessão');
 
-      const adaptador = local ? new PonteLocalAdapter({ portal: item.plataforma, log }) : vigiarLogin(fabricaAdaptador(item.plataforma, { credencial, carregarPlaywright, permitirNaoValidado, headless, executavel, log, cnpjEsperado: fornecedor.cnpj, razaoSocial: fornecedor.razao_social }), usuario.id, item.plataforma);
+      const adaptador = local ? new PonteLocalAdapter({ portal: item.plataforma, log, lances: modo === 'lances', limites: { piso: item.piso, teto: item.teto } }) : vigiarLogin(fabricaAdaptador(item.plataforma, { credencial, carregarPlaywright, permitirNaoValidado, headless, executavel, log, cnpjEsperado: fornecedor.cnpj, razaoSocial: fornecedor.razao_social }), usuario.id, item.plataforma);
       // Camada preditiva: histórico de fechamentos parecidos com o item.
       const { data: linhasHist } = await admin.from('robo_historico').select('descricao, desagio_pct')
         .eq('organizacao_id', item.organizacaoId).order('encerrado_em', { ascending: false }).limit(500);
@@ -285,6 +286,8 @@ export function criarGerenciador({
     async atualizarLimites(id, linhaItem) {
       const i = itemDoBanco(linhaItem);
       this.exigir(id).atualizarLimites({ piso: i.piso, teto: i.teto });
+      const ponte = locais.get(id)?.adaptador;
+      if (ponte) ponte.limites = { piso: i.piso, teto: i.teto }; // a 4ª trava (no PC) usa os limites novos
     },
     exigir(id) {
       const s = ativas.get(id);

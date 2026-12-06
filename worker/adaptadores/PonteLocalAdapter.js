@@ -2,7 +2,10 @@
 // usuário (Chrome dele, já logado no gov.br) e as leituras chegam ao servidor por
 // POST /api/robo-local/leitura. Aqui no servidor nada abre navegador nem faz login.
 //
-// Só acompanha: placeBid SEMPRE recusa (o lance pelo robô local não foi autorizado).
+// Lances (Parte 3): o motor decide NO SERVIDOR (travas de sempre); placeBid vira um COMANDO
+// que o robô do PC busca (GET /api/robo-local/comando), executa e responde. Cada comando vale
+// poucos segundos (validadeMs): lance atrasado nunca sai. Sem "lances" ligado, placeBid recusa.
+import { randomBytes } from 'node:crypto';
 import * as z from 'zod/v4';
 import { ErroAdaptador, PortalAdapter } from './base.js';
 import { criarDiferenciador } from './playwright.js';
@@ -40,12 +43,15 @@ export class PonteLocalAdapter extends PortalAdapter {
    * @param {number} [deps.silencioMs]       sem leitura por este tempo = queda
    * @param {number} [deps.intervaloMs]      a cada quanto o servidor olha a última leitura
    */
-  constructor({ portal, log, esperaConexaoMs = 15 * 60_000, silencioMs = 45_000, intervaloMs = 1_000 }) {
+  constructor({ portal, log, esperaConexaoMs = 15 * 60_000, silencioMs = 45_000, intervaloMs = 1_000, lances = false, limites = null, validadeMs = 8_000, respostaMs = 12_000 }) {
     super({ portal, credencial: null, log });
-    Object.assign(this, { esperaConexaoMs, silencioMs, intervaloMs });
+    Object.assign(this, { esperaConexaoMs, silencioMs, intervaloMs, lances, limites, validadeMs, respostaMs });
     this.ultima = null; // { sala, em }
     this.esperando = [];
     this.avisoPendente = null;
+    this.comandos = []; // lances esperando o robô do PC buscar
+    this.pendentes = new Map(); // id -> { resolver, rejeitar, relogio }
+    this.buscando = []; // robô esperando comando (long-poll)
   }
 
   async abrir() {}
@@ -116,9 +122,55 @@ export class PonteLocalAdapter extends PortalAdapter {
     return () => { this.observando = false; clearInterval(timer); };
   }
 
-  async placeBid() {
-    throw new ErroAdaptador('Pelo robô local o Compras.gov.br está só acompanhando: lances não autorizados.', 'somente_monitorar');
+  /** Lance: vira comando para o robô do PC e espera a resposta (nunca reenvia sozinho). */
+  async placeBid(valor, agora = Date.now()) {
+    if (!this.lances) throw new ErroAdaptador('Pelo robô local esta sessão está só acompanhando: lances não autorizados.', 'somente_monitorar');
+    if (!this.ultima || agora - this.ultima.em > this.silencioMs) throw new ErroAdaptador('O robô local não está respondendo: lance não enviado.', 'lance');
+    const id = randomBytes(9).toString('base64url');
+    const comando = { id, tipo: 'lance', valor: Number(valor), item: this.ultima.sala?.item ?? null, piso: this.limites?.piso ?? null, teto: this.limites?.teto ?? null, expiraEm: agora + this.validadeMs };
+    return new Promise((resolver, rejeitar) => {
+      const relogio = setTimeout(() => {
+        this.pendentes.delete(id);
+        this.comandos = this.comandos.filter((c) => c.id !== id);
+        // Sem resposta: NÃO dá para saber se saiu. O motor relê a sala antes de decidir de novo.
+        rejeitar(Object.assign(new ErroAdaptador('O robô local não confirmou o lance a tempo. Conferindo a sala antes de decidir de novo.', 'lance'), { recuperavel: true }));
+      }, this.respostaMs);
+      this.pendentes.set(id, { resolver, rejeitar, relogio });
+      this.comandos.push(comando);
+      for (const r of this.buscando.splice(0)) r();
+    });
   }
 
-  async close() {}
+  /** Robô do PC: próximo comando (espera até esperaMs se não houver). Comando vencido é descartado. */
+  async proximoComando(esperaMs = 20_000, agora = () => Date.now()) {
+    // validoPorMs (relativo): o relógio do PC pode estar diferente do servidor.
+    const tirar = () => {
+      this.comandos = this.comandos.filter((c) => c.expiraEm > agora());
+      const c = this.comandos.shift();
+      if (!c) return null;
+      const { expiraEm, ...resto } = c;
+      return { ...resto, validoPorMs: expiraEm - agora() };
+    };
+    const ja = tirar();
+    if (ja || esperaMs <= 0) return ja;
+    await new Promise((r) => { const t = setTimeout(r, esperaMs); this.buscando.push(() => { clearTimeout(t); r(); }); });
+    return tirar();
+  }
+
+  /** Robô do PC: resultado do comando. */
+  resultadoComando({ id, ok, erro = null }) {
+    const p = this.pendentes.get(id);
+    if (!p) return false; // já venceu: o motor já seguiu em frente
+    clearTimeout(p.relogio);
+    this.pendentes.delete(id);
+    if (ok) p.resolver();
+    else p.rejeitar(Object.assign(new ErroAdaptador(`O Compras.gov.br não aceitou o lance: ${erro || 'sem detalhe'}`, 'lance'), { recuperavel: true }));
+    return true;
+  }
+
+  async close() {
+    for (const [id, p] of this.pendentes) { clearTimeout(p.relogio); p.rejeitar(new ErroAdaptador('Sessão encerrada.', 'parado')); this.pendentes.delete(id); }
+    this.comandos = [];
+    for (const r of this.buscando.splice(0)) r();
+  }
 }
