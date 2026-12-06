@@ -42,8 +42,8 @@ copyFileSync(process.execPath, exe);
 execFileSync(process.execPath, [join(raiz, 'node_modules', 'postject', 'dist', 'cli.js'), exe, 'NODE_SEA_BLOB', join(tmp, 'robo.blob'),
   '--sentinel-fuse', 'NODE_SEA_FUSE_fce680ab2cc467b6e072b8b5df1996b2'], { stdio: 'inherit' });
 // .zip para publicar (Supabase Storage, bucket público "downloads": o plano limita 50 MB por arquivo).
-const zip = join(saida, 'LicitaHub-Robo.zip');
+const zip = join(saida, 'LicitaHub-Robo-Windows.zip'); // nome diferente do licitahub-robo.zip da extensão (o Windows não diferencia maiúsculas)
 rmSync(zip, { force: true });
 execFileSync('powershell', ['-NoProfile', '-Command', `Compress-Archive -Path '${exe}' -DestinationPath '${zip}' -CompressionLevel Optimal`], { stdio: 'inherit' });
 console.log(`Pronto: ${exe}
-Publicar: ${zip} -> Supabase Storage downloads/LicitaHub-Robo.zip`);
+Publicar: ${zip} -> Supabase Storage downloads/LicitaHub-Robo-Windows.zip`);

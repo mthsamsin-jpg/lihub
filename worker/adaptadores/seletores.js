@@ -305,6 +305,12 @@ export const SELETORES = {
       modelo: '[data-test=input-modelo-versao]',
       salvar: 'button:has-text("Salvar")',
       sucesso: 'text=Meu valor (unitário)',
+      // Robô local (06/12/2026, A CONFERIR na primeira proposta real): bloco de cada item,
+      // termo de aceite, grupos das declarações e a mensagem de erro (toast).
+      blocoItem: 'app-item-proposta, .item-proposta, p-accordiontab, div:has(> div > button[data-test=btn-expandir-proposta])',
+      termo: 'p-checkbox',
+      declaracao: '.declaracao, fieldset:has(p-radiobutton), div:has(> p-radiobutton)',
+      erro: '.p-toast-message-error, .p-toast-message-warn, .br-message.danger',
       // Retirar (antes do prazo): ícone lixeira (button[data-test=botao-icone] .fa-trash-alt) ->
       // "Confirma a exclusão da proposta para o Item n?" -> Confirmar -> DELETE .../itens/<n>/participacao
       excluir: 'button[data-test=botao-icone]:has(.fa-trash-alt)',

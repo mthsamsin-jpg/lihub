@@ -271,6 +271,133 @@ export class ComprasnetAdapter extends AdaptadorPorSeletores {
     throw new ErroAdaptador(`O Compras.gov.br não aceitou o lance: ${msg || 'sem detalhe'}`, 'lance');
   }
 
+  // ---------------- Proposta (robô local: preenche, PARA, e só salva depois da confirmação) ----------------
+  // A tela tem um bloco por item (botão btn-expandir-proposta). O termo de aceite e as declarações
+  // de desempate são do RESPONSÁVEL: o robô nunca marca; só confere e pede para a pessoa marcar.
+
+  /** Bloco do item n na tela de cadastro (o título começa com o número do item). */
+  blocoDoItem(numero) {
+    const p = this.pagina;
+    const pr = this.sel.proposta;
+    return p.locator(pr.blocoItem).filter({ hasText: new RegExp(`(^|\\D)Item\\s*${String(numero).replace(/\D/g, '')}(\\D|$)`, 'i') });
+  }
+
+  async abrirCadastroProposta(idCompra) {
+    const p = this.pagina;
+    const pr = this.sel.proposta;
+    if (!/^\d{17}$/.test(String(idCompra))) throw new ErroAdaptador('Pregão inválido para o Compras.gov.br (informe a UASG e o número).', 'proposta');
+    if (!/cnetmobile/.test(p.url())) {
+      await p.goto(this.sel.sala.entradaApp);
+      await p.evaluate(() => { const f = document.forms[0]; if (f) { f.target = '_self'; f.submit(); } }).catch(() => {});
+      await p.waitForURL(/cnetmobile/, { timeout: 30_000 }).catch(() => {});
+    }
+    await p.goto(pr.url(idCompra));
+    const r = await Promise.race([
+      p.locator(pr.abrirItem).first().waitFor({ state: 'visible', timeout: 30_000 }).then(() => 'ok'),
+      p.waitForURL(/acesso-nao-autorizado|sso\.acesso\.gov\.br/, { timeout: 30_000 }).then(() => 'login'),
+    ]).catch(() => 'tempo');
+    if (r === 'login') throw new ErroAdaptador('A sessão do gov.br expirou: entre de novo no Chrome do robô.', 'login');
+    if (r !== 'ok') {
+      const motivo = (await p.locator('body').innerText().catch(() => '')).match(/prazo[^.]{0,80}encerrad[^.]*|n[aã]o est[aá] (mais )?dispon[ií]vel[^.]*/i)?.[0];
+      throw new ErroAdaptador(motivo ? `O Compras.gov.br não abriu o cadastro da proposta: ${motivo}.` : 'A tela de cadastro de proposta do Compras.gov.br não carregou.', 'proposta');
+    }
+    this.idCompra = idCompra;
+  }
+
+  /** O termo e as declarações já foram respondidos pela pessoa? (o robô só lê) */
+  async declaracoesPendentes() {
+    const pr = this.sel.proposta;
+    const p = this.pagina;
+    const pendentes = [];
+    const termo = p.locator(pr.termo).first();
+    if ((await termo.count()) && !(await termo.evaluate((el) => el.classList.contains('p-checkbox-checked') || !!el.querySelector('.p-checkbox-box.p-highlight, input:checked')).catch(() => false))) {
+      pendentes.push('o termo de aceite');
+    }
+    const grupos = await p.locator(pr.declaracao).count().catch(() => 0);
+    for (let i = 0; i < grupos; i += 1) {
+      const respondida = await p.locator(pr.declaracao).nth(i).evaluate((el) => !!el.querySelector('input:checked, .p-radiobutton-checked, .p-highlight')).catch(() => true);
+      if (!respondida) pendentes.push(`a declaração ${i + 1}`);
+    }
+    return pendentes;
+  }
+
+  /**
+   * Preenche valor, marca e modelo de cada item SEM salvar e relê o que ficou nos campos.
+   * itens: [{ numero, valorUnidades, valorTexto, marca, modelo }] (prepararEnvio, 2 casas).
+   */
+  async preencherProposta({ idCompra, itens }) {
+    if (!this.sel.proposta.blocoItem) throw new ErroAdaptador('O bloco de item da proposta do Compras.gov.br ainda não foi mapeado.', 'seletores_pendentes');
+    await this.abrirCadastroProposta(idCompra);
+    const pr = this.sel.proposta;
+    const lidos = [];
+    for (const item of itens) {
+      const bloco = this.blocoDoItem(item.numero);
+      if ((await bloco.count()) !== 1) throw new ErroAdaptador(`Não achei o item ${item.numero} na tela de proposta do Compras.gov.br. Nada foi salvo.`, 'proposta');
+      const valor = bloco.locator(pr.valor);
+      if (!(await valor.isVisible().catch(() => false))) await bloco.locator(pr.abrirItem).first().click();
+      await valor.waitFor({ state: 'visible', timeout: 10_000 });
+      // Máscara de moeda: só aceita tecla real. Limpa, digita e confere.
+      const texto = reaisParaCampo(item.valorUnidades / 100);
+      await valor.click();
+      await valor.press('Control+a');
+      await valor.press('Backspace');
+      await valor.pressSequentially(texto, { delay: 40 });
+      await bloco.locator(pr.marca).fill(String(item.marca || ''));
+      if (item.modelo) await bloco.locator(pr.modelo).fill(String(item.modelo));
+      lidos.push(await this.lerItemProposta(bloco, item.numero));
+    }
+    return { lidos, pendentes: await this.declaracoesPendentes() };
+  }
+
+  async lerItemProposta(bloco, numero) {
+    const pr = this.sel.proposta;
+    const v = await bloco.locator(pr.valor).inputValue().catch(() => '');
+    return {
+      numero,
+      valor: lerReais(v),
+      marca: (await bloco.locator(pr.marca).inputValue().catch(() => '')).trim(),
+      modelo: (await bloco.locator(pr.modelo).inputValue().catch(() => '')).trim(),
+    };
+  }
+
+  /** Salva item a item (SÓ depois da confirmação da pessoa) e espera o "Meu valor (unitário)". */
+  async salvarProposta({ itens }) {
+    const pr = this.sel.proposta;
+    const p = this.pagina;
+    const pendentes = await this.declaracoesPendentes();
+    if (pendentes.length) throw new ErroAdaptador(`Falta marcar ${pendentes.join(' e ')} no Chrome do robô (é decisão sua, o robô não marca). Nada foi salvo.`, 'declaracoes');
+    const resultado = [];
+    for (const item of itens) {
+      const bloco = this.blocoDoItem(item.numero);
+      await bloco.locator(pr.salvar).first().click();
+      const r = await Promise.race([
+        bloco.locator(pr.sucesso).first().waitFor({ state: 'visible', timeout: 20_000 }).then(() => 'ok'),
+        p.locator(pr.erro).first().waitFor({ state: 'visible', timeout: 20_000 }).then(() => 'erro'),
+      ]).catch(() => 'tempo');
+      const msg = r === 'erro' ? (await p.locator(pr.erro).first().innerText().catch(() => '')).replace(/\s+/g, ' ').trim() : '';
+      resultado.push({ numero: item.numero, ok: r === 'ok', texto: r === 'ok' ? 'Salvo.' : r === 'erro' ? `Recusado: ${msg}` : 'Sem confirmação do portal (confira).' });
+      if (r !== 'ok') break; // para no primeiro problema: a pessoa confere antes de seguir
+    }
+    return resultado;
+  }
+
+  /** Relê a proposta gravada (recarrega a tela). */
+  async lerPropostaCadastrada() {
+    if (!this.idCompra) throw new ErroAdaptador('Abra o cadastro da proposta antes de conferir.', 'proposta');
+    await this.abrirCadastroProposta(this.idCompra);
+    const pr = this.sel.proposta;
+    const blocos = this.pagina.locator(pr.blocoItem);
+    const n = await blocos.count();
+    const lidos = [];
+    for (let i = 0; i < n; i += 1) {
+      const texto = (await blocos.nth(i).innerText().catch(() => '')).replace(/\s+/g, ' ');
+      const numero = texto.match(/Item\s*(\d+)/i)?.[1];
+      const valor = texto.match(/Meu valor \(unit[aá]rio\)\s*R?\$?\s*([\d.,]+)/i)?.[1];
+      if (numero && valor) lidos.push({ numero, valor: lerReais(valor) });
+    }
+    return lidos;
+  }
+
   /** O app atualiza a tela sozinho: o robô relê a sala a cada intervalo. */
   watchBids(callback) {
     const novidade = criarDiferenciador(callback);

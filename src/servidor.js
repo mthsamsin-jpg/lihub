@@ -25,6 +25,7 @@ import { criarLog } from './util.js';
 import { criarCofre } from './cofre.js';
 import { ligarModoReal } from './api/modo-real.js';
 import { ligarEnvioProposta } from './api/proposta-envio.js';
+import { ligarPropostaLocal } from './api/proposta-local.js';
 import { ligarPncpAoVivo } from './api/pncp-ao-vivo.js';
 import { criarGerenciador } from '../worker/gerenciador.js';
 import { criarVigiaPropostas } from '../worker/vigia-propostas.js';
@@ -123,6 +124,8 @@ ligarModoReal(app, {
 ligarEnvioProposta(app, {
   admin, cofre, fabricaAdaptador: criarAdaptador, headless: config.roboReal.headless, executavel: config.roboReal.executavel, log: criarLog('proposta-envio'),
 });
+// Compras.gov.br: proposta preenchida pelo robô local (PC do usuário), salva só após a confirmação.
+ligarPropostaLocal(app, { admin, log: criarLog('proposta-local') });
 
 // Durabilidade (Fase 4): no boot, sessões que ficaram "ativas" no banco são fantasmas
 // (o processo que as tocava morreu no reinício). Reconcilia: marca erro e libera o item.

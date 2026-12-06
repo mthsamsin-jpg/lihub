@@ -18,6 +18,9 @@
  */
 export const REGRAS_PORTAL = Object.freeze({
   padrao: Object.freeze({ nome: 'Padrão conservador', casasDecimais: 2, maxDescricao: 4000, maxMarca: 200, maxModelo: 200, exigeMarca: true, conferido: false }),
+  // Compras.gov.br: a descrição é a do edital (o fornecedor informa valor, marca e modelo).
+  // Campo de valor com máscara; o robô local digita 2 casas e confere relendo. A conferir no 1º envio.
+  comprasnet: Object.freeze({ nome: 'Compras.gov.br', casasDecimais: 2, maxDescricao: 4000, maxMarca: 200, maxModelo: 200, exigeMarca: true, conferido: false, descricaoDoEdital: true }),
   bll: Object.freeze({ nome: 'BLL Compras', casasDecimais: 2, maxDescricao: 4000, maxMarca: 200, maxModelo: 200, exigeMarca: true, conferido: true, descricaoDoEdital: true }), // conferido em 03/12/2026 (CASAS DECIMAIS: 2)
 });
 export const regrasDo = (portal) => REGRAS_PORTAL[portal] || REGRAS_PORTAL.padrao;

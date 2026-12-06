@@ -557,7 +557,7 @@ LH.vistas = LH.vistas || {};
         const fechar = LH.modal({
           titulo: 'Enviar ao portal',
           html: `<div data-envio>
-            <label class="campo"><span class="campo__rotulo">Portal</span><select data-envio-portal><option value="bll">BLL Compras</option></select></label>
+            <label class="campo"><span class="campo__rotulo">Portal</span><select data-envio-portal><option value="bll">BLL Compras</option>${real ? '<option value="comprasnet">Compras.gov.br (robô no seu computador)</option>' : ''}</select></label>
             <fieldset class="campo envio-modo"><legend class="campo__rotulo">Modo</legend>
               <label class="campo--check"><input type="radio" name="envio-modo" value="simulacao" checked> <span><b>Simulação</b>: nada vai ao portal; mostra o que seria enviado e confere campo a campo.</span></label>
               <label class="campo--check"><input type="radio" name="envio-modo" value="real" ${bll?.real ? '' : 'disabled'}> <span><b>Real</b>${bll?.real ? '' : ' <span class="selo selo--alerta">bloqueado</span>'}</span></label>
@@ -592,6 +592,7 @@ LH.vistas = LH.vistas || {};
         });
         const janelaEnvio = document.querySelector('.modal-fundo:last-of-type');
         janelaEnvio?.addEventListener('change', (ev) => {
+          if (ev.target.matches('[data-envio-portal]') && ev.target.value === 'comprasnet') { fechar?.(); enviarComprasLocal(); return; }
           if (ev.target.name !== 'envio-modo') return;
           const ehReal = ev.target.value === 'real';
           const area = janelaEnvio.querySelector('[data-envio-real]'); if (area) area.hidden = !ehReal;
@@ -676,6 +677,88 @@ LH.vistas = LH.vistas || {};
                 : LH.erroHtml(erro);
           } finally { botao.disabled = false; }
         };
+      };
+
+      /**
+       * Compras.gov.br pelo ROBÔ LOCAL (o gov.br não aceita login vindo do servidor):
+       * 1) gera a chave; 2) o LicitaHub Robô preenche no PC (sem salvar); 3) a pessoa confere
+       * o que ficou nos campos e confirma digitando o número; 4) só então o robô salva.
+       */
+      const enviarComprasLocal = () => {
+        const DOWNLOAD = 'https://lstyjthunravkwdszbwi.supabase.co/storage/v1/object/public/downloads/LicitaHub-Robo-Windows.zip';
+        const E = LH.dominio?.envioPortal;
+        let relogio = null;
+        const parar = () => { clearInterval(relogio); relogio = null; };
+        LH.modal({
+          titulo: 'Enviar ao Compras.gov.br (robô no seu computador)',
+          html: `<div data-cl>
+            <p class="fraco">O gov.br não aceita login feito pelo servidor. Quem preenche é o <b>LicitaHub Robô</b> no seu computador, e ele <b>só salva depois que você conferir e confirmar aqui</b>.</p>
+            <label class="campo"><span class="campo__rotulo">Pregão no Compras.gov.br (UASG e número)</span><input data-cl-pregao value="${esc(atual?.extras?.pregaoComprasnet || '')}" placeholder="UASG 102314 54/2026" autocomplete="off"></label>
+            <p><button type="button" class="btn btn--primario" data-cl-gerar>${icone('enviar')} Gerar chave para o robô</button></p>
+            <div data-cl-estado aria-live="polite"></div>
+          </div>`,
+          acoes: [{ rotulo: 'Fechar', classe: 'btn--fantasma', acao: () => { parar(); } }],
+        });
+        const jan = document.querySelector('.modal-fundo:last-of-type');
+        const caixa = jan.querySelector('[data-cl-estado]');
+        const tabela = (conferencia) => `<div class="tabela-rolagem envio-conferencia"><table class="tabela"><thead><tr><th>Item</th><th>Campo</th><th>Na proposta</th><th>No portal (preenchido)</th><th></th></tr></thead><tbody>${conferencia.itens.flatMap((it) => it.campos.filter((c) => c.campo !== 'descricao').map((c) => `<tr class="${c.ok ? '' : 'envio-dif'}"><td>${esc(it.numero)}</td><td>${esc(c.campo)}</td><td>${esc(c.enviado ?? '—')}</td><td>${esc(c.lido ?? '—')}</td><td>${c.ok ? `<span class="selo selo--sucesso">${icone('check')} igual</span>` : `<span class="selo selo--perigo">${icone('fechar')} diferente</span>`}</td></tr>`)).join('')}</tbody></table></div>`;
+        const desenhar = (v) => {
+          const passos = { aguardando_robo: 'Esperando o LicitaHub Robô (abra o programa e cole a chave).', preenchendo: 'O robô está preenchendo a proposta no Compras.gov.br (nada é salvo ainda)...', confirmado: 'Confirmado. O robô vai salvar agora...', salvando: 'O robô está salvando no Compras.gov.br...' };
+          if (passos[v.estado]) { caixa.querySelector('[data-cl-andamento]').innerHTML = LH.carregando(passos[v.estado]); return; }
+          parar();
+          const area = caixa.querySelector('[data-cl-andamento]');
+          if (v.estado === 'preenchido') {
+            const p = v.preenchido;
+            area.innerHTML = `<p class="${p.conferencia.ok ? 'nota' : 'nota nota--alerta'}">${icone(p.conferencia.ok ? 'check' : 'alerta')} ${p.conferencia.ok ? 'O robô preencheu exatamente a sua proposta. <b>Ainda não foi salvo.</b>' : 'O preenchimento ficou diferente da proposta: <b>não confirme</b>. Feche e gere de novo.'}</p>
+              ${tabela(p.conferencia)}
+              ${p.pendentes?.length ? `<p class="nota nota--alerta">${icone('alerta')} <span>Antes de confirmar, marque no <b>Chrome do robô</b>: ${esc(p.pendentes.join(', '))}. São declarações suas: o robô não marca.</span></p>` : ''}
+              ${p.conferencia.ok ? `<p class="nota nota--alerta">${icone('alerta')} <span>Ao confirmar, a proposta é <b>salva no Compras.gov.br</b> e vale como sua proposta neste pregão.</span></p>
+              <label class="campo"><span class="campo__rotulo">Para confirmar, digite o número da proposta (${esc(atual?.numero || '')})</span><input data-cl-confirmacao autocomplete="off"></label>
+              <p><button type="button" class="btn btn--primario" data-cl-confirmar>Confirmar e salvar no Compras.gov.br</button></p>` : ''}`;
+          } else if (v.estado === 'concluido') {
+            const r = v.resultado;
+            area.innerHTML = `<p class="${r.ok ? 'nota' : 'nota nota--alerta'}">${icone(r.ok ? 'check' : 'alerta')} <b>${r.ok ? 'Proposta salva no Compras.gov.br e conferida relendo a tela.' : 'O robô terminou, mas não deu para confirmar tudo: confira no Compras.gov.br (NÃO reenvie sem conferir).'}</b></p>
+              <ul>${r.itens.map((i) => `<li>Item ${esc(i.numero)}: ${esc(i.texto)}</li>`).join('')}</ul>`;
+          } else if (v.estado === 'falhou') {
+            area.innerHTML = `<div class="nota nota--alerta">${icone('alerta')} <div><b>${esc(v.erro?.texto || 'O robô parou.')}</b><p>${v.erro?.depoisDoSalvar ? 'O robô já tinha começado a salvar: <b>confira no Compras.gov.br</b> antes de tentar de novo.' : 'Nada foi salvo.'}</p></div></div>`;
+          }
+        };
+        const acompanhar = () => {
+          parar();
+          relogio = setInterval(async () => {
+            if (!document.body.contains(jan)) { parar(); return; }
+            try { desenhar(await LH.nuvem.api(`/api/propostas/${atual.id}/local`)); } catch { /* tenta de novo */ }
+          }, 2000);
+        };
+        jan.addEventListener('click', async (ev) => {
+          if (ev.target.closest('[data-cl-gerar]')) {
+            const pregao = jan.querySelector('[data-cl-pregao]').value.trim();
+            if (!pregao) { LH.aviso('Informe a UASG e o número do pregão.', 'alerta'); return; }
+            try {
+              const r = await LH.nuvem.api(`/api/propostas/${atual.id}/enviar-local`, { metodo: 'POST', corpo: { pregao } });
+              caixa.innerHTML = `<ol class="robo-local__passos">
+                  <li><a class="btn" href="${DOWNLOAD}" download>Baixar o LicitaHub Robô (Windows)</a> (só na 1ª vez), extraia o .zip e abra o <b>LicitaHub-Robo.exe</b>.</li>
+                  <li>Cole esta chave e aperte Enter: <pre class="robo-local__comando" style="white-space:pre-wrap;word-break:break-all;user-select:all">${esc(r.chave)}</pre><button type="button" class="btn btn--pequeno" data-cl-copiar="${esc(r.chave)}">Copiar chave</button></li>
+                  <li>No Chrome do robô, entre no gov.br (CPF e senha, QR code ou <b>Seu certificado digital</b>).</li>
+                </ol><div data-cl-andamento></div>`;
+              desenhar(r);
+              acompanhar();
+            } catch (erro) {
+              caixa.innerHTML = erro.dados?.bloqueios ? `<div class="nota nota--alerta">${icone('alerta')} <div><b>Corrija antes de enviar:</b><ul>${erro.dados.bloqueios.map((b) => `<li>${esc(b.texto)}</li>`).join('')}</ul></div></div>` : LH.erroHtml(erro);
+            }
+          }
+          const copiar = ev.target.closest('[data-cl-copiar]');
+          if (copiar) { navigator.clipboard?.writeText(copiar.dataset.clCopiar); LH.aviso('Chave copiada. Cole no LicitaHub Robô.', 'sucesso'); }
+          if (ev.target.closest('[data-cl-confirmar]')) {
+            const b = ev.target.closest('[data-cl-confirmar]');
+            b.disabled = true;
+            try {
+              desenhar(await LH.nuvem.api(`/api/propostas/${atual.id}/local/confirmar`, { metodo: 'POST', corpo: { confirmacao: jan.querySelector('[data-cl-confirmacao]')?.value || '' } }));
+              acompanhar();
+            } catch (erro) { LH.aviso(erro.message, 'perigo', 7000); b.disabled = false; }
+          }
+        });
+        void E;
       };
 
       const garantirNumero = async () => {

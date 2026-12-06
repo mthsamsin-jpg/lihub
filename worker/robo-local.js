@@ -84,7 +84,7 @@ async function conectarChrome(chromium) {
 }
 
 /** Espera a pessoa entrar no gov.br no Chrome do robô. Avisa o LicitaHub enquanto isso. */
-async function esperarLogin(pagina, chave) {
+async function esperarLogin(pagina, chave, { proposta = false } = {}) {
   let avisou = false;
   for (;;) {
     if (!/comprasnet\.gov\.br|cnetmobile|sso\.acesso\.gov\.br/.test(pagina.url())) await pagina.goto(AREA_FORNECEDOR, { waitUntil: 'domcontentloaded' }).catch(() => {});
@@ -97,26 +97,75 @@ async function esperarLogin(pagina, chave) {
       await pagina.bringToFront().catch(() => {});
       avisou = true;
     }
-    await api(chave, '/api/robo-local/leitura', paraLeitura(null, null, Date.now(), 'sem_login')).catch((e) => { if (e.status === 401) throw e; });
+    if (!proposta) await api(chave, '/api/robo-local/leitura', paraLeitura(null, null, Date.now(), 'sem_login')).catch((e) => { if (e.status === 401) throw e; });
+    else await api(chave, '/api/robo-local/tarefa').catch((e) => { if (e.status === 401) throw e; }); // tarefa ainda vale?
     await esperar(ESPERA_LOGIN_MS);
     // Depois do login o gov.br volta para o Compras.gov.br; se a pessoa parou noutra tela, confere a área.
     if (!/sso\.acesso\.gov\.br|loginPortal/.test(pagina.url())) await pagina.goto(AREA_FORNECEDOR, { waitUntil: 'domcontentloaded' }).catch(() => {});
   }
 }
 
+/** Abre o Chrome do robô e devolve uma aba do Compras.gov.br (ou nova). */
+async function abrirChromeDoRobo() {
+  const { chromium } = await import('playwright-core');
+  const navegador = await conectarChrome(chromium);
+  const contexto = navegador.contexts()[0];
+  return contexto.pages().find((p) => /cnetmobile|comprasnet\.gov\.br|sso\.acesso/.test(p.url())) || contexto.pages()[0] || await contexto.newPage();
+}
+
+/**
+ * PROPOSTA (chave pr_...): preenche os campos, PARA, espera a confirmação no LicitaHub e só
+ * então salva. Termo e declarações: a pessoa marca no Chrome do robô (o robô só confere).
+ */
+async function modoProposta(chave) {
+  let t = await api(chave, '/api/robo-local/tarefa');
+  dizer(`Proposta ${t.numero} · pregão ${t.pregao} · ${t.itens.length} item(ns).`);
+  const pagina = await abrirChromeDoRobo();
+  const adaptador = new ComprasnetAdapter({ credencial: null, log: { info: dizer, aviso: dizer } });
+  adaptador.pagina = pagina;
+  const evento = (corpo) => api(chave, '/api/robo-local/tarefa', corpo);
+  try {
+    await esperarLogin(pagina, chave, { proposta: true });
+    if (['aguardando_robo', 'preenchendo'].includes(t.estado)) {
+      await evento({ evento: 'preenchendo' });
+      dizer('Preenchendo a proposta (nada é salvo ainda)...');
+      const { lidos, pendentes } = await adaptador.preencherProposta({ idCompra: t.idCompra, itens: t.itens });
+      await evento({ evento: 'preenchido', lidos, pendentes });
+      dizer('Preenchido. Confira o resumo no LicitaHub e confirme lá para o robô salvar.');
+      if (pendentes.length) dizer(`Antes de confirmar, marque no Chrome do robô: ${pendentes.join(', ')}.`);
+    }
+    // Espera a confirmação (ou o cancelamento) no LicitaHub.
+    for (;;) {
+      t = await api(chave, '/api/robo-local/tarefa');
+      if (t.estado === 'confirmado') break;
+      if (t.estado !== 'preenchido') throw new Error(`A tarefa mudou para "${t.estado}" no LicitaHub. Nada foi salvo.`);
+      await esperar(2_000);
+    }
+    await evento({ evento: 'salvando' });
+    dizer('Confirmado no LicitaHub. Salvando no Compras.gov.br...');
+    const resultado = await adaptador.salvarProposta({ itens: t.itens });
+    const lidos = await adaptador.lerPropostaCadastrada().catch(() => []);
+    await evento({ evento: 'concluido', resultado, lidos });
+    for (const r of resultado) dizer(`Item ${r.numero}: ${r.texto}`);
+    dizer('Pronto. Confira o resultado no LicitaHub.');
+  } catch (e) {
+    if (e.status === 401) { dizer('A tarefa foi cancelada ou expirou no LicitaHub. Nada mais será feito.'); return; }
+    dizer(`Problema: ${e.message}`);
+    await evento({ evento: 'falhou', erro: String(e.message).slice(0, 400), codigo: e.codigo }).catch(() => {});
+  }
+}
+
 async function principal() {
   console.log('=== LicitaHub Robô · Compras.gov.br ===\n');
   let chave = process.argv[2] || process.env.ROBO_LOCAL_CHAVE;
-  if (!chave) chave = await perguntar('Cole a chave do Robô Turbo 2.0 e aperte Enter: ');
-  if (!chave) throw new Error('Sem a chave não dá para começar. Copie a chave no LicitaHub (Robô Turbo 2.0).');
+  if (!chave) chave = await perguntar('Cole a chave do LicitaHub e aperte Enter: ');
+  if (!chave) throw new Error('Sem a chave não dá para começar. Copie a chave no LicitaHub.');
+  if (chave.startsWith('pr_')) return modoProposta(chave);
   const info = await api(chave, '/api/robo-local/sessao');
   if (info.portal !== 'comprasnet') throw new Error(`Esta sessão é do portal ${info.portal}: o robô local só atende o Compras.gov.br.`);
   dizer(`Sessão ${info.sessao_id.slice(0, 8)} · pregão ${info.pregao}${info.lote ? ` · item ${info.lote}` : ''} · só acompanhando.`);
 
-  const { chromium } = await import('playwright-core');
-  const navegador = await conectarChrome(chromium);
-  const contexto = navegador.contexts()[0];
-  const pagina = contexto.pages().find((p) => /cnetmobile|comprasnet\.gov\.br|sso\.acesso/.test(p.url())) || contexto.pages()[0] || await contexto.newPage();
+  const pagina = await abrirChromeDoRobo();
   const adaptador = new ComprasnetAdapter({ credencial: null, log: { info: dizer, aviso: dizer } });
   adaptador.pagina = pagina; // usa o Chrome da pessoa (ela faz o login): sem abrir() nem login()
 
