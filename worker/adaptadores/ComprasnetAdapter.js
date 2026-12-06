@@ -128,7 +128,7 @@ export class ComprasnetAdapter extends AdaptadorPorSeletores {
     const cpf = String(this.credencial?.login ?? '').replace(/\D/g, '');
     if (cpf.length !== 11) throw new ErroAdaptador('No Compras.gov.br o login é o CPF da conta gov.br do responsável (11 dígitos). Confira o cofre.', 'login');
     await p.goto(l.url);
-    await p.locator(l.perfilFornecedor).first().check().catch(() => {});
+    await p.locator(l.perfilFornecedor).first().click({ timeout: 10_000 }).catch(() => {});
     await p.locator(l.entrarGovbr).first().click();
     await p.waitForURL(/sso\.acesso\.gov\.br/, { timeout: 30_000 }).catch(() => {
       throw new ErroAdaptador('O Compras.gov.br não abriu a tela do gov.br.', 'login_sem_resposta');
@@ -170,7 +170,7 @@ export class ComprasnetAdapter extends AdaptadorPorSeletores {
     const p = this.pagina;
     if (!this.credencial.pfx) throw new ErroAdaptador('Falta o arquivo do certificado A1 no cofre.', 'login');
     await p.goto(l.url);
-    await p.locator(l.perfilFornecedor).first().check().catch(() => {});
+    await p.locator(l.perfilFornecedor).first().click({ timeout: 10_000 }).catch(() => {});
     await p.locator(l.entrarGovbr).first().click();
     await p.waitForURL(/sso\.acesso\.gov\.br/, { timeout: 30_000 }).catch(() => {
       throw new ErroAdaptador('O Compras.gov.br não abriu a tela do gov.br.', 'login_sem_resposta');

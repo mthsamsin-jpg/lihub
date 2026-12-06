@@ -240,8 +240,8 @@ export const SELETORES = {
       url: 'https://www.comprasnet.gov.br/seguro/loginPortalUASG.asp', // conferido em 03/12/2026
       govbr: true,
       semCredenciamento: '/seguro/ajudaSicaf.asp',
-      perfilFornecedor: 'input[type=radio][value="F"], input[type=radio]:near(:text("Fornecedor Brasileiro"))',
-      entrarGovbr: 'text=Entrar com Gov.br',
+      perfilFornecedor: 'button.fornecedor', // botão redondo "Fornecedor" (tela nova, conferida em 06/12/2026)
+      entrarGovbr: 'button.is-primary:has-text("Entrar com Gov.br")',
       usuario: '#accountId', // CPF (gov.br, conferido em 03/12/2026)
       continuar: '#enter-account-id',
       senha: '#password',
