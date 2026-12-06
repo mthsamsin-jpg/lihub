@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import { Hono } from 'hono';
 import { ligarPropostaLocal, aplicarEvento } from '../src/api/proposta-local.js';
 import { regrasDo } from '../site/js/dominio/envio-portal.js';
+import { VERSAO_ROBO_LOCAL } from '../worker/robo-local-protocolo.js';
+const ROBO = (chave, instancia = 'pc-a') => ({ 'x-robo-local': chave, 'x-robo-versao': VERSAO_ROBO_LOCAL, 'x-robo-instancia': instancia });
 
 const ID = '11111111-2222-3333-4444-555555555555';
 const PROPOSTA = { id: ID, numero: '2026-0042', organizacao_id: 'org1', itens: [{ numero: '1', descricao: 'Copo descartável 200 ml', marca: 'Copobras', modelo: 'CP200', quantidade: 100, unitario: 4.5, unidade: 'PCT' }] };
@@ -36,7 +38,7 @@ test('proposta local: fluxo completo preenche -> confirma -> salva', async () =>
   const { chave, idCompra } = await r.json();
   assert.match(chave, /^pr_/);
   assert.equal(idCompra, '10231405000542026');
-  const robo = { 'x-robo-local': chave };
+  const robo = { 'x-robo-local': chave, 'x-robo-versao': VERSAO_ROBO_LOCAL, 'x-robo-instancia': 'pc-a' };
 
   r = await pedir('GET', '/api/robo-local/tarefa', null, robo);
   const tarefa = await r.json();
@@ -72,7 +74,7 @@ test('proposta local: fluxo completo preenche -> confirma -> salva', async () =>
 test('proposta local: preenchimento diferente da proposta bloqueia a confirmação', async () => {
   const { pedir } = montar();
   const { chave } = await (await pedir('POST', `/api/propostas/${ID}/enviar-local`, { pregao: 'UASG 102314 54/2026' })).json();
-  await pedir('POST', '/api/robo-local/tarefa', { evento: 'preenchido', lidos: [{ numero: '1', valor: 45, marca: 'Copobras', modelo: 'CP200' }] }, { 'x-robo-local': chave });
+  await pedir('POST', '/api/robo-local/tarefa', { evento: 'preenchido', lidos: [{ numero: '1', valor: 45, marca: 'Copobras', modelo: 'CP200' }] }, ROBO(chave));
   const r = await pedir('POST', `/api/propostas/${ID}/local/confirmar`, { confirmacao: '2026-0042' });
   assert.equal(r.status, 409);
 });
@@ -88,11 +90,19 @@ test('proposta local: cancelar invalida a chave', async () => {
   const { pedir } = montar();
   const { chave } = await (await pedir('POST', `/api/propostas/${ID}/enviar-local`, { pregao: 'UASG 102314 54/2026' })).json();
   assert.equal((await pedir('POST', `/api/propostas/${ID}/local/cancelar`)).status, 200);
-  assert.equal((await pedir('GET', '/api/robo-local/tarefa', null, { 'x-robo-local': chave })).status, 401);
+  assert.equal((await pedir('GET', '/api/robo-local/tarefa', null, ROBO(chave))).status, 401);
 });
 
 test('aplicarEvento: concluído só é "ok" se a releitura bater o valor', () => {
   const t = { estado: 'salvando', itens: [{ numero: '1', valorUnidades: 450 }] };
   aplicarEvento(t, { evento: 'concluido', resultado: [{ numero: '1', ok: true, texto: 'Salvo.' }], lidos: [{ numero: '1', valor: 4.4 }] }, regrasDo('comprasnet'));
   assert.equal(t.resultado.ok, false);
+});
+
+test('proposta local: robô desatualizado e programa aberto duas vezes são recusados', async () => {
+  const { pedir } = montar();
+  const { chave } = await (await pedir('POST', `/api/propostas/${ID}/enviar-local`, { pregao: 'UASG 102314 54/2026' })).json();
+  assert.equal((await pedir('GET', '/api/robo-local/tarefa', null, { 'x-robo-local': chave, 'x-robo-versao': '1.0.0', 'x-robo-instancia': 'pc-a' })).status, 426);
+  assert.equal((await pedir('GET', '/api/robo-local/tarefa', null, ROBO(chave, 'pc-a'))).status, 200);
+  assert.equal((await pedir('GET', '/api/robo-local/tarefa', null, ROBO(chave, 'pc-b'))).status, 409);
 });

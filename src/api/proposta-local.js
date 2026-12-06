@@ -18,6 +18,7 @@ import { randomBytes, timingSafeEqual } from 'node:crypto';
 import * as z from 'zod/v4';
 import { prepararEnvio, conferirCadastro, regrasDo } from '../../site/js/dominio/envio-portal.js';
 import { idCompraComprasnet } from '../../worker/adaptadores/ComprasnetAdapter.js';
+import { conferirVersao, reivindicar } from '../../worker/robo-local-protocolo.js';
 
 const VALIDADE_MS = 2 * 3600_000;
 const ESTADOS_ABERTOS = new Set(['aguardando_robo', 'preenchendo', 'preenchido', 'confirmado', 'salvando']);
@@ -97,6 +98,8 @@ export function ligarPropostaLocal(app, { admin, ambiente = process.env, log = c
     if (!t) throw Object.assign(new Error('Chave inválida ou tarefa encerrada. Gere uma nova no LicitaHub.'), { status: 401 });
     const a = Buffer.from(chave); const b = Buffer.from(t.chave);
     if (a.length !== b.length || !timingSafeEqual(a, b)) throw Object.assign(new Error('Chave inválida.'), { status: 401 });
+    conferirVersao(c.req.header('x-robo-versao'));
+    reivindicar(t, c.req.header('x-robo-instancia'), { silencioMs: 60_000, agora: agora() });
     return t;
   };
   const propostaDoMembro = async (c) => {
@@ -108,7 +111,7 @@ export function ligarPropostaLocal(app, { admin, ambiente = process.env, log = c
     if (!membro) throw Object.assign(new Error('Proposta não encontrada.'), { status: 404 });
     return proposta;
   };
-  const responder = (c, e) => c.json({ erro: e.message, ...(e.bloqueios ? { bloqueios: e.bloqueios } : {}) }, e.status || 500);
+  const responder = (c, e) => c.json({ erro: e.message, ...(e.codigo ? { codigo: e.codigo } : {}), ...(e.bloqueios ? { bloqueios: e.bloqueios } : {}) }, e.status || 500);
   const regras = regrasDo('comprasnet');
 
   app.post('/api/propostas/:id/enviar-local', async (c) => {

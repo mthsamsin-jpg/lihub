@@ -10,10 +10,12 @@
 // O programa abre o Chrome do robô sozinho, espera o login no gov.br e acompanha a sala.
 // Variáveis opcionais: LICITAHUB_URL (padrão https://usolicitahub.com.br), CHROME_ROBO_PORTA (9333).
 import { spawn } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { randomBytes } from 'node:crypto';
+import { appendFileSync, existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { ComprasnetAdapter } from './adaptadores/ComprasnetAdapter.js';
+import { LINK_DOWNLOAD, VERSAO_ROBO_LOCAL } from './robo-local-protocolo.js';
 
 const URL_BASE = (process.env.LICITAHUB_URL || 'https://usolicitahub.com.br').replace(/\/$/, '');
 const PORTA = Number(process.env.CHROME_ROBO_PORTA || 9333);
@@ -24,8 +26,19 @@ const ESPERA_SALA_MS = 60_000;
 const LOGIN_URL = 'https://www.comprasnet.gov.br/seguro/loginPortalUASG.asp';
 const AREA_FORNECEDOR = 'https://www.comprasnet.gov.br/intro.htm';
 
+const ESPERA_REDE_MS = 3_000; // internet caiu: tenta de novo logo (numa disputa, 60 s é tempo demais)
+const INSTANCIA = randomBytes(8).toString('hex'); // esta execução do programa (um robô por sessão)
+const PASTA = join(process.env.LOCALAPPDATA || '.', 'LicitaHub');
+const ARQUIVO_LOG = join(PASTA, 'robo-local.log');
+
 const agora = () => new Date().toLocaleTimeString('pt-BR');
 const dizer = (t) => console.log(`[${agora()}] ${t}`);
+/** Registro no PC (lances e propostas): sem senha, sem chave. */
+function registrar(texto) {
+  try { mkdirSync(PASTA, { recursive: true }); appendFileSync(ARQUIVO_LOG, `${new Date().toISOString()} ${texto}\n`); } catch { /* registro nunca derruba o robô */ }
+}
+/** Erros que encerram o robô (chave inválida, programa duplicado, versão velha). */
+export const ehFatal = (e) => [401, 409, 426].includes(e?.status);
 const esperar = (ms) => new Promise((r) => { setTimeout(r, ms); });
 
 /** Converte a foto da sala do adaptador no formato que o servidor aceita (LeituraLocal). */
@@ -76,11 +89,17 @@ export function acharChrome(env = process.env, existe = existsSync) {
 }
 
 async function api(chave, caminho, corpo) {
-  const r = await fetch(`${URL_BASE}${caminho}`, {
-    method: corpo ? 'POST' : 'GET',
-    headers: { 'x-robo-local': chave, ...(corpo ? { 'content-type': 'application/json' } : {}) },
-    body: corpo ? JSON.stringify(corpo) : undefined,
-  });
+  let r;
+  try {
+    r = await fetch(`${URL_BASE}${caminho}`, {
+      method: corpo ? 'POST' : 'GET',
+      headers: { 'x-robo-local': chave, 'x-robo-versao': VERSAO_ROBO_LOCAL, 'x-robo-instancia': INSTANCIA, ...(corpo ? { 'content-type': 'application/json' } : {}) },
+      body: corpo ? JSON.stringify(corpo) : undefined,
+      signal: AbortSignal.timeout(30_000),
+    });
+  } catch (e) {
+    throw Object.assign(new Error(`Sem conexão com o LicitaHub (${e.cause?.code || e.name}). Confira a internet.`), { rede: true });
+  }
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw Object.assign(new Error(j.erro || `HTTP ${r.status}`), { status: r.status });
   return j;
@@ -120,8 +139,8 @@ async function esperarLogin(pagina, chave, { proposta = false } = {}) {
       await pagina.bringToFront().catch(() => {});
       avisou = true;
     }
-    if (!proposta) await api(chave, '/api/robo-local/leitura', paraLeitura(null, null, Date.now(), 'sem_login')).catch((e) => { if (e.status === 401) throw e; });
-    else await api(chave, '/api/robo-local/tarefa').catch((e) => { if (e.status === 401) throw e; }); // tarefa ainda vale?
+    if (!proposta) await api(chave, '/api/robo-local/leitura', paraLeitura(null, null, Date.now(), 'sem_login')).catch((e) => { if (ehFatal(e)) throw e; });
+    else await api(chave, '/api/robo-local/tarefa').catch((e) => { if (ehFatal(e)) throw e; }); // tarefa ainda vale?
     await esperar(ESPERA_LOGIN_MS);
     // Depois do login o gov.br volta para o Compras.gov.br; se a pessoa parou noutra tela, confere a área.
     if (!/sso\.acesso\.gov\.br|loginPortal/.test(pagina.url())) await pagina.goto(AREA_FORNECEDOR, { waitUntil: 'domcontentloaded' }).catch(() => {});
@@ -169,17 +188,19 @@ async function modoProposta(chave) {
     const resultado = await adaptador.salvarProposta({ itens: t.itens });
     const lidos = await adaptador.lerPropostaCadastrada().catch(() => []);
     await evento({ evento: 'concluido', resultado, lidos });
-    for (const r of resultado) dizer(`Item ${r.numero}: ${r.texto}`);
+    for (const r of resultado) { dizer(`Item ${r.numero}: ${r.texto}`); registrar(`proposta ${t.numero} pregão ${t.pregao} item ${r.numero}: ${r.ok ? 'salvo' : r.texto}`); }
     dizer('Pronto. Confira o resultado no LicitaHub.');
   } catch (e) {
     if (e.status === 401) { dizer('A tarefa foi cancelada ou expirou no LicitaHub. Nada mais será feito.'); return; }
+    if (ehFatal(e)) throw e;
+    registrar(`proposta ${t.numero}: falhou (${e.message})`);
     dizer(`Problema: ${e.message}`);
     await evento({ evento: 'falhou', erro: String(e.message).slice(0, 400), codigo: e.codigo }).catch(() => {});
   }
 }
 
 async function principal() {
-  console.log('=== LicitaHub Robô · Compras.gov.br ===\n');
+  console.log(`=== LicitaHub Robô · Compras.gov.br · versão ${VERSAO_ROBO_LOCAL} ===\n`);
   let chave = process.argv[2] || process.env.ROBO_LOCAL_CHAVE;
   if (!chave) chave = await perguntar('Cole a chave do LicitaHub e aperte Enter: ');
   if (!chave) throw new Error('Sem a chave não dá para começar. Copie a chave no LicitaHub.');
@@ -189,9 +210,17 @@ async function principal() {
   const lances = info.modo === 'lances';
   dizer(`Sessão ${info.sessao_id.slice(0, 8)} · pregão ${info.pregao}${info.lote ? ` · item ${info.lote}` : ''} · ${lances ? 'DANDO LANCES (decididos pelo LicitaHub, com piso e teto conferidos aqui também)' : 'só acompanhando'}.`);
 
-  const pagina = await abrirChromeDoRobo();
+  let pagina = await abrirChromeDoRobo();
   const adaptador = new ComprasnetAdapter({ credencial: null, log: { info: dizer, aviso: dizer } });
   adaptador.pagina = pagina; // usa o Chrome da pessoa (ela faz o login): sem abrir() nem login()
+  /** Chrome do robô fechado ou travado: reabre (o login do gov.br fica salvo no perfil do robô). */
+  const garantirChrome = async () => {
+    if (!pagina.isClosed() && pagina.context().browser()?.isConnected() !== false) return;
+    dizer('O Chrome do robô foi fechado. Abrindo de novo...');
+    pagina = await abrirChromeDoRobo();
+    adaptador.pagina = pagina;
+    naSala = false;
+  };
 
   // Uma coisa por vez na página: leitura da sala e lance nunca se atropelam.
   let vez = Promise.resolve();
@@ -206,7 +235,7 @@ async function principal() {
         try {
           ({ comando } = await api(chave, '/api/robo-local/comando?espera=20000'));
         } catch (e) {
-          if (e.status === 401) { ativo = false; break; }
+          if (ehFatal(e)) { ativo = false; break; }
           await esperar(2_000);
           continue;
         }
@@ -214,6 +243,7 @@ async function principal() {
         const recebido = Date.now();
         const r = await naVez(() => executarLance(adaptador, comando, { naSala, recebido }));
         dizer(r.ok ? `Lance de R$ ${reaisTexto(comando.valor)} enviado.` : `Lance de R$ ${reaisTexto(comando.valor)} NÃO enviado: ${r.erro}`);
+        registrar(`pregão ${info.pregao} item ${comando.item ?? '-'}: lance R$ ${reaisTexto(comando.valor)} ${r.ok ? 'ENVIADO' : `não enviado (${r.erro})`}`);
         await api(chave, '/api/robo-local/comando', { id: comando.id, ok: r.ok, erro: r.erro || null }).catch(() => {});
       }
     })();
@@ -221,6 +251,7 @@ async function principal() {
 
   for (;;) {
     try {
+      await garantirChrome();
       if (!naSala) {
         await esperarLogin(pagina, chave);
         await adaptador.joinAuctionRoom({ pregao: info.pregao, lote: info.lote });
@@ -233,6 +264,8 @@ async function principal() {
       await esperar(lances ? INTERVALO_LANCES_MS : INTERVALO_MS);
     } catch (e) {
       if (e.status === 401) { ativo = false; dizer('A sessão foi encerrada no LicitaHub. Robô local parado.'); break; }
+      if (ehFatal(e)) { ativo = false; throw e; }
+      if (e.rede) { dizer(`${e.message} Tentando de novo em ${ESPERA_REDE_MS / 1000} s.`); await esperar(ESPERA_REDE_MS); continue; } // a sala continua aberta
       naSala = false;
       const espera = e.codigo === 'login' ? 0 : ESPERA_SALA_MS;
       dizer(`Aviso: ${e.message}${espera ? ` Tentando de novo em ${espera / 1000} s.` : ''}`);
@@ -250,6 +283,7 @@ if (direto || executavel) {
     .then(() => process.exit(0)) // não fecha o Chrome da pessoa
     .catch(async (e) => {
       console.error(`\nRobô local: ${e.message}`);
+      if (e.status === 426) console.error(`\nBaixe a versão nova: ${LINK_DOWNLOAD}`);
       if (executavel) await perguntar('\nAperte Enter para fechar.');
       process.exit(1);
     });

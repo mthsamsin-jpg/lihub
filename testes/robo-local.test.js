@@ -175,3 +175,33 @@ test('gerenciador: lances pelo robô local só com ROBO_LOCAL_LANCES e o portal 
   const com = criarGerenciador({ admin: {}, cofre: null, log: {}, lancesLocais: true });
   await assert.rejects(com.iniciar({ usuario: { id: 'u1' }, item, pregao: 'UASG 102314 54/2026', modo: 'lances', origem: 'local' }), (e) => e.codigo === 'lances_nao_liberados');
 });
+
+// ---------------- Parte 4: segurança e robustez ----------------
+import { conferirVersao, reivindicar, versaoAtende, VERSAO_ROBO_LOCAL } from '../worker/robo-local-protocolo.js';
+import { ehFatal } from '../worker/robo-local.js';
+
+test('protocolo: versão mínima do robô', () => {
+  assert.equal(versaoAtende(VERSAO_ROBO_LOCAL), true);
+  assert.equal(versaoAtende('1.1.9', '1.2.0'), false);
+  assert.equal(versaoAtende('1.10.0', '1.2.0'), true);
+  assert.equal(versaoAtende(undefined, '1.2.0'), false);
+  assert.throws(() => conferirVersao('0.9.0'), (e) => e.status === 426 && /Baixe a versão nova/.test(e.message));
+});
+
+test('protocolo: um robô por sessão (o segundo é recusado; assume se o dono sumir)', () => {
+  const alvo = {};
+  reivindicar(alvo, 'pc-a', { agora: 1_000 });
+  reivindicar(alvo, 'pc-a', { agora: 2_000 }); // o mesmo programa segue
+  assert.throws(() => reivindicar(alvo, 'pc-b', { agora: 3_000 }), (e) => e.status === 409 && e.codigo === 'robo_duplicado');
+  reivindicar(alvo, 'pc-b', { agora: 2_000 + 45_001 }); // dono mudo há mais de 45 s: outro assume
+  assert.equal(alvo.dono.instancia, 'pc-b');
+  assert.throws(() => reivindicar({}, ''), (e) => e.status === 426);
+});
+
+test('robô local: erros que encerram o programa', () => {
+  assert.equal(ehFatal({ status: 401 }), true);
+  assert.equal(ehFatal({ status: 409 }), true);
+  assert.equal(ehFatal({ status: 426 }), true);
+  assert.equal(ehFatal({ rede: true }), false);
+  assert.equal(ehFatal({ status: 500 }), false);
+});

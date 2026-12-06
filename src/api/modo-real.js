@@ -16,6 +16,7 @@ import { ErroCofre, mascararLogin, validarCertificado } from '../cofre.js';
 import { ErroModoReal } from '../../worker/gerenciador.js';
 import { LeituraLocal } from '../../worker/adaptadores/PonteLocalAdapter.js';
 import { idCompraComprasnet } from '../../worker/adaptadores/ComprasnetAdapter.js';
+import { conferirVersao, reivindicar } from '../../worker/robo-local-protocolo.js';
 
 const PORTAIS = ['comprasnet', 'licitacoes-e', 'bbmnet', 'bnc', 'pcp', 'bll', 'licitanet', 'licitar', 'licitamais', 'comprasbr', 'petronect', 'outros'];
 const MAX_PFX = 64 * 1024;
@@ -180,7 +181,15 @@ export function ligarModoReal(app, { admin, cofre, gerenciador, navegadorDisponi
   });
 
   // --- Robô local (autenticação própria: a chave da sessão, não o login do cliente) ---
-  const ponte = (c) => { exigirGerenciador(); return gerenciador.pontePorChave(c.req.header('x-robo-local')); };
+  // Robô local: chave da sessão + versão mínima + UM programa por sessão (Parte 4).
+  const comoErroModoReal = (fn) => { try { fn(); } catch (e) { throw new ErroModoReal(e.message, e.status || 400, e.codigo); } };
+  const ponte = (c) => {
+    exigirGerenciador();
+    comoErroModoReal(() => conferirVersao(c.req.header('x-robo-versao')));
+    const p = gerenciador.pontePorChave(c.req.header('x-robo-local'));
+    comoErroModoReal(() => reivindicar(p.adaptador, c.req.header('x-robo-instancia'), { silencioMs: p.adaptador.silencioMs }));
+    return p;
+  };
   app.get('/api/robo-local/sessao', (c) => {
     try {
       const { sessao } = ponte(c);
