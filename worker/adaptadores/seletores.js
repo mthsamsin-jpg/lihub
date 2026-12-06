@@ -227,6 +227,8 @@ export const SELETORES = {
   // acompanha; lance segue BLOQUEADO (validado: false) até a autorização do responsável.
   comprasnet: pendente('https://www.comprasnet.gov.br', {
     etapa: 'leitura',
+    // O gov.br pede o certificado A1 neste endereço (TLS com certificado do cliente).
+    origemCertificado: 'https://certificado.sso.acesso.gov.br',
     conferido: {
       login: null, // o gov.br recusa o login vindo do servidor; pela extensão, ainda não testado
       proposta: null, // envio real feito à mão em 02/12 (910/2027), mas não pelo robô
@@ -244,6 +246,8 @@ export const SELETORES = {
       continuar: '#enter-account-id',
       senha: '#password',
       entrar: '#submit-button',
+      // "Seu certificado digital" na tela do gov.br (a conferir no teste de 06/12/2026).
+      govbrCertificado: '#login-certificate, button:has-text("certificado digital"), a:has-text("certificado digital")',
       duasEtapas: 'text=/c[oó]digo de acesso|verifica[cç][aã]o em duas etapas|autentica[cç][aã]o em duas/i',
       erro: '.br-message.danger, #login-error, .error-message',
       logado: 'text=Compras eletrônicas',

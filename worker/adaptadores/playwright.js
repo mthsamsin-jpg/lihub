@@ -215,7 +215,8 @@ export class AdaptadorPorSeletores extends PortalAdapter {
     const opcoes = { locale: 'pt-BR', timezoneId: 'America/Sao_Paulo' };
     if (this.credencial?.tipo === 'certificado') {
       // Certificado A1: o navegador apresenta o .pfx ao portal (TLS com certificado do cliente).
-      opcoes.clientCertificates = [{ origin: this.sel.urlBase, pfx: Buffer.from(this.credencial.pfx, 'base64'), passphrase: this.credencial.senhaCertificado }];
+      // origemCertificado: quando quem pede o certificado é outro site (ex.: o gov.br).
+      opcoes.clientCertificates = [{ origin: this.sel.origemCertificado || this.sel.urlBase, pfx: Buffer.from(this.credencial.pfx, 'base64'), passphrase: this.credencial.senhaCertificado }];
     }
     const contexto = await this.navegador.newContext(opcoes);
     this.pagina = await contexto.newPage();

@@ -121,12 +121,10 @@ export class ComprasnetAdapter extends AdaptadorPorSeletores {
 
   /** Login pelo gov.br: CPF -> senha. Para em captcha visível ou na confirmação em duas etapas. */
   async login() {
-    if (this.credencial?.tipo === 'certificado') {
-      throw new ErroAdaptador('Login do Compras.gov.br por certificado ainda não foi mapeado. Use a conta gov.br (CPF e senha) no cofre.', 'seletores_pendentes');
-    }
     this.exigir([], 'login');
     const l = this.sel.login;
     const p = this.pagina;
+    if (this.credencial?.tipo === 'certificado') return this.loginCertificado();
     const cpf = String(this.credencial?.login ?? '').replace(/\D/g, '');
     if (cpf.length !== 11) throw new ErroAdaptador('No Compras.gov.br o login é o CPF da conta gov.br do responsável (11 dígitos). Confira o cofre.', 'login');
     await p.goto(l.url);
@@ -140,7 +138,7 @@ export class ComprasnetAdapter extends AdaptadorPorSeletores {
     await p.locator(l.continuar).first().click();
     await p.locator(l.senha).first().waitFor({ state: 'visible', timeout: 20_000 }).catch(async () => {
       await this.pararSeCaptcha();
-      const tela = (await p.locator('body').innerText().catch(() => '')).replace(/d{3}.?d{3}.?d{3}-?d{2}/g, '***').replace(/s+/g, ' ').slice(0, 220);
+      const tela = (await p.locator('body').innerText().catch(() => '')).replace(/\d{3}\.?\d{3}\.?\d{3}-?\d{2}/g, '***').replace(/\s+/g, ' ').slice(0, 220);
       throw new ErroAdaptador(`O gov.br não pediu a senha depois do CPF. Tela: "${tela}"`, 'login_sem_resposta');
     });
     await p.fill(l.senha, String(this.credencial.senha ?? ''));
@@ -159,8 +157,37 @@ export class ComprasnetAdapter extends AdaptadorPorSeletores {
     const texto = r === 'erro' ? (await p.locator(l.erro).first().innerText().catch(() => '')).replace(/\s+/g, ' ').trim() : '';
     // Diagnóstico: em que tela o robô ficou (sem dados pessoais: só o endereço e o começo do texto).
     const onde = `${new URL(p.url()).host}${new URL(p.url()).pathname}`;
-    const tela = (await p.locator('body').innerText().catch(() => '')).replace(/d{3}.?d{3}.?d{3}-?d{2}/g, '***').replace(/s+/g, ' ').slice(0, 160);
+    const tela = (await p.locator('body').innerText().catch(() => '')).replace(/\d{3}\.?\d{3}\.?\d{3}-?\d{2}/g, '***').replace(/\s+/g, ' ').slice(0, 160);
     throw new ErroAdaptador(texto ? `O gov.br recusou o login: ${texto}` : `Não consegui confirmar o login no gov.br (parou em ${onde}: "${tela}").`, texto ? 'login' : 'login_sem_resposta');
+  }
+
+  /**
+   * Login pelo gov.br com certificado A1: o navegador apresenta o .pfx (clientCertificates,
+   * origem em seletores.comprasnet.origemCertificado). Sem CPF nem senha da conta gov.br.
+   */
+  async loginCertificado() {
+    const l = this.sel.login;
+    const p = this.pagina;
+    if (!this.credencial.pfx) throw new ErroAdaptador('Falta o arquivo do certificado A1 no cofre.', 'login');
+    await p.goto(l.url);
+    await p.locator(l.perfilFornecedor).first().check().catch(() => {});
+    await p.locator(l.entrarGovbr).first().click();
+    await p.waitForURL(/sso\.acesso\.gov\.br/, { timeout: 30_000 }).catch(() => {
+      throw new ErroAdaptador('O Compras.gov.br não abriu a tela do gov.br.', 'login_sem_resposta');
+    });
+    await this.pararSeCaptcha();
+    await p.locator(l.govbrCertificado).first().click();
+    const r = await Promise.race([
+      p.waitForURL((u) => /comprasnet\.gov\.br|serpro\.gov\.br/.test(String(u)) && !/sso\.acesso/.test(String(u)), { timeout: 60_000 }).then(() => 'ok'),
+      p.waitForSelector(l.erro, { state: 'visible', timeout: 60_000 }).then(() => 'erro'),
+      p.waitForFunction(captchaVisivelNaPagina, null, { timeout: 60_000, polling: 500 }).then(() => 'captcha'),
+    ]).catch(() => 'tempo');
+    if (r === 'ok') return;
+    if (r === 'captcha') await this.pararSeCaptcha();
+    const texto = r === 'erro' ? (await p.locator(l.erro).first().innerText().catch(() => '')).replace(/\s+/g, ' ').trim() : '';
+    const onde = `${new URL(p.url()).host}${new URL(p.url()).pathname}`;
+    const tela = (await p.locator('body').innerText().catch(() => '')).replace(/\d{3}\.?\d{3}\.?\d{3}-?\d{2}/g, '***').replace(/\s+/g, ' ').slice(0, 200);
+    throw new ErroAdaptador(texto ? `O gov.br recusou o certificado: ${texto}` : `Não consegui confirmar o login por certificado (parou em ${onde}: "${tela}").`, texto ? 'login' : 'login_sem_resposta');
   }
 
   /**
