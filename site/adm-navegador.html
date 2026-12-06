@@ -56,7 +56,12 @@
       const e = await (await api('estado')).json();
       urlEl.textContent = e.url || '—';
       aberto = !!e.aberto;
-    } catch (e) { urlEl.textContent = e.message; if (/Nenhuma janela|ADM/.test(e.message)) aberto = false; } finally { ocupado = false; }
+    } catch (e) {
+      // Falha passageira não desliga a tela: só para se o servidor confirmar que fechou.
+      urlEl.textContent = 'Reconectando... (' + e.message + ')';
+      const est = await api('estado').then((r) => r.json()).catch(() => null);
+      if (est && !est.aberto) { aberto = false; urlEl.textContent = 'Janela fechada. Clique em "Abrir".'; }
+    } finally { ocupado = false; }
   }
   setInterval(atualizar, 800);
   const agir = (acao) => api('agir', acao).then(() => setTimeout(atualizar, 250)).catch((e) => { urlEl.textContent = e.message; });
