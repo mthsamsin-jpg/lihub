@@ -146,6 +146,7 @@ export class SessaoReal {
     try {
       await this.atualizarSessao({ status: 'iniciando' });
       await adaptador.abrir();
+      adaptador.aoAvisar = (texto) => this.avisar('status', { texto }); // robô local: avisos antes da sala
       await this.avisar('status', { texto: `Entrando no portal ${adaptador.portal}...` });
       await adaptador.login();
       let conta = await this.conferirConta();

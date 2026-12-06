@@ -16,3 +16,6 @@ site/WhatsApp Video *.mp4
 
 # Estado local do vigia de propostas
 .dados/
+
+# Robô local gerado (npm run robo-exe): grande demais para o git, vai por fora
+site/downloads/LicitaHub-Robo.exe

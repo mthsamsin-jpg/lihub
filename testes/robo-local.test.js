@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { LeituraLocal, PonteLocalAdapter } from '../worker/adaptadores/PonteLocalAdapter.js';
 import { criarGerenciador, PORTAIS_ROBO_LOCAL } from '../worker/gerenciador.js';
-import { paraLeitura } from '../worker/robo-local.js';
+import { acharChrome, paraLeitura, pareceLogado } from '../worker/robo-local.js';
 
 const leitura = (extra = {}) => LeituraLocal.parse({
   fase: 'aberta', faseTexto: 'Etapa aberta', restanteMs: 60_000, item: '7',
@@ -54,7 +54,7 @@ test('leitura: o servidor recusa dado fora do formato', () => {
 
 test('robô local: foto do adaptador -> leitura enviada', () => {
   const r = paraLeitura({ fase: 'aberta', faseTexto: 'Etapa aberta', fimEm: 11_000, item: { item: '7' }, lances: [{ valor: 9, autor: 'Concorrente', porte: 'demais', nosso: false }] }, null, 1_000);
-  assert.deepEqual(LeituraLocal.parse(r), { fase: 'aberta', faseTexto: 'Etapa aberta', restanteMs: 10_000, item: '7', aviso: null, lances: [{ valor: 9, autor: 'Concorrente', porte: 'demais', nosso: false }] });
+  assert.deepEqual(LeituraLocal.parse(r), { fase: 'aberta', faseTexto: 'Etapa aberta', restanteMs: 10_000, item: '7', aviso: null, conexao: null, lances: [{ valor: 9, autor: 'Concorrente', porte: 'demais', nosso: false }] });
   assert.equal(LeituraLocal.parse(paraLeitura(null, 'A sessão do gov.br expirou.')).aviso, 'A sessão do gov.br expirou.');
 });
 
@@ -72,4 +72,34 @@ test('gerenciador: sem piso confirmado, o robô não entra em "dar lances"', asy
   const g = criarGerenciador({ admin: {}, cofre: null, log: {} });
   const item = { id: 'i1', organizacao_id: 'o1', plataforma: 'bll', descricao: 'Saco', max_price: 1.2, min_floor_price: 1, quantidade: 1, piso_confirmado: false };
   await assert.rejects(g.iniciar({ usuario: { id: 'u1' }, item, pregao: '15194/2026', modo: 'lances' }), (e) => e.codigo === 'piso_nao_confirmado');
+});
+
+test('robô local: esperando login no gov.br não vira leitura da sala, mas avisa a tela', async () => {
+  const a = new PonteLocalAdapter({ portal: 'comprasnet', esperaConexaoMs: 40, silencioMs: 5_000 });
+  const avisos = [];
+  a.aoAvisar = (t) => { avisos.push(t); };
+  a.receber(leitura({ fase: null, lances: [], conexao: 'sem_login' }));
+  a.receber(leitura({ fase: null, lances: [], conexao: 'sem_login' }));
+  await assert.rejects(a.lerSala(), (e) => e.codigo === 'sala');
+  assert.equal(avisos.length, 1); // avisa uma vez, não a cada leitura
+  assert.match(avisos[0], /entrar no gov\.br/);
+  // Vivo (esperando login): entrar na sala continua esperando em vez de desistir.
+  const entrou = a.joinAuctionRoom();
+  await new Promise((r) => { setTimeout(r, 120); });
+  a.receber(leitura({ conexao: 'na_sala' }));
+  await entrou;
+  assert.equal((await a.lerSala()).fase, 'aberta');
+  assert.match(avisos.at(-1), /na sala/);
+});
+
+test('robô local: reconhece a área logada do Compras.gov.br', () => {
+  assert.equal(pareceLogado('https://www.comprasnet.gov.br/intro.htm', 'Área de Trabalho do Fornecedor Brasileiro'), true);
+  assert.equal(pareceLogado('https://sso.acesso.gov.br/login?x=1', 'Área de Trabalho do Fornecedor'), false);
+  assert.equal(pareceLogado('https://www.comprasnet.gov.br/seguro/loginPortalUASG.asp', 'Acesse sua Conta'), false);
+});
+
+test('robô local: acha o Chrome nas pastas de sempre', () => {
+  const env = { PROGRAMFILES: 'C:/PF', LOCALAPPDATA: 'C:/U/AppData/Local' };
+  assert.match(acharChrome(env, (c) => c.includes('AppData')), /AppData.Local.Google.Chrome.Application.chrome\.exe$/);
+  assert.equal(acharChrome(env, () => false), null);
 });

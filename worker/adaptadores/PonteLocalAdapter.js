@@ -22,7 +22,15 @@ export const LeituraLocal = z.object({
   })).max(50).default([]),
   item: z.string().trim().max(20).nullable().default(null),
   aviso: z.string().trim().max(300).nullable().default(null), // ex.: "a sessão do gov.br expirou"
+  // Situação do PC: esperando o login no gov.br, logado (fora da sala) ou na sala.
+  conexao: z.enum(['sem_login', 'logado', 'na_sala']).nullable().default(null),
 });
+
+const TEXTO_CONEXAO = {
+  sem_login: 'Robô local ligado. Falta entrar no gov.br no Chrome do robô.',
+  logado: 'Robô local logado no gov.br. Abrindo a sala...',
+  na_sala: 'Robô local na sala do pregão.',
+};
 
 export class PonteLocalAdapter extends PortalAdapter {
   /**
@@ -46,11 +54,28 @@ export class PonteLocalAdapter extends PortalAdapter {
 
   /** Recebe uma leitura do robô local (já validada por LeituraLocal). */
   receber(leitura, agora = Date.now()) {
-    const { restanteMs, aviso, ...resto } = leitura;
+    const { restanteMs, aviso, conexao, ...resto } = leitura;
+    // Mudou a situação do PC: avisa a tela uma vez (não a cada leitura).
+    if (conexao && conexao !== this.conexao) { this.conexao = conexao; if (!aviso) this.avisoPendente = TEXTO_CONEXAO[conexao]; }
+    // Esperando login não é leitura da sala: mantém a pessoa avisada sem fingir que a sala chegou.
+    if (conexao === 'sem_login' || (conexao === 'logado' && !resto.lances.length && !resto.fase)) {
+      this.vivoEm = agora;
+      if (aviso) this.avisoPendente = aviso;
+      this.entregarAviso();
+      return;
+    }
     const lances = resto.lances.map((l) => ({ ...l, autor: l.nosso ? 'nos' : l.autor, hora: null }));
     this.ultima = { em: agora, sala: { ...resto, lances, mensagens: [], fimEm: restanteMs == null ? null : agora + restanteMs } };
     if (aviso) this.avisoPendente = aviso;
+    this.entregarAviso();
     for (const r of this.esperando.splice(0)) r();
+  }
+
+  /** Antes da sala (sem watchBids ainda), o aviso vai direto para a tela pela sessão. */
+  entregarAviso() {
+    if (this.observando || !this.avisoPendente || !this.aoAvisar) return;
+    const t = this.avisoPendente; this.avisoPendente = null;
+    Promise.resolve(this.aoAvisar(`Robô local: ${t}`)).catch(() => {});
   }
 
   /** Espera a primeira leitura do robô local (a "entrada na sala" acontece no PC do usuário). */
@@ -60,7 +85,12 @@ export class PonteLocalAdapter extends PortalAdapter {
     await Promise.race([
       new Promise((r) => { this.esperando.push(r); }),
       new Promise((_, falha) => {
-        relogio = setTimeout(() => falha(new ErroAdaptador('O robô local não mandou leitura da sala. Confira se ele está rodando no seu computador e se o Chrome do robô está logado no gov.br.', 'sala')), this.esperaConexaoMs);
+        // Enquanto o robô do PC der sinal de vida (ex.: esperando o login no gov.br), continua esperando.
+        const conferir = () => {
+          if (this.vivoEm && Date.now() - this.vivoEm < this.silencioMs) { relogio = setTimeout(conferir, this.esperaConexaoMs); return; }
+          falha(new ErroAdaptador('O robô local não mandou leitura da sala. Confira se ele está rodando no seu computador e se o Chrome do robô está logado no gov.br.', 'sala'));
+        };
+        relogio = setTimeout(conferir, this.esperaConexaoMs);
       }),
     ]).finally(() => clearTimeout(relogio));
   }
@@ -71,6 +101,7 @@ export class PonteLocalAdapter extends PortalAdapter {
   }
 
   watchBids(callback) {
+    this.observando = true;
     const novidade = criarDiferenciador(callback);
     let visto = 0;
     const timer = setInterval(() => {
@@ -82,7 +113,7 @@ export class PonteLocalAdapter extends PortalAdapter {
       }
       if (this.ultima.em !== visto) { visto = this.ultima.em; novidade(this.ultima.sala); }
     }, this.intervaloMs);
-    return () => clearInterval(timer);
+    return () => { this.observando = false; clearInterval(timer); };
   }
 
   async placeBid() {

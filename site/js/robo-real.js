@@ -520,11 +520,17 @@ window.LH = window.LH || {};
         LH.modal({
           titulo: 'Acompanhar pelo seu computador',
           html: `${r && !r.ok ? `<p class="texto-perigo">A extensão respondeu: ${LH.esc(r.erro || 'erro')}</p>` : ''}
-            <p><b>Jeito fácil:</b> instale a extensão <b>LicitaHub Robô</b> no Chrome, entre no gov.br / Compras.gov.br e conecte o item de novo. A extensão abre a sala sozinha.</p>
-            <p class="fraco"><b>Alternativa (terminal):</b> abra o Chrome do robô (<code>scripts\chrome-robo.cmd</code>), entre no gov.br e rode na pasta do LicitaHub:</p>
-            <pre class="robo-local__comando" style="white-space:pre-wrap;word-break:break-all;user-select:all">${LH.esc(comando)}</pre>
-            <p class="fraco">A chave só vale para esta sessão e só envia leituras da sala (nenhum lance). Ela deixa de valer quando você desconectar o robô.</p>`,
-          acoes: [{ rotulo: 'Copiar comando', classe: 'btn--primario', acao: () => { navigator.clipboard?.writeText(comando); LH.aviso('Comando copiado.', 'sucesso'); } }, { rotulo: 'Fechar' }],
+            <ol class="robo-local__passos">
+              <li><a class="btn btn--primario" href="/downloads/LicitaHub-Robo.exe" download>Baixar o LicitaHub Robô (Windows)</a> e abra o arquivo (só na primeira vez é preciso baixar).</li>
+              <li>Quando ele pedir, <b>cole a chave</b> abaixo e aperte Enter.</li>
+              <li>O robô abre o <b>Chrome do robô</b>. Nele, entre no gov.br: CPF e senha, QR code do app gov.br ou <b>Seu certificado digital</b>.</li>
+              <li>Pronto: o robô entra na sala sozinho e o status aparece aqui.</li>
+            </ol>
+            <p><b>Sua chave:</b></p>
+            <pre class="robo-local__comando" style="white-space:pre-wrap;word-break:break-all;user-select:all">${LH.esc(sessao.chave_local)}</pre>
+            <p class="fraco">Deixe o computador ligado e a janela do robô aberta durante a disputa. A chave só vale para esta sessão e só envia leituras da sala (nenhum lance).</p>
+            <p class="fraco">Para quem usa o terminal: <code>${LH.esc(comando)}</code></p>`,
+          acoes: [{ rotulo: 'Copiar chave', classe: 'btn--primario', acao: () => { navigator.clipboard?.writeText(sessao.chave_local); LH.aviso('Chave copiada. Cole no LicitaHub Robô.', 'sucesso'); } }, { rotulo: 'Fechar' }],
         });
       }
       await d.ligar();
