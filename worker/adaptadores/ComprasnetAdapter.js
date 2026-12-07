@@ -275,11 +275,12 @@ export class ComprasnetAdapter extends AdaptadorPorSeletores {
   // A tela tem um bloco por item (botão btn-expandir-proposta). O termo de aceite e as declarações
   // de desempate são do RESPONSÁVEL: o robô nunca marca; só confere e pede para a pessoa marcar.
 
-  /** Bloco do item n na tela de cadastro (o título começa com o número do item). */
+  /** Cartão do item n na tela de cadastro (o 1º span do título é só o número do item). */
   blocoDoItem(numero) {
     const p = this.pagina;
     const pr = this.sel.proposta;
-    return p.locator(pr.blocoItem).filter({ hasText: new RegExp(`(^|\\D)Item\\s*${String(numero).replace(/\D/g, '')}(\\D|$)`, 'i') });
+    const n = String(numero).replace(/\D/g, '');
+    return p.locator(pr.blocoItem).filter({ has: p.locator(pr.itemNumero, { hasText: new RegExp(`^\\s*${n}\\s*$`) }) });
   }
 
   async abrirCadastroProposta(idCompra) {
@@ -313,9 +314,14 @@ export class ComprasnetAdapter extends AdaptadorPorSeletores {
     if ((await termo.count()) && !(await termo.evaluate((el) => el.classList.contains('p-checkbox-checked') || !!el.querySelector('.p-checkbox-box.p-highlight, input:checked')).catch(() => false))) {
       pendentes.push('o termo de aceite');
     }
+    // Cada declaração é um par Sim/Não (data-test btn-declarar-sim-<x> / btn-declarar-nao-<x>).
     const grupos = await p.locator(pr.declaracao).count().catch(() => 0);
     for (let i = 0; i < grupos; i += 1) {
-      const respondida = await p.locator(pr.declaracao).nth(i).evaluate((el) => !!el.querySelector('input:checked, .p-radiobutton-checked, .p-highlight')).catch(() => true);
+      const respondida = await p.locator(pr.declaracao).nth(i).evaluate((sim) => {
+        const marcado = (el) => !!el && (el.classList.contains('p-radiobutton-checked') || !!el.querySelector('input:checked, .p-radiobutton-checked'));
+        const chave = sim.getAttribute('data-test').replace('btn-declarar-sim-', '');
+        return marcado(sim) || marcado(document.querySelector(`[data-test="btn-declarar-nao-${chave}"]`));
+      }).catch(() => true);
       if (!respondida) pendentes.push(`a declaração ${i + 1}`);
     }
     return pendentes;
@@ -391,7 +397,7 @@ export class ComprasnetAdapter extends AdaptadorPorSeletores {
     const lidos = [];
     for (let i = 0; i < n; i += 1) {
       const texto = (await blocos.nth(i).innerText().catch(() => '')).replace(/\s+/g, ' ');
-      const numero = texto.match(/Item\s*(\d+)/i)?.[1];
+      const numero = (await blocos.nth(i).locator(pr.itemNumero).first().innerText().catch(() => '')).trim().match(/^\d+$/)?.[0];
       const valor = texto.match(/Meu valor \(unit[aá]rio\)\s*R?\$?\s*([\d.,]+)/i)?.[1];
       if (numero && valor) lidos.push({ numero, valor: lerReais(valor) });
     }

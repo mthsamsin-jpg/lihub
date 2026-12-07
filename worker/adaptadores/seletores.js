@@ -303,13 +303,17 @@ export const SELETORES = {
       valor: '[data-test=input-valor-proposta]',
       marca: '[data-test=input-marca-fabricante]',
       modelo: '[data-test=input-modelo-versao]',
-      salvar: 'button:has-text("Salvar")',
+      salvar: 'button.br-button:has-text("Salvar")',
       sucesso: 'text=Meu valor (unitário)',
-      // Robô local (06/12/2026, A CONFERIR na primeira proposta real): bloco de cada item,
-      // termo de aceite, grupos das declarações e a mensagem de erro (toast).
-      blocoItem: 'app-item-proposta, .item-proposta, p-accordiontab, div:has(> div > button[data-test=btn-expandir-proposta])',
-      termo: 'p-checkbox',
-      declaracao: '.declaracao, fieldset:has(p-radiobutton), div:has(> p-radiobutton)',
+      // Mapeado AO VIVO em 06/12/2026 (Pregão 910/2027, só leitura): um cartão .cp-itens-card por
+      // item dentro de app-cadastro-propostas-itens (p-dataview com paginador); o número do item é
+      // o 1º <span> do título ("1" + "Bola Basquetebol"), sem a palavra "Item". Termo = p-checkbox
+      // data-test=btn-aceitar-declaracoes (fica travado depois de aceito). Declarações = pares
+      // p-radiobutton data-test=btn-declarar-sim-<x> / btn-declarar-nao-<x>. Salvar é POR ITEM.
+      blocoItem: 'app-cadastro-propostas-itens .cp-itens-card',
+      itemNumero: 'app-identificacao-item .cp-texto-item-08 > span:first-child',
+      termo: 'p-checkbox[data-test=btn-aceitar-declaracoes]',
+      declaracao: '[data-test^=btn-declarar-sim-]',
       erro: '.p-toast-message-error, .p-toast-message-warn, .br-message.danger',
       // Retirar (antes do prazo): ícone lixeira (button[data-test=botao-icone] .fa-trash-alt) ->
       // "Confirma a exclusão da proposta para o Item n?" -> Confirmar -> DELETE .../itens/<n>/participacao
