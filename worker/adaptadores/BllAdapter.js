@@ -364,7 +364,7 @@ export class BllAdapter extends AdaptadorPorSeletores {
     // ANTES do lance: a sala tem de estar lida AGORA, com o lote na tela e em fase de lances.
     const antes = await this.lerSala().catch((e) => { throw new ErroAdaptador(`Não consegui ler a sala antes do lance (${e.message}). Lance não enviado.`, 'lance'); });
     if (!antes.lote || String(antes.lote.lote) !== String(lote)) throw new ErroAdaptador(`O lote ${lote} não está na tela da sala. Lance não enviado.`, 'lance');
-    if (!FASES_DE_LANCE_BLL.includes(antes.fase)) throw new ErroAdaptador(`A fase do lote ${lote} é "${antes.faseTexto || 'desconhecida'}": não aceita lance agora. Lance não enviado.`, 'lance');
+    if (!FASES_DE_LANCE_BLL.includes(antes.fase)) throw new ErroAdaptador(`Fase lida no lote ${lote}: "${antes.faseTexto || 'desconhecida'}" (interpretada como ${antes.fase || 'sem fase de lances'}). A BLL só aceita lance em DISPUTA, PRORROGAÇÃO, DESEMPATE e REGIONALIDADE. Lance não enviado.`, 'lance');
     const campo = p.locator(l.campo).first();
     if (!(await campo.isVisible().catch(() => false))) {
       await p.locator(`tr#row${lote} ${s.abrirLote}`).first().click();

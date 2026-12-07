@@ -137,7 +137,9 @@ export const SELETORES = {
       // "AGUARDANDO DISPUTA" não é fase do LicitaHub: lerFase devolve null (sala ainda fechada).
       // Textos de fase da BLL vistos na sala (abas: JULGAMENTO, HABILITAÇÃO, EM ADJUDICAÇÃO, ADJUDICADO,
       // HOMOLOGADO, CANCELADO, FRACASSADO). JULGAMENTO = lances encerrados, pregoeiro analisando.
-      fases: [[/julgamento/i, 'habilitacao'], [/adjudica|homologad|cancelad|fracassad|desert/i, 'encerrada'], ...FASES_COMUNS],
+      // Fases da BLL (abas da sala): RECEPÇÃO DE PROPOSTAS (sem lance), DISPUTA, PRORROGAÇÃO AUTOMÁTICA, DESEMPATE FINAL,
+      // DESEMPATE, REGIONALIDADE (lance), JULGAMENTO, HABILITAÇÃO, ADJUDICAÇÃO... (sem lance). 'DISPUTA' sozinha é fase de lances.
+      fases: [[/julgamento/i, 'habilitacao'], [/adjudica|homologad|cancelad|fracassad|desert/i, 'encerrada'], ...FASES_COMUNS, [/regionalidade/i, 'desempate'], [/^\s*(em\s+)?disputa\s*$/i, 'aberta']],
       // Modal do lote, lido em 02/12/2026 (aberto pelo RESPONSÁVEL, à mão; o botão usa
       // reCAPTCHA v3 "genAction"). Ranking: tabela Razão Social | Melhor Lance | ME (checkbox).
       // Mostra o NOME da empresa: o "nosso" lance é a linha com a razão social do fornecedor
