@@ -292,7 +292,7 @@ window.LH = window.LH || {};
     if (!f.lances) { const p = f.fases.find((x) => x.estado !== 'feito'); return `lances do ${LH.portaisRobo.de(i.plataforma).nome} ainda não liberados (${p?.texto || 'fase 3 pendente'}). Use Só monitorar até a liberação.`; }
     if (!(Number(i.piso) > 0) || !(Number(i.teto) > 0)) return 'falta piso ou teto no item: preencha em Piso e teto.';
     if (Number(i.piso) > Number(i.teto)) return `piso (${moeda(i.piso)}) acima do teto (${moeda(i.teto)}): corrija em Piso e teto.`;
-    if (!ensaio.ok) return String(ensaio.motivo || 'simulação pendente');
+    // Sala Simulada deixou de ser exigida: cada lance real já pede o clique em Confirmar lance.
     return null;
   }
 
@@ -337,7 +337,6 @@ window.LH = window.LH || {};
             if (!fasesDoPortal(i.plataforma, cred).monitorar) { erro.textContent = 'Este portal ainda não pode ser conectado: veja as fases acima.'; erro.hidden = false; return; }
             if (!f.empresa.value) { erro.textContent = 'Escolha a empresa que vai disputar (Cadastro de Fornecedor).'; erro.hidden = false; return; }
             if (!f.pregao.value.trim()) { erro.textContent = 'Informe o número do pregão.'; erro.hidden = false; return; }
-            if (modo === 'lances' && !ensaio.ok) { erro.textContent = ensaio.motivo; erro.hidden = false; return; }
             if (modo === 'lances' && !f.confirmo.checked) { erro.textContent = 'Confirme que entende que cada lance confirmado vai ao portal de verdade.'; erro.hidden = false; return; }
             escolhido = { empresa_id: f.empresa.value, pregao: f.pregao.value.trim(), lote: f.lote.value.trim() || undefined, modo, confirmo_lances_reais: modo === 'lances' ? true : undefined, confirmar_cada_lance: true };
             fechar();
