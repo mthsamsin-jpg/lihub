@@ -76,7 +76,7 @@ export async function emergenciaNasSessoes(sessoes, organizacoes, acao = 'pausar
 
 export function criarGerenciador({
   admin, cofre, carregarPlaywright = () => import('playwright'), fabricaAdaptador = criarAdaptador,
-  maxSessoes = 3, permitirNaoValidado = false, headless = true, executavel = null, log = console, canais = canaisDoAmbiente(),
+  maxSessoes = 10, maxSessoesServidor = 60, permitirNaoValidado = false, headless = true, executavel = null, log = console, canais = canaisDoAmbiente(),
   limiteInicial = 2000, sessoesMinimas = 3, intervaloTesteMs = 90_000, tempoTesteMs = 90_000,
   lancesLocais = false, // ROBO_LOCAL_LANCES=permitir: lances pelo robô local (além de comprasnet.validado)
 }) {
@@ -128,12 +128,18 @@ export function criarGerenciador({
   const etapaDe = (portal) => situacaoDosPortais()[portal]?.etapa || 'mapeamento';
 
   return {
-    situacao: () => ({ ativas: ativas.size, maxSessoes, portais: situacaoDosPortais() }),
+    situacao: () => ({ ativas: ativas.size, maxSessoes, maxSessoesServidor, portais: situacaoDosPortais() }),
+
+    /** Sessões vivas das organizações dadas (lista "Sessões abertas" com o botão Encerrar). */
+    listar: (organizacoes) => [...ativas.values()].filter((s) => organizacoes.includes(s.sessao.organizacao_id)).map((s) => ({ ...s.sessao, robo_item_id: s.sessao.robo_item_id })),
 
     /** Conecta um item do robô a um pregão real. Quem chama já conferiu que o usuário é membro da organização. */
     async iniciar({ usuario, item: linhaItem, pregao, lote = null, modo = 'monitorar', empresaId = null, origem = 'servidor' }) {
       const local = origem === 'local';
-      if (ativas.size >= maxSessoes) throw new ErroModoReal(`O servidor já está com ${maxSessoes} sessões reais abertas. Encerre uma antes.`, 429, 'limite');
+      // Limite POR USUÁRIO (antes era o servidor inteiro com 3): várias salas de portais diferentes ao mesmo tempo.
+      const doUsuario = [...ativas.values()].filter((s) => s.donoId === usuario?.id).length;
+      if (doUsuario >= maxSessoes) throw new ErroModoReal(`Você já tem ${maxSessoes} sessões reais abertas. Encerre uma em "Sessões abertas" antes.`, 429, 'limite');
+      if (ativas.size >= maxSessoesServidor) throw new ErroModoReal(`O servidor está no limite de ${maxSessoesServidor} sessões reais. Tente em instantes.`, 429, 'limite_servidor');
       for (const s of ativas.values()) {
         if (s.sessao.robo_item_id === linhaItem.id) throw new ErroModoReal('Este item já está conectado a uma sala.', 409, 'ja_conectado');
       }
@@ -213,6 +219,7 @@ export function criarGerenciador({
           }
         },
       });
+      s.donoId = usuario?.id;
       ativas.set(sessao.id, s);
       // Chave do robô local: só vale para ESTA sessão, só envia leituras e morre com ela.
       const chaveLocal = local ? `${sessao.id}.${randomBytes(24).toString('base64url')}` : null;
@@ -276,7 +283,12 @@ export function criarGerenciador({
     emergencia: (organizacoes, acao) => emergenciaNasSessoes(ativas.values(), organizacoes, acao),
     async pausar(id) { await this.exigir(id).pausar(); },
     async retomar(id) { await this.exigir(id).retomar(); },
-    async parar(id) { await this.exigir(id).encerrar('Robô desconectado pelo operador.'); },
+    async parar(id) {
+      const s = ativas.get(id);
+      if (s) { await s.encerrar('Robô desconectado pelo operador.'); return; }
+      // Sessão presa no banco (o processo já não a toca): encerra a linha para deixar de contar.
+      await admin.from('robo_sessoes').update({ status: 'encerrada', encerrado_em: new Date().toISOString() }).eq('id', id).in('status', ['iniciando', 'conectado', 'reconectando', 'pausado']);
+    },
     async lanceManual(id, valor) {
       try { return await this.exigir(id).lanceManual(valor); } catch (e) {
         if (e instanceof ErroModoReal) throw e;

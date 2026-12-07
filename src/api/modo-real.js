@@ -170,6 +170,22 @@ export function ligarModoReal(app, { admin, cofre, gerenciador, navegadorDisponi
     return data;
   }
 
+  // Sessões abertas do usuário (vivas no servidor), para a lista com o botão "Encerrar".
+  app.get('/api/robo/sessoes', async (c) => {
+    try {
+      if (!gerenciador) return c.json({ sessoes: [] });
+      const { data, error } = await admin.from('membros').select('organizacao_id').eq('user_id', c.get('usuario').id);
+      if (error) return c.json({ erro: 'Não consegui ler as suas organizações.' }, 500);
+      const orgs = (data || []).map((x) => x.organizacao_id);
+      const vivas = gerenciador.listar(orgs);
+      const ids = new Set(vivas.map((s) => s.id));
+      // Presas no banco (abertas lá, mas sem processo): aparecem para poder encerrar.
+      const { data: banco } = await admin.from('robo_sessoes').select('*').in('organizacao_id', orgs.length ? orgs : ['-']).in('status', ['iniciando', 'conectado', 'reconectando', 'pausado']);
+      const presas = (banco || []).filter((s) => !ids.has(s.id)).map((s) => ({ ...s, presa: true }));
+      return c.json({ sessoes: [...vivas, ...presas], limite: gerenciador.situacao().maxSessoes });
+    } catch (e) { return responderErro(c, e); }
+  });
+
   app.post('/api/robo/sessoes', async (c) => {
     try {
       exigirGerenciador();

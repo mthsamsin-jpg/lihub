@@ -117,7 +117,8 @@ export const config = {
   roboReal: {
     // Chave do cofre de credenciais (32 bytes em base64). Sem ela, o cofre fica desligado.
     chaveCofre: texto('CREDENCIAIS_CHAVE'),
-    maxSessoes: inteiro('ROBO_REAL_MAX_SESSOES', 3),
+    maxSessoes: Math.max(10, inteiro('ROBO_REAL_MAX_SESSOES', 10)), // por usuário
+    maxSessoesServidor: inteiro('ROBO_REAL_MAX_SESSOES_SERVIDOR', 60),
     // Cautela nos primeiros lances reais: até ROBO_LIMITE_INICIAL reais por item (teto x quantidade)
     // enquanto a organização tiver menos de ROBO_SESSOES_INICIAIS disputas reais concluídas (0 = desliga).
     limiteInicial: inteiro('ROBO_LIMITE_INICIAL', 2000),

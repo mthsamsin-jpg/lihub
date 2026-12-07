@@ -541,5 +541,28 @@ window.LH = window.LH || {};
     }
   }
 
-  LH.roboReal = { abrirCofre, iniciar, estadoServidor, credenciais };
+  /** Lista "Sessões abertas" (vivas e presas) com o botão Encerrar. */
+  async function sessoesAbertas() {
+    const desenhar = async (caixa) => {
+      try {
+        const { sessoes = [], limite } = await LH.nuvem.api('/api/robo/sessoes');
+        caixa.innerHTML = sessoes.length
+          ? `<p class="fraco">${sessoes.length} de ${limite || 10} sessões em uso.</p><ul class="lista-simples">${sessoes.map((s) => `<li style="display:flex;gap:8px;align-items:center;justify-content:space-between;margin:6px 0"><span><b>${LH.esc(LH.portaisRobo.de(s.portal).nome)}</b> · pregão ${LH.esc(s.pregao_ref || '—')}${s.lote_ref ? ` · lote ${LH.esc(s.lote_ref)}` : ''} · ${s.modo === 'lances' ? 'lances' : 'só monitorar'} · ${LH.esc(s.status || '')}${s.presa ? ' <b class="texto-perigo">(presa)</b>' : ''}</span><button type="button" class="btn btn--pequeno" data-encerrar="${LH.esc(s.id)}">Encerrar</button></li>`).join('')}</ul>`
+          : '<p>Nenhuma sessão aberta.</p>';
+      } catch (e) { caixa.innerHTML = `<p class="texto-perigo">${LH.esc(e.message)}</p>`; }
+    };
+    const m = LH.modal({ titulo: 'Sessões abertas', html: '<div data-sessoes-lista><p class="fraco">Carregando...</p></div>', acoes: [{ rotulo: 'Fechar' }] });
+    const caixa = document.querySelector('[data-sessoes-lista]');
+    caixa.addEventListener('click', async (ev) => {
+      const b = ev.target.closest('[data-encerrar]'); if (!b) return;
+      b.disabled = true;
+      try { await LH.nuvem.api(`/api/robo/sessoes/${b.dataset.encerrar}/parar`, { metodo: 'POST' }); LH.aviso('Sessão encerrada.', 'sucesso'); }
+      catch (e) { LH.aviso(e.message, 'perigo', 8000); }
+      await desenhar(caixa);
+    });
+    await desenhar(caixa);
+    return m;
+  }
+
+  LH.roboReal = { abrirCofre, iniciar, estadoServidor, credenciais, sessoesAbertas };
 }());

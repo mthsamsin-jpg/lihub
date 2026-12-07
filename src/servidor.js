@@ -112,7 +112,7 @@ if (config.roboReal.chaveCofre) {
   log.aviso('CREDENCIAIS_CHAVE não definida: cofre de credenciais e modo real do robô desligados.');
 }
 const gerenciadorReal = cofre ? criarGerenciador({
-  admin, cofre, maxSessoes: config.roboReal.maxSessoes, permitirNaoValidado: config.roboReal.permitirNaoValidado,
+  admin, cofre, maxSessoes: config.roboReal.maxSessoes, maxSessoesServidor: config.roboReal.maxSessoesServidor, permitirNaoValidado: config.roboReal.permitirNaoValidado,
   headless: config.roboReal.headless, executavel: config.roboReal.executavel, log: criarLog('robo-real'),
   limiteInicial: config.roboReal.limiteInicial, sessoesMinimas: config.roboReal.sessoesIniciais,
   lancesLocais: process.env.ROBO_LOCAL_LANCES === 'permitir', // desligado por padrão
