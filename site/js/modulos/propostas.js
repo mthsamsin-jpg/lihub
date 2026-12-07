@@ -694,7 +694,7 @@ LH.vistas = LH.vistas || {};
           html: `<div data-cl>
             <p class="fraco">O gov.br não aceita login feito pelo servidor. Quem preenche é o <b>LicitaHub Robô</b> no seu computador, e ele <b>só salva depois que você conferir e confirmar aqui</b>.</p>
             <label class="campo"><span class="campo__rotulo">Pregão no Compras.gov.br (UASG e número)</span><input data-cl-pregao value="${esc(atual?.extras?.pregaoComprasnet || '')}" placeholder="UASG 102314 54/2026" autocomplete="off"></label>
-            <label class="campo--check"><input type="checkbox" data-cl-auto checked><span><b>Enviar automaticamente</b>: se o que o robô preencher for <b>igual</b> à proposta, ele salva sozinho, sem pedir confirmação aqui. Se algo ficar diferente, ele para e não salva.</span></label>
+            <label class="campo--check"><input type="checkbox" data-cl-auto checked><span><b>Enviar automaticamente</b>: o robô aceita o termo de aceitação do portal, responde "Não" nas declarações de desempate (art. 60) e, se o que o robô preencher for <b>igual</b> à proposta, ele salva sozinho, sem pedir confirmação aqui. Se algo ficar diferente, ele para e não salva.</span></label>
             <p><button type="button" class="btn btn--primario" data-cl-gerar>${icone('enviar')} Gerar chave para o robô</button></p>
             <div data-cl-estado aria-live="polite"></div>
           </div>`,

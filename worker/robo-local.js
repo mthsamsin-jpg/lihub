@@ -218,7 +218,7 @@ async function modoProposta(chave) {
       let preenchido = null;
       for (let tentativa = 1; !preenchido; tentativa += 1) {
         try {
-          preenchido = await adaptador.preencherProposta({ idCompra: t.idCompra, itens: t.itens });
+          preenchido = await adaptador.preencherProposta({ idCompra: t.idCompra, itens: t.itens, marcarTermo: !!t.automatico });
         } catch (e) {
           // Itens vazios: o captcha invisível do portal recusou a carga com o robô conectado.
           // Solta o Chrome, recarrega a tela por fora e conecta de novo (até 3 vezes).

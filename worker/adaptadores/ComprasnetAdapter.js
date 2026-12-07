@@ -419,12 +419,51 @@ export class ComprasnetAdapter extends AdaptadorPorSeletores {
   }
 
   /**
+   * Envio automático (a pessoa autorizou no LicitaHub): aceita o termo de aceitação e responde
+   * "Não" nas declarações de desempate do art. 60 (o padrão de quem não tem esses programas).
+   * Fecha a janela do termo que o portal abre ao marcar.
+   */
+  async marcarDeclaracoes() {
+    const pr = this.sel.proposta;
+    const p = this.pagina;
+    const fecharModal = async () => {
+      const modal = p.locator('modal-container');
+      if (await modal.count()) {
+        await modal.locator('button', { hasText: /^\s*Fechar\s*$/ }).first().click().catch(() => {});
+        await modal.first().waitFor({ state: 'detached', timeout: 5_000 }).catch(() => {});
+      }
+    };
+    await fecharModal();
+    const pend = await this.declaracoesPendentes();
+    if (pend.includes('o termo de aceite')) {
+      await p.locator(pr.termo).first().locator('input, .p-checkbox-box').first().click();
+      await p.waitForTimeout(800);
+      await fecharModal();
+    }
+    const grupos = await p.locator(pr.declaracao).count().catch(() => 0);
+    if (grupos) {
+      const cab = p.locator('button.header', { hasText: /desempate/i }).first();
+      if ((await cab.count()) && !(await p.locator(pr.declaracao).first().isVisible().catch(() => false))) await cab.click().catch(() => {});
+    }
+    for (let i = 0; i < grupos; i += 1) {
+      const chave = (await p.locator(pr.declaracao).nth(i).getAttribute('data-test')).replace('btn-declarar-sim-', '');
+      const nao = p.locator(`[data-test="btn-declarar-nao-${chave}"]`);
+      const marcado = await nao.evaluate((el) => el.classList.contains('p-radiobutton-checked') || !!el.querySelector('input:checked, .p-radiobutton-checked')).catch(() => false);
+      const sim = await p.locator(pr.declaracao).nth(i).evaluate((el) => el.classList.contains('p-radiobutton-checked') || !!el.querySelector('input:checked, .p-radiobutton-checked')).catch(() => false);
+      if (!marcado && !sim) { await nao.locator('input, .p-radiobutton-box').first().click(); await p.waitForTimeout(300); }
+    }
+    await fecharModal();
+    return this.declaracoesPendentes();
+  }
+
+  /**
    * Preenche valor, marca e modelo de cada item SEM salvar e relê o que ficou nos campos.
    * itens: [{ numero, valorUnidades, valorTexto, marca, modelo }] (prepararEnvio, 2 casas).
    */
-  async preencherProposta({ idCompra, itens }) {
+  async preencherProposta({ idCompra, itens, marcarTermo = false }) {
     if (!this.sel.proposta.blocoItem) throw new ErroAdaptador('O bloco de item da proposta do Compras.gov.br ainda não foi mapeado.', 'seletores_pendentes');
     await this.abrirCadastroProposta(idCompra);
+    if (marcarTermo) await this.marcarDeclaracoes();
     const pr = this.sel.proposta;
     const lidos = [];
     for (const item of itens) {

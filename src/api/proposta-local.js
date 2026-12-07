@@ -183,7 +183,7 @@ export function ligarPropostaLocal(app, { admin, ambiente = process.env, log = c
   app.get('/api/robo-local/tarefa', (c) => {
     try {
       const t = tarefaDaChave(c);
-      return c.json({ tipo: 'proposta', estado: t.estado, numero: t.numero, pregao: t.pregao, idCompra: t.idCompra, itens: t.itens.map(({ numero, valorUnidades, marca, modelo }) => ({ numero, valorUnidades, marca, modelo })) });
+      return c.json({ tipo: 'proposta', automatico: !!t.automatico, estado: t.estado, numero: t.numero, pregao: t.pregao, idCompra: t.idCompra, itens: t.itens.map(({ numero, valorUnidades, marca, modelo }) => ({ numero, valorUnidades, marca, modelo })) });
     } catch (e) { return responder(c, e); }
   });
 
