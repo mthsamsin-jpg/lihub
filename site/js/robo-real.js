@@ -206,6 +206,7 @@ window.LH = window.LH || {};
         if (!b) return;
         if (b.hasAttribute('data-cofre-extensao')) {
           if (extensaoInstalada()) { await extensaoPronta(); return; }
+          if (!LOJA_EXTENSAO) { guiaExtensao(); return; }
           area.innerHTML = `<div class="cofre__form">
             <div class="cofre__form-topo">${LH.portaisRobo.selo('comprasnet')}<b>Instalar a extensão LicitaHub Robô</b></div>
             <p>A extensão só <b>lê</b> a sala de disputa do Compras.gov.br e manda ao robô. Ela não guarda senha e não dá lances.</p>
@@ -592,5 +593,36 @@ window.LH = window.LH || {};
     return m;
   }
 
-  LH.roboReal = { abrirCofre, iniciar, estadoServidor, credenciais, sessoesAbertas };
+  /** Janela "Instalar extensão (Compras.gov.br)": passo a passo com botão de copiar e detecção automática. */
+  function guiaExtensao() {
+    const passo = (n, titulo, corpo) => `<li style="margin:10px 0"><b>${n}. ${titulo}</b><div style="margin-top:4px">${corpo}</div></li>`;
+    const estadoHtml = () => extensaoInstalada()
+      ? `<p class="etapa-portal etapa-portal--ok" style="display:inline-block">${icone('plugue')} Extensão instalada (versão ${LH.esc(extensaoInstalada())}). Agora entre no gov.br neste Chrome e conecte ao pregão.</p>`
+      : `<p class="fraco">${icone('plugue')} Aguardando a instalação... esta janela avisa sozinha quando a extensão aparecer (recarregue esta página do LicitaHub depois de instalar).</p>`;
+    const html = `
+      <p>A extensão só <b>lê</b> a sala de disputa do Compras.gov.br e manda ao robô. Ela não guarda senha e não dá lances. Faça isto <b>uma vez só</b>, neste Chrome.</p>
+      <ol class="robo-guia__passos" style="list-style:none;padding:0">
+        ${passo(1, 'Baixe a extensão', `<a class="btn btn--primario btn--pequeno" href="${ZIP_EXTENSAO}" download="licitahub-robo.zip">Baixar a extensão (.zip)</a>`)}
+        ${passo(2, 'Extraia o arquivo', 'Na pasta <b>Downloads</b>, clique com o botão direito em <b>licitahub-robo.zip</b> &gt; <b>Extrair tudo</b> &gt; <b>Extrair</b>. Vai aparecer a pasta <b>licitahub-robo</b>. <b>Não apague essa pasta</b>: o Chrome usa ela.<br><small class="fraco">Extrair sozinho não faz nada aparecer. Isso é normal: siga para o passo 3.</small>')}
+        ${passo(3, 'Abra a página de extensões do Chrome', `O Chrome não deixa sites abrirem essa página. Clique em copiar, abra uma <b>nova aba</b> (Ctrl+T), cole na barra de endereço (Ctrl+V) e aperte <b>Enter</b>.<br><button type="button" class="btn btn--pequeno" data-copiar-ext><code>chrome://extensions</code> · Copiar</button>`)}
+        ${passo(4, 'Ligue o "Modo do desenvolvedor"', 'É a chave no <b>canto superior direito</b> da página de extensões.')}
+        ${passo(5, 'Clique em "Carregar sem compactação"', 'O botão aparece no canto superior esquerdo. Escolha a pasta <b>licitahub-robo</b> do passo 2 (a pasta, não o .zip) e clique em <b>Selecionar pasta</b>.')}
+        ${passo(6, 'Volte aqui', 'Recarregue esta aba do LicitaHub (F5). A linha abaixo fica verde quando a extensão for reconhecida.')}
+      </ol>
+      <div data-ext-estado>${estadoHtml()}</div>`;
+    const m = LH.modal({ titulo: 'Instalar a extensão do Compras.gov.br', html, acoes: [{ rotulo: 'Fechar' }] });
+    const caixa = document.querySelector('[data-ext-estado]')?.parentElement;
+    if (!caixa) return m;
+    caixa.addEventListener('click', async (ev) => {
+      const b = ev.target.closest('[data-copiar-ext]'); if (!b) return;
+      try { await navigator.clipboard.writeText('chrome://extensions'); b.innerHTML = '<code>chrome://extensions</code> · Copiado! Cole numa nova aba'; }
+      catch { LH.aviso('Não consegui copiar. Digite chrome://extensions numa nova aba.', 'alerta', 8000); }
+    });
+    const atualizar = () => { const e = caixa.querySelector('[data-ext-estado]'); if (e) e.innerHTML = estadoHtml(); };
+    window.addEventListener('licitahub-robo:pronto', atualizar);
+    const t = setInterval(() => { if (!caixa.isConnected) { clearInterval(t); window.removeEventListener('licitahub-robo:pronto', atualizar); return; } atualizar(); }, 2000);
+    return m;
+  }
+
+  LH.roboReal = { abrirCofre, iniciar, estadoServidor, credenciais, sessoesAbertas, guiaExtensao };
 }());
