@@ -75,7 +75,8 @@ export function lerLotesBll(linhas, fases = SELETORES.bll.sala.fases) {
 
 /** Foto da sala no formato do adaptador (lerSala) para o lote pedido (ou o primeiro). */
 export function salaDoLote(lotes, lote) {
-  const alvo = lotes.find((l) => lote != null && String(l.lote) === String(lote)) || lotes[0] || null;
+  // Lote pedido e fora da lista: NÃO cai em outro lote (antes lia o lote 1/3 no lugar do 2).
+  const alvo = lote != null ? (lotes.find((l) => String(l.lote) === String(lote)) || null) : (lotes[0] || null);
   const lances = alvo?.melhorLance != null
     ? [{ valor: alvo.melhorLance, autor: alvo.primeiroColocado || 'Concorrente', porte: 'demais', nosso: false, hora: null }]
     : [];
@@ -342,7 +343,16 @@ export class BllAdapter extends AdaptadorPorSeletores {
 
   async lerSala() {
     const recarregou = await this.recarregarSeTravou();
-    const linhas = await this.pagina.evaluate(lerLotesNaPagina, this.sel.sala);
+    let linhas = await this.pagina.evaluate(lerLotesNaPagina, this.sel.sala);
+    // As abas da sala (DISPUTA, PRORROGAÇÃO...) filtram os lotes: sem o lote na lista, volta para TODOS.
+    if (this.loteAlvo != null && !linhas.some((l) => String(l.lote) === String(this.loteAlvo))) {
+      const todos = this.pagina.locator('a, button, li').filter({ hasText: /^\s*TODOS\s*$/i }).first();
+      if (await todos.count().catch(() => 0)) {
+        await todos.click().catch(() => {});
+        await this.pagina.waitForTimeout(1500);
+        linhas = await this.pagina.evaluate(lerLotesNaPagina, this.sel.sala);
+      }
+    }
     const sala = salaDoLote(lerLotesBll(linhas, this.sel.sala.fases), this.loteAlvo);
     // Com o modal do lote aberto, o ranking completo substitui o "melhor lance" da lista.
     const ranking = lerRankingBll(await this.pagina.evaluate(lerRankingNaPagina, this.sel.sala).catch(() => []), this.razaoSocial);
@@ -363,7 +373,7 @@ export class BllAdapter extends AdaptadorPorSeletores {
     const lote = this.loteAlvo ?? '1';
     // ANTES do lance: a sala tem de estar lida AGORA, com o lote na tela e em fase de lances.
     const antes = await this.lerSala().catch((e) => { throw new ErroAdaptador(`Não consegui ler a sala antes do lance (${e.message}). Lance não enviado.`, 'lance'); });
-    if (!antes.lote || String(antes.lote.lote) !== String(lote)) throw new ErroAdaptador(`O lote ${lote} não está na tela da sala. Lance não enviado.`, 'lance');
+    if (!antes.lote || String(antes.lote.lote) !== String(lote)) throw new ErroAdaptador(`O lote ${lote} não apareceu na lista da sala, nem na aba TODOS (lotes na tela: ${antes.lotes.map((x) => x.lote).join(", ") || "nenhum"}). Lance não enviado.`, 'lance');
     if (!FASES_DE_LANCE_BLL.includes(antes.fase)) throw new ErroAdaptador(`Fase lida no lote ${lote}: "${antes.faseTexto || 'desconhecida'}" (interpretada como ${antes.fase || 'sem fase de lances'}). A BLL só aceita lance em DISPUTA, PRORROGAÇÃO, DESEMPATE e REGIONALIDADE. Lance não enviado.`, 'lance');
     const campo = p.locator(l.campo).first();
     if (!(await campo.isVisible().catch(() => false))) {
