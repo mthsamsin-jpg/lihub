@@ -38,7 +38,7 @@ test('ponte: nunca dá lance', async () => {
 });
 
 test('ponte: silêncio do robô local vira queda (para reconectar)', async () => {
-  const a = new PonteLocalAdapter({ portal: 'comprasnet', silencioMs: 300, intervaloMs: 10 });
+  const a = new PonteLocalAdapter({ portal: 'comprasnet', silencioMs: 1500, intervaloMs: 10 });
   a.receber(leitura());
   const eventos = [];
   await new Promise((r) => { a.watchBids((ev) => { eventos.push(ev); if (ev.tipo === 'queda') r(); }); });
@@ -220,4 +220,15 @@ test('Compras.gov.br: mensagem que pede anexo vira alerta; as de rotina não', a
   assert.equal(pedeAnexo('Fornecedor convocado para envio de anexo do item 7.'), true);
   assert.equal(pedeAnexo('O item 11 está na etapa de julgamento de proposta no período de intenção de recursos, com acréscimo de 10 minutos a partir de agora - até 04/12/2026 17:52:59.'), false);
   assert.equal(pedeAnexo('O item 11 está encerrado.'), false);
+});
+
+test('robô local: login reconhecido pelas abas, sem conectar ao Chrome', async () => {
+  const { abasLogadas } = await import('../worker/robo-local.js');
+  const aba = (url) => ({ type: 'page', url });
+  assert.equal(abasLogadas([aba('https://sso.acesso.gov.br/login?client_id=x')]), false);
+  assert.equal(abasLogadas([aba('https://www.comprasnet.gov.br/seguro/loginPortal.asp')]), false);
+  assert.equal(abasLogadas([aba('https://www.comprasnet.gov.br/intro.htm'), aba('https://www.comprasnet.gov.br/popup/popup.asp?ambiente=3')]), true);
+  assert.equal(abasLogadas([aba('https://cnetmobile.estaleiro.serpro.gov.br/comprasnet-web/seguro/fornecedor/compras')]), true);
+  assert.equal(abasLogadas([aba('https://cnetmobile.estaleiro.serpro.gov.br/comprasnet-web/acesso-nao-autorizado')]), false);
+  assert.equal(abasLogadas([aba('https://www.comprasnet.gov.br/intro.htm'), aba('https://sso.acesso.gov.br/login')]), false);
 });

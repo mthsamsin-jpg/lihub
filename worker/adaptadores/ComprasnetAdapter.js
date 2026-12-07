@@ -386,6 +386,10 @@ export class ComprasnetAdapter extends AdaptadorPorSeletores {
     ]).catch(() => 'tempo');
     if (r === 'login') throw new ErroAdaptador('A sessão do gov.br expirou: entre de novo no Chrome do robô.', 'login');
     if (r !== 'ok') {
+      // Tela aberta mas sem itens: o captcha invisível recusou a carga com o robô conectado.
+      const semItens = /cadastro-propostas/.test(p.url()) && (await p.locator('app-cadastro-propostas-itens').count().catch(() => 0)) > 0
+        && (await p.locator(pr.blocoItem).count().catch(() => 0)) === 0;
+      if (semItens) throw new ErroAdaptador('A tela de proposta abriu sem os itens.', 'itens_vazios');
       const motivo = (await p.locator('body').innerText().catch(() => '')).match(/prazo[^.]{0,80}encerrad[^.]*|n[aã]o est[aá] (mais )?dispon[ií]vel[^.]*/i)?.[0];
       throw new ErroAdaptador(motivo ? `O Compras.gov.br não abriu o cadastro da proposta: ${motivo}.` : 'A tela de cadastro de proposta do Compras.gov.br não carregou.', 'proposta');
     }

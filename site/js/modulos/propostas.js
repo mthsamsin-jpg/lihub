@@ -699,7 +699,9 @@ LH.vistas = LH.vistas || {};
           </div>`,
           acoes: [{ rotulo: 'Fechar', classe: 'btn--fantasma', acao: () => { parar(); } }],
         });
-        const jan = document.querySelector('.modal-fundo:last-of-type');
+        // A janela certa é a que acabou de abrir (a última com [data-cl]); ':last-of-type' podia
+        // pegar uma janela antiga e a tela parava de atualizar (visto no 1º envio real, 06/12).
+        const jan = [...document.querySelectorAll('.modal-fundo [data-cl]')].pop().closest('.modal-fundo');
         const caixa = jan.querySelector('[data-cl-estado]');
         const tabela = (conferencia) => `<div class="tabela-rolagem envio-conferencia"><table class="tabela"><thead><tr><th>Item</th><th>Campo</th><th>Na proposta</th><th>No portal (preenchido)</th><th></th></tr></thead><tbody>${conferencia.itens.flatMap((it) => it.campos.filter((c) => c.campo !== 'descricao').map((c) => `<tr class="${c.ok ? '' : 'envio-dif'}"><td>${esc(it.numero)}</td><td>${esc(c.campo)}</td><td>${esc(c.enviado ?? '—')}</td><td>${esc(c.lido ?? '—')}</td><td>${c.ok ? `<span class="selo selo--sucesso">${icone('check')} igual</span>` : `<span class="selo selo--perigo">${icone('fechar')} diferente</span>`}</td></tr>`)).join('')}</tbody></table></div>`;
         const desenhar = (v) => {

@@ -130,27 +130,61 @@ async function conectarChrome(chromium) {
   throw new Error('O Chrome do robô não respondeu. Feche todas as janelas dele e abra o robô de novo.');
 }
 
-/** Espera a pessoa entrar no gov.br no Chrome do robô. Avisa o LicitaHub enquanto isso. */
+/** Abas do Chrome do robô, lidas SEM conectar (endereço de depuração). */
+async function abasSemConectar() {
+  try { return (await (await fetch(`http://127.0.0.1:${PORTA}/json/list`)).json()).filter((a) => a.type === 'page'); } catch { return []; }
+}
+
+/** Solta o Chrome (desconecta o robô; o Chrome continua aberto). */
+async function soltar(pagina) {
+  await pagina?.context()?.browser()?.close().catch(() => {});
+}
+
+/** Recarrega uma aba sem o robô conectado (só o comando de recarregar, por fora). */
+export async function recarregarSemConectar(padrao) {
+  const aba = (await abasSemConectar()).find((a) => padrao.test(a.url));
+  if (!aba?.webSocketDebuggerUrl) return false;
+  await new Promise((resolver) => {
+    const ws = new WebSocket(aba.webSocketDebuggerUrl);
+    const fim = () => { try { ws.close(); } catch { /* já fechou */ } resolver(); };
+    ws.onopen = () => { ws.send(JSON.stringify({ id: 1, method: 'Page.reload', params: {} })); setTimeout(fim, 500); };
+    ws.onerror = fim;
+  });
+  return true;
+}
+
+/** Pelas abas (sem conectar): já passou do login do gov.br e está no Compras.gov.br? */
+export function abasLogadas(abas) {
+  const urls = abas.map((a) => String(a.url));
+  if (urls.some((u) => /sso\.acesso\.gov\.br|loginPortal|acesso-nao-autorizado/i.test(u))) return false;
+  return urls.some((u) => /comprasnet\.gov\.br\/(intro|main|seguro\/(?!loginPortal)|assinadas)|cnetmobile\.estaleiro\.serpro\.gov\.br\/comprasnet-web\/seguro\//i.test(u));
+}
+
+/**
+ * Espera a pessoa entrar no gov.br no Chrome do robô e devolve a aba (talvez nova).
+ * O captcha do gov.br recusa o login quando há um programa conectado ao Chrome: por isso o
+ * robô SOLTA o Chrome durante o login e só volta a conectar depois.
+ */
 async function esperarLogin(pagina, chave, { proposta = false } = {}) {
-  let avisou = false;
+  if (!/comprasnet\.gov\.br|cnetmobile|sso\.acesso\.gov\.br/.test(pagina.url())) await pagina.goto(AREA_FORNECEDOR, { waitUntil: 'domcontentloaded' }).catch(() => {});
+  const textoDe = async (pg) => (await Promise.all(pg.frames().map((f) => f.locator('body').innerText({ timeout: 5000 }).catch(() => '')))).join(' ');
+  if (pareceLogado(pagina.url(), await textoDe(pagina))) { dizer('gov.br: logado.'); return pagina; }
+  if (!/sso\.acesso\.gov\.br|loginPortal/.test(pagina.url())) await pagina.goto(LOGIN_URL, { waitUntil: 'domcontentloaded' }).catch(() => {});
+  await pagina.bringToFront().catch(() => {});
+  dizer('Entre no gov.br na janela do Chrome do robô (Fornecedor -> Entrar com Gov.br).');
+  dizer('Pode usar o QR code do app gov.br, CPF e senha ou "Seu certificado digital". O robô fica desligado do Chrome até você entrar.');
+  await soltar(pagina);
   for (;;) {
-    if (!/comprasnet\.gov\.br|cnetmobile|sso\.acesso\.gov\.br/.test(pagina.url())) await pagina.goto(AREA_FORNECEDOR, { waitUntil: 'domcontentloaded' }).catch(() => {});
-    // A área antiga do Compras.gov.br é montada em frames: lê o texto de todos.
-    const partes = await Promise.all(pagina.frames().map((f) => f.locator('body').innerText({ timeout: 5000 }).catch(() => '')));
-    const texto = partes.join(' ');
-    if (pareceLogado(pagina.url(), texto)) { dizer('gov.br: logado.'); return; }
-    if (!avisou) {
-      dizer('Entre no gov.br na janela do Chrome do robô (Fornecedor Brasileiro -> Entrar com Gov.br).');
-      dizer('Pode usar CPF e senha, o QR code do app gov.br ou "Seu certificado digital".');
-      if (!/sso\.acesso\.gov\.br|loginPortal/.test(pagina.url())) await pagina.goto(LOGIN_URL, { waitUntil: 'domcontentloaded' }).catch(() => {});
-      await pagina.bringToFront().catch(() => {});
-      avisou = true;
-    }
+    await esperar(ESPERA_LOGIN_MS);
     if (!proposta) await api(chave, '/api/robo-local/leitura', paraLeitura(null, null, Date.now(), 'sem_login')).catch((e) => { if (ehFatal(e)) throw e; });
     else await api(chave, '/api/robo-local/tarefa').catch((e) => { if (ehFatal(e)) throw e; }); // tarefa ainda vale?
-    await esperar(ESPERA_LOGIN_MS);
-    // Depois do login o gov.br volta para o Compras.gov.br; se a pessoa parou noutra tela, confere a área.
-    if (!/sso\.acesso\.gov\.br|loginPortal/.test(pagina.url())) await pagina.goto(AREA_FORNECEDOR, { waitUntil: 'domcontentloaded' }).catch(() => {});
+    const abas = await abasSemConectar();
+    if (!abas.length) throw new Error('O Chrome do robô foi fechado durante o login. Abra o robô de novo.');
+    if (!abasLogadas(abas)) continue;
+    await esperar(2_000); // deixa a área do fornecedor terminar de abrir
+    const nova = await abrirChromeDoRobo();
+    if (pareceLogado(nova.url(), await textoDe(nova))) { dizer('gov.br: logado.'); return nova; }
+    await soltar(nova); // ainda não: solta de novo e espera
   }
 }
 
@@ -161,7 +195,7 @@ async function abrirChromeDoRobo() {
   const contexto = navegador.contexts()[0];
   // Pop-ups de aviso do Compras.gov.br (popup.asp) não servem: prefere a aba principal.
   const abas = contexto.pages().filter((p) => !/\/popup\//i.test(p.url()));
-  return abas.find((p) => /cnetmobile|comprasnet\.gov\.br|sso\.acesso/.test(p.url())) || abas[0] || await contexto.newPage();
+  return abas.find((p) => /cnetmobile/.test(p.url())) || abas.find((p) => /comprasnet\.gov\.br|sso\.acesso/.test(p.url())) || abas[0] || await contexto.newPage();
 }
 
 /**
@@ -171,16 +205,33 @@ async function abrirChromeDoRobo() {
 async function modoProposta(chave) {
   let t = await api(chave, '/api/robo-local/tarefa');
   dizer(`Proposta ${t.numero} · pregão ${t.pregao} · ${t.itens.length} item(ns).`);
-  const pagina = await abrirChromeDoRobo();
+  let pagina = await abrirChromeDoRobo();
   const adaptador = new ComprasnetAdapter({ credencial: null, log: { info: dizer, aviso: dizer } });
   adaptador.pagina = pagina;
   const evento = (corpo) => api(chave, '/api/robo-local/tarefa', corpo);
   try {
-    await esperarLogin(pagina, chave, { proposta: true });
+    pagina = await esperarLogin(pagina, chave, { proposta: true });
+    adaptador.pagina = pagina;
     if (['aguardando_robo', 'preenchendo'].includes(t.estado)) {
       await evento({ evento: 'preenchendo' });
       dizer('Preenchendo a proposta (nada é salvo ainda)...');
-      const { lidos, pendentes } = await adaptador.preencherProposta({ idCompra: t.idCompra, itens: t.itens });
+      let preenchido = null;
+      for (let tentativa = 1; !preenchido; tentativa += 1) {
+        try {
+          preenchido = await adaptador.preencherProposta({ idCompra: t.idCompra, itens: t.itens });
+        } catch (e) {
+          // Itens vazios: o captcha invisível do portal recusou a carga com o robô conectado.
+          // Solta o Chrome, recarrega a tela por fora e conecta de novo (até 3 vezes).
+          if (e.codigo !== 'itens_vazios' || tentativa >= 3) throw e;
+          dizer('A lista de itens veio vazia: recarregando a tela com o robô desligado do Chrome...');
+          await soltar(pagina);
+          await recarregarSemConectar(/cadastro-propostas/);
+          await esperar(12_000);
+          pagina = await abrirChromeDoRobo();
+          adaptador.pagina = pagina;
+        }
+      }
+      const { lidos, pendentes } = preenchido;
       await evento({ evento: 'preenchido', lidos, pendentes });
       dizer('Preenchido. Confira o resumo no LicitaHub e confirme lá para o robô salvar.');
       if (pendentes.length) dizer(`Antes de confirmar, marque no Chrome do robô: ${pendentes.join(', ')}.`);
@@ -262,7 +313,8 @@ async function principal() {
     try {
       await garantirChrome();
       if (!naSala) {
-        await esperarLogin(pagina, chave);
+        pagina = await esperarLogin(pagina, chave);
+        adaptador.pagina = pagina;
         await adaptador.joinAuctionRoom({ pregao: info.pregao, lote: info.lote });
         naSala = true;
         dizer('Na sala. Mandando leituras ao LicitaHub... (deixe esta janela e o Chrome do robô abertos)');
