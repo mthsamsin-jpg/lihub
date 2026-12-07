@@ -128,7 +128,7 @@ export function criarGerenciador({
   const etapaDe = (portal) => situacaoDosPortais()[portal]?.etapa || 'mapeamento';
 
   return {
-    situacao: () => ({ ativas: ativas.size, maxSessoes, maxSessoesServidor, portais: situacaoDosPortais() }),
+    situacao: () => ({ ativas: ativas.size, maxSessoes, maxSessoesServidor, lancesLocais, portais: situacaoDosPortais() }),
 
     /** Sessões vivas das organizações dadas (lista "Sessões abertas" com o botão Encerrar). */
     listar: (organizacoes) => [...ativas.values()].filter((s) => organizacoes.includes(s.sessao.organizacao_id)).map((s) => ({ ...s.sessao, robo_item_id: s.sessao.robo_item_id })),
