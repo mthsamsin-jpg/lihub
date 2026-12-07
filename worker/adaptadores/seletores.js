@@ -338,6 +338,24 @@ export const SELETORES = {
       termo: 'p-checkbox[data-test=btn-aceitar-declaracoes]',
       declaracao: '[data-test^=btn-declarar-sim-]',
       erro: '.p-toast-message-error, .p-toast-message-warn, .br-message.danger',
+      // Anexos (mapeado em 06/12/2026 pelo código do app, sem convocação real para ver na tela).
+      // Aparecem no cartão do item em "Seleção de fornecedores" (acompanhamento-compra) quando o
+      // pregoeiro convoca: "Data limite para o envio de anexos" + "Justificativa...". Passos:
+      // 1) ciência do acesso irrestrito (obrigatória antes do upload); 2) arquivo (máx. 30 MB, nome
+      // com extensão até 150 caracteres, vários permitidos); 3) "Encerrar envio de anexos" (sem
+      // arquivo pede confirmação). API: POST/DELETE comprasnet-fase-externa/v1/compras/<id>/itens/
+      // <n>/participacao/<cnpjcpf>/anexos. O ROBÔ NÃO ENVIA ANEXO: os documentos e a ciência são do
+      // responsável; o robô só avisa da convocação (mensagem do pregoeiro) e do prazo.
+      anexos: {
+        expandir: 'button[data-test=btn-expandir-anexos]',
+        ciencia: '[data-test=ciencia-anexo-participante-item]',
+        arquivo: 'input[data-test=input-upload-anexo]',
+        botaoArquivo: '[data-test=botao-upload-anexo]',
+        encerrar: 'button[data-test=btn-encerrar-envio-anexos]',
+        prazo: 'text=Data limite para o envio de anexos',
+        limiteMb: 30,
+        limiteNome: 150,
+      },
       // Retirar (antes do prazo): ícone lixeira (button[data-test=botao-icone] .fa-trash-alt) ->
       // "Confirma a exclusão da proposta para o Item n?" -> Confirmar -> DELETE .../itens/<n>/participacao
       excluir: 'button[data-test=botao-icone]:has(.fa-trash-alt)',

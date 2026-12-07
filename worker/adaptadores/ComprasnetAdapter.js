@@ -103,6 +103,13 @@ export function salaDoItem(itens, item, agora = Date.now()) {
   };
 }
 
+/** Mensagem do pregoeiro que convoca/solicita anexo (documentos, proposta ajustada). */
+export function pedeAnexo(texto) {
+  const t = String(texto || '');
+  return /anexo|documenta[cç][aã]o|proposta (ajustada|atualizada|readequada)/i.test(t)
+    && /convoc|solicit|envi[ae]|encaminh|apresent|prazo/i.test(t);
+}
+
 /** Roda DENTRO da página: cada item da disputa com os marcadores data-test. */
 function lerItensNaPagina(s) {
   const txt = (el, q) => (el.querySelector(q)?.innerText || '').replace(/\s+/g, ' ').trim();
@@ -254,7 +261,8 @@ export class ComprasnetAdapter extends AdaptadorPorSeletores {
         const t = (s) => (c.querySelector(s)?.innerText || '').replace(/\s+/g, ' ').trim();
         return { autor: t(q.autor).replace(/^Mensagem d[oa]\s+/i, '') || 'Pregoeiro', item: t(q.item) || null, texto: t(q.texto), hora: t(q.hora) || null };
       }), m);
-      this.ultimasMensagens = lidas.filter((x) => x.texto).reverse(); // mais antiga primeiro
+      this.ultimasMensagens = lidas.filter((x) => x.texto).reverse() // mais antiga primeiro
+        .map((x) => (pedeAnexo(x.texto) ? { ...x, texto: `ATENÇÃO, ANEXO SOLICITADO (envie você no Compras.gov.br, dentro do prazo): ${x.texto}` } : x));
     } finally {
       await p.locator(m.fechar).first().click({ timeout: 3_000 }).catch(() => p.keyboard.press('Escape').catch(() => {}));
       await p.locator(m.painel).first().waitFor({ state: 'hidden', timeout: 3_000 }).catch(() => {});

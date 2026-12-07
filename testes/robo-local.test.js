@@ -213,3 +213,11 @@ test('robô local: erros que encerram o programa', () => {
   assert.equal(ehFatal({ rede: true }), false);
   assert.equal(ehFatal({ status: 500 }), false);
 });
+
+test('Compras.gov.br: mensagem que pede anexo vira alerta; as de rotina não', async () => {
+  const { pedeAnexo } = await import('../worker/adaptadores/ComprasnetAdapter.js');
+  assert.equal(pedeAnexo('Senhor fornecedor, solicito o envio da proposta ajustada e documentação em anexo no prazo de 2 horas.'), true);
+  assert.equal(pedeAnexo('Fornecedor convocado para envio de anexo do item 7.'), true);
+  assert.equal(pedeAnexo('O item 11 está na etapa de julgamento de proposta no período de intenção de recursos, com acréscimo de 10 minutos a partir de agora - até 04/12/2026 17:52:59.'), false);
+  assert.equal(pedeAnexo('O item 11 está encerrado.'), false);
+});
