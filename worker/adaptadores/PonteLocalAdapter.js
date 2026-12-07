@@ -24,6 +24,12 @@ export const LeituraLocal = z.object({
     nosso: z.boolean(),
   })).max(50).default([]),
   item: z.string().trim().max(20).nullable().default(null),
+  // Mensagens do pregoeiro lidas no PC (as mais novas; a tela só mostra as que ainda não viu).
+  mensagens: z.array(z.object({
+    autor: z.string().trim().min(1).max(80),
+    texto: z.string().trim().min(1).max(1000),
+    hora: z.string().trim().max(40).nullable().default(null),
+  })).max(20).default([]),
   aviso: z.string().trim().max(300).nullable().default(null), // ex.: "a sessão do gov.br expirou"
   // Situação do PC: esperando o login no gov.br, logado (fora da sala) ou na sala.
   conexao: z.enum(['sem_login', 'logado', 'na_sala']).nullable().default(null),
@@ -71,7 +77,7 @@ export class PonteLocalAdapter extends PortalAdapter {
       return;
     }
     const lances = resto.lances.map((l) => ({ ...l, autor: l.nosso ? 'nos' : l.autor, hora: null }));
-    this.ultima = { em: agora, sala: { ...resto, lances, mensagens: [], fimEm: restanteMs == null ? null : agora + restanteMs } };
+    this.ultima = { em: agora, sala: { ...resto, lances, fimEm: restanteMs == null ? null : agora + restanteMs } };
     if (aviso) this.avisoPendente = aviso;
     this.entregarAviso();
     for (const r of this.esperando.splice(0)) r();

@@ -49,6 +49,11 @@ export function paraLeitura(sala, aviso = null, agoraMs = Date.now(), conexao = 
     restanteMs: sala?.fimEm == null ? null : Math.max(0, Math.round(sala.fimEm - agoraMs)),
     lances: (sala?.lances || []).slice(0, 50).map((l) => ({ valor: l.valor, autor: String(l.autor || 'Concorrente').slice(0, 80), porte: l.porte || 'demais', nosso: !!l.nosso })),
     item: sala?.item?.item ?? null,
+    mensagens: (sala?.mensagens || []).filter((m) => m?.texto).slice(-20).map((m) => ({
+      autor: String(m.autor || 'Pregoeiro').slice(0, 80),
+      texto: String(m.item ? `${m.item}: ${m.texto}` : m.texto).slice(0, 1000),
+      hora: m.hora ? String(m.hora).slice(0, 40) : null,
+    })),
     aviso: aviso ? String(aviso).slice(0, 300) : null,
     conexao,
   };

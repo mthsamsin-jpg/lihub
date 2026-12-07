@@ -54,8 +54,16 @@ test('leitura: o servidor recusa dado fora do formato', () => {
 
 test('robô local: foto do adaptador -> leitura enviada', () => {
   const r = paraLeitura({ fase: 'aberta', faseTexto: 'Etapa aberta', fimEm: 11_000, item: { item: '7' }, lances: [{ valor: 9, autor: 'Concorrente', porte: 'demais', nosso: false }] }, null, 1_000);
-  assert.deepEqual(LeituraLocal.parse(r), { fase: 'aberta', faseTexto: 'Etapa aberta', restanteMs: 10_000, item: '7', aviso: null, conexao: null, lances: [{ valor: 9, autor: 'Concorrente', porte: 'demais', nosso: false }] });
+  assert.deepEqual(LeituraLocal.parse(r), { fase: 'aberta', faseTexto: 'Etapa aberta', restanteMs: 10_000, item: '7', aviso: null, conexao: null, mensagens: [], lances: [{ valor: 9, autor: 'Concorrente', porte: 'demais', nosso: false }] });
   assert.equal(LeituraLocal.parse(paraLeitura(null, 'A sessão do gov.br expirou.')).aviso, 'A sessão do gov.br expirou.');
+});
+
+test('robô local: mensagens do pregoeiro vão na leitura (com o item no texto)', () => {
+  const r = LeituraLocal.parse(paraLeitura({ fase: 'aberta', lances: [], mensagens: [
+    { autor: 'Pregoeiro', item: 'Item 11', texto: 'O item 11 está encerrado.', hora: '04/12/2026 às 17:42' },
+    { autor: 'portal', texto: '' },
+  ] }, null, 0));
+  assert.deepEqual(r.mensagens, [{ autor: 'Pregoeiro', texto: 'Item 11: O item 11 está encerrado.', hora: '04/12/2026 às 17:42' }]);
 });
 
 test('gerenciador: robô local só acompanha, só Compras.gov.br, e a chave é conferida', async () => {

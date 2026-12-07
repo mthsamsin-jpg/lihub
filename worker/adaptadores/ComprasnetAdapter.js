@@ -235,6 +235,33 @@ export class ComprasnetAdapter extends AdaptadorPorSeletores {
     }
   }
 
+  /**
+   * Mensagens do pregoeiro: abre o painel, lê a 1ª página (as 10 mais novas) e fecha.
+   * O painel cobre a sala, então só lê a cada 15 s; entre uma leitura e outra devolve a última.
+   */
+  async lerMensagens({ intervaloMs = 15_000, agora = Date.now() } = {}) {
+    const m = this.sel.sala.mensagens;
+    if (!m) return [];
+    if (this.mensagensEm && agora - this.mensagensEm < intervaloMs) return this.ultimasMensagens || [];
+    this.mensagensEm = agora;
+    const p = this.pagina;
+    const botao = p.locator(m.abrir).first();
+    if (!(await botao.isVisible().catch(() => false))) return this.ultimasMensagens || [];
+    try {
+      await botao.click({ timeout: 3_000 });
+      await p.locator(m.card).first().waitFor({ state: 'visible', timeout: 4_000 }).catch(() => {});
+      const lidas = await p.evaluate((q) => [...document.querySelectorAll(q.card)].map((c) => {
+        const t = (s) => (c.querySelector(s)?.innerText || '').replace(/\s+/g, ' ').trim();
+        return { autor: t(q.autor).replace(/^Mensagem d[oa]\s+/i, '') || 'Pregoeiro', item: t(q.item) || null, texto: t(q.texto), hora: t(q.hora) || null };
+      }), m);
+      this.ultimasMensagens = lidas.filter((x) => x.texto).reverse(); // mais antiga primeiro
+    } finally {
+      await p.locator(m.fechar).first().click({ timeout: 3_000 }).catch(() => p.keyboard.press('Escape').catch(() => {}));
+      await p.locator(m.painel).first().waitFor({ state: 'hidden', timeout: 3_000 }).catch(() => {});
+    }
+    return this.ultimasMensagens;
+  }
+
   /** Texto da janela do portal aberta agora (aviso ou confirmação), ou null. */
   async textoDoAviso() {
     const q = this.sel.sala.aviso;
@@ -257,6 +284,7 @@ export class ComprasnetAdapter extends AdaptadorPorSeletores {
     // Aviso do portal aberto: só repassa o texto. NUNCA clica (a mesma janela confirma lance).
     const aviso = await this.textoDoAviso();
     if (aviso) sala.mensagens = [...(sala.mensagens || []), { autor: 'portal', texto: aviso }];
+    else sala.mensagens = [...(sala.mensagens || []), ...(await this.lerMensagens())];
     // Nenhum item na aba aberta (ex.: o portal abriu em "Encerrados"): volta para "Em disputa".
     if (!linhas.length && !aviso) await this.irParaEmDisputa();
     return sala;

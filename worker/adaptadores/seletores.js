@@ -272,6 +272,20 @@ export const SELETORES = {
       abaEmDisputa: 'p-tab:has-text("Em disputa")',
       // Janela própria do portal (app-dialog-confirmacao), usada para avisos E confirmações.
       aviso: '[data-test=confirmacao]',
+      // Mensagens (mapeado em 06/12/2026, UNESP 54/2026): painel lateral p-drawer aberto pelo ícone
+      // de envelope do cabeçalho; 10 por página, a mais nova primeiro; sem campo de resposta (o
+      // fornecedor só escreve quando o pregoeiro abre o chat com ele). O painel tem máscara e cobre
+      // a sala: o robô abre, lê e fecha, fora dos lances.
+      mensagens: {
+        abrir: 'app-botoes-cabecalho-compra app-botao-mensagens-da-compra button',
+        painel: '.p-drawer',
+        card: '.p-drawer .mensagem-card',
+        autor: '.mensagens-remetente',
+        item: '.mensagens-item',
+        texto: '.mensagens-texto',
+        hora: '.mensagens-data',
+        fechar: '.p-drawer-close-button button',
+      },
       avisoOk: '[data-test=confirmacao] [data-test=btn-confirmar]',
       itemTitulo: '.cp-texto-item-08',
       fase: '[data-test=situacao-item]',
