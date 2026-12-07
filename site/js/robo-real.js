@@ -431,7 +431,7 @@ window.LH = window.LH || {};
       this.propondo = true;
       try {
         const portal = LH.portaisRobo.de(i.plataforma).nome;
-        const ok = await LH.confirmar('Confirmar lance real', `${portal} · pregão ${this.sessao.pregao_ref || i.pregaoRef || '—'}${this.sessao.lote_ref ? ` · lote ${this.sessao.lote_ref}` : ''} · Item: ${i.descricao} · Valor do lance: ${moeda(sugerido)} (praça ${moeda(melhor)}) · Piso: ${moeda(i.piso)} · Teto: ${moeda(i.teto)}`, 'Confirmar lance', true);
+        const ok = await LH.confirmar('Confirmar lance real', `${portal} · pregão ${this.sessao.pregao_ref || i.pregaoRef || '—'}${this.sessao.lote_ref ? ` · lote ${this.sessao.lote_ref}` : ''} · Empresa: ${this.sessao.empresa_snapshot?.razao_social || "—"} (CNPJ ${this.sessao.empresa_snapshot?.cnpj || "—"}) · Item: ${i.descricao} · Valor do lance: ${moeda(sugerido)} (praça ${moeda(melhor)}) · Piso: ${moeda(i.piso)} · Teto: ${moeda(i.teto)}`, 'Confirmar lance', true);
         if (!ok) { this.h.falar('Sistema', `Lance de ${moeda(sugerido)} cancelado por você: nada enviado.`, 'robo-chat__msg--sistema', { itemId: i.id }); return; }
         await LH.nuvem.api(`/api/robo/sessoes/${this.sessao.id}/lance`, { metodo: 'POST', corpo: { valor: sugerido, confirmo_lance_real: true }, limiteMs: 60_000 });
         this.h.falar('Sistema', `Lance de ${moeda(sugerido)} confirmado por você e enviado ao portal.`, 'robo-chat__msg--sistema', { itemId: i.id });
@@ -503,7 +503,7 @@ window.LH = window.LH || {};
       h.mudar(i.id, { empresaId: pedido.empresa_id, pregaoRef: pedido.pregao, loteRef: pedido.lote || null, nossoLance: null, melhorLance: null, fase: null, alertaPiso: null });
       const d = new DisputaRemota({ sessao, item: i, h });
       h.prender(i.id, d);
-      h.falar('Sistema', `Modo real · ${LH.portaisRobo.de(i.plataforma).nome} · pregão ${pedido.pregao}${pedido.lote ? `, lote ${pedido.lote}` : ''} · ${pedido.modo === 'lances' ? 'robô dando lances' : 'só monitorando'}. Conectando...`, 'robo-chat__msg--sistema', { itemId: i.id });
+      h.falar('Sistema', `Modo real · ${LH.portaisRobo.de(i.plataforma).nome} · pregão ${pedido.pregao}${pedido.lote ? `, lote ${pedido.lote}` : ''} · ${pedido.modo === 'lances' ? 'lance só com o seu clique em Confirmar lance' : 'só monitorando'}. Conectando...`, 'robo-chat__msg--sistema', { itemId: i.id });
       await d.ligar();
     } catch (e) {
       LH.aviso(e.message, 'perigo', 8000);

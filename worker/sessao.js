@@ -153,7 +153,7 @@ export class SessaoReal {
       await adaptador.joinAuctionRoom({ pregao: sessao.pregao_ref, lote: sessao.lote_ref, disputaEm: item.disputaEm ?? null });
       if (conta === 'ausente') conta = await this.conferirConta(); // algumas salas mostram o CNPJ do licitante
       if (conta === 'ausente' && this.fornecedor?.cnpj) {
-        if (sessao.modo === 'lances') {
+        if (sessao.modo === 'lances' && !sessao.confirmar_cada_lance) {
           throw new ErroAdaptador(`Não consegui confirmar no portal que a conta logada é do CNPJ ${this.fornecedor.cnpj} (${this.fornecedor.razao_social}). Por segurança, nenhum lance será enviado.`, 'conta_nao_confirmada');
         }
         // Só monitorando: a empresa vem do Cadastro de Fornecedor (nenhum lance sai sem a conta conferida).
