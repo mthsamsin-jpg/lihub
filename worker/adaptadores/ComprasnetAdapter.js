@@ -222,6 +222,26 @@ export class ComprasnetAdapter extends AdaptadorPorSeletores {
     }
     this.idCompra = id;
     this.itemAlvo = lote ?? null;
+    await this.irParaEmDisputa();
+  }
+
+  /** Os itens ficam em abas (Aguardando / Em disputa / Encerrados): o robô acompanha "Em disputa". */
+  async irParaEmDisputa() {
+    const aba = this.sel.sala.abaEmDisputa;
+    if (!aba) return;
+    const t = this.pagina.locator(aba).first();
+    if ((await t.count().catch(() => 0)) && (await t.getAttribute('aria-selected').catch(() => null)) !== 'true') {
+      await t.click({ timeout: 5_000 }).catch(() => {}); // só troca de aba: não envia nada
+    }
+  }
+
+  /** Texto da janela do portal aberta agora (aviso ou confirmação), ou null. */
+  async textoDoAviso() {
+    const q = this.sel.sala.aviso;
+    if (!q) return null;
+    const el = this.pagina.locator(q).first();
+    if (!(await el.isVisible().catch(() => false))) return null;
+    return (await el.innerText().catch(() => '')).replace(/\s+/g, ' ').trim() || null;
   }
 
   exigirSala() {
@@ -233,7 +253,13 @@ export class ComprasnetAdapter extends AdaptadorPorSeletores {
 
   async lerSala() {
     const linhas = await this.pagina.evaluate(lerItensNaPagina, { ...this.sel.sala, campoLance: this.sel.lance.campo });
-    return salaDoItem(lerItensComprasnet(linhas, this.sel.sala.fases), this.itemAlvo);
+    const sala = salaDoItem(lerItensComprasnet(linhas, this.sel.sala.fases), this.itemAlvo);
+    // Aviso do portal aberto: só repassa o texto. NUNCA clica (a mesma janela confirma lance).
+    const aviso = await this.textoDoAviso();
+    if (aviso) sala.mensagens = [...(sala.mensagens || []), { autor: 'portal', texto: aviso }];
+    // Nenhum item na aba aberta (ex.: o portal abriu em "Encerrados"): volta para "Em disputa".
+    if (!linhas.length && !aviso) await this.irParaEmDisputa();
+    return sala;
   }
 
   /**
@@ -246,6 +272,8 @@ export class ComprasnetAdapter extends AdaptadorPorSeletores {
     const l = this.sel.lance;
     const p = this.pagina;
     const item = String(this.itemAlvo ?? '');
+    const avisoAntes = await this.textoDoAviso();
+    if (avisoAntes) throw new ErroAdaptador(`Há uma janela do portal aberta ("${avisoAntes.slice(0, 120)}"). Lance não enviado.`, 'lance');
     const linhas = p.locator(s.linhaItem).filter({ has: p.locator(s.itemTitulo, { hasText: new RegExp(`^\\s*${item}\\b`) }) });
     if ((await linhas.count()) !== 1) throw new ErroAdaptador(`Não achei o item ${item || '?'} em disputa na sala. Lance não enviado.`, 'lance');
     const campo = linhas.first().locator(l.campo);
@@ -260,7 +288,21 @@ export class ComprasnetAdapter extends AdaptadorPorSeletores {
       throw new ErroAdaptador(`O campo de lance ficou com ${ficou ?? 'nada'} em vez de ${texto}: lance não enviado.`, 'lance');
     }
     await linhas.first().locator(l.enviar).click();
-    if (l.confirmar) await p.locator(l.confirmar).first().click({ timeout: 5_000 }).catch(() => {});
+    if (l.confirmacao) {
+      // Se o portal pedir confirmação, só confirma quando a janela mostra o MESMO valor.
+      const janela = p.locator(l.confirmacao).first();
+      const abriu = await janela.waitFor({ state: 'visible', timeout: 3_000 }).then(() => true).catch(() => false);
+      if (abriu) {
+        const t = (await janela.innerText().catch(() => '')).replace(/\s+/g, ' ');
+        const valores = (t.match(/\d{1,3}(?:\.\d{3})*,\d{2,4}|\d+,\d{2,4}/g) || []).map(lerReais);
+        const bate = valores.some((v) => v != null && Math.round(v * 100) === Math.round(Number(valor) * 100));
+        if (!bate) {
+          await p.locator(l.fecharConfirmacao).first().click({ timeout: 3_000 }).catch(() => {});
+          throw new ErroAdaptador(`A confirmação do portal não mostra o valor ${texto} ("${t.trim().slice(0, 120)}"). Lance não confirmado.`, 'lance');
+        }
+        await p.locator(l.confirmar).first().click({ timeout: 5_000 });
+      }
+    }
     const r = await Promise.race([
       p.waitForSelector(l.sucesso, { state: 'visible', timeout: 15_000 }).then(() => 'ok'),
       p.waitForSelector(l.erro, { state: 'visible', timeout: 15_000 }).then(() => 'erro'),

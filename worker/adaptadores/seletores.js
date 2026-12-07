@@ -267,6 +267,12 @@ export const SELETORES = {
       pronta: '.breadcrumb-compra',
       identificacao: 'body',
       linhaItem: '.cp-itens-disputa',
+      // Mapeado em 06/12/2026 (UNESP 54/2026, depois da disputa): os itens ficam em 3 abas p-tab
+      // (Aguardando disputa / Em disputa / Encerrados (n)) e só a aba ativa aparece na tela.
+      abaEmDisputa: 'p-tab:has-text("Em disputa")',
+      // Janela própria do portal (app-dialog-confirmacao), usada para avisos E confirmações.
+      aviso: '[data-test=confirmacao]',
+      avisoOk: '[data-test=confirmacao] [data-test=btn-confirmar]',
       itemTitulo: '.cp-texto-item-08',
       fase: '[data-test=situacao-item]',
       tempo: '[data-test=tempo-restante]',
@@ -282,7 +288,10 @@ export const SELETORES = {
       ...PENDENTE.lance,
       campo: 'input[data-test=lance]',
       enviar: 'button[data-test=btn-enviar-lance]',
-      confirmar: '.p-confirm-dialog-accept',
+      // Mesma janela dos avisos: o robô só confirma se o texto trouxer o valor exato do lance.
+      confirmacao: '[data-test=confirmacao]',
+      confirmar: '[data-test=confirmacao] [data-test=btn-confirmar]',
+      fecharConfirmacao: '[data-test=confirmacao] button.close',
       sucesso: '[data-test=toast-msgs] .p-toast-message-success',
       erro: '[data-test=toast-msgs] .p-toast-message-error, [data-test=toast-msgs] .p-toast-message-warn',
       excluir: '[data-test=btn-excluir-lance]', // o robô NUNCA usa
