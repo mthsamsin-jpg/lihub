@@ -211,6 +211,9 @@ export class ComprasnetAdapter extends AdaptadorPorSeletores {
       await p.goto(this.sel.sala.entradaApp);
       await p.evaluate(() => { const f = document.forms[0]; if (f) { f.target = '_self'; f.submit(); } }).catch(() => {});
       await p.waitForURL(/cnetmobile/, { timeout: 30_000 }).catch(() => {});
+      // O app novo guarda a sessão ao terminar de abrir: espera a lista "Compras eletrônicas" antes de navegar.
+      await p.getByText("Compras eletrônicas").first().waitFor({ timeout: 30_000 }).catch(() => {});
+      await p.waitForTimeout(1_500);
     }
     await p.goto(this.sel.sala.url(id));
     const r = await Promise.race([
@@ -369,8 +372,14 @@ export class ComprasnetAdapter extends AdaptadorPorSeletores {
       await p.goto(this.sel.sala.entradaApp);
       await p.evaluate(() => { const f = document.forms[0]; if (f) { f.target = '_self'; f.submit(); } }).catch(() => {});
       await p.waitForURL(/cnetmobile/, { timeout: 30_000 }).catch(() => {});
+      // O app novo guarda a sessão ao terminar de abrir: espera a lista "Compras eletrônicas" antes de navegar.
+      await p.getByText("Compras eletrônicas").first().waitFor({ timeout: 30_000 }).catch(() => {});
+      await p.waitForTimeout(1_500);
     }
-    await p.goto(pr.url(idCompra));
+    // Se a tela do pregão já está aberta com os itens, usa como está: recarregar com o robô
+    // conectado faz o captcha invisível do portal devolver a lista de itens vazia.
+    const jaAberta = p.url().includes(`cadastro-propostas?compra=${idCompra}`) && (await p.locator(pr.abrirItem).count().catch(() => 0)) > 0;
+    if (!jaAberta) await p.goto(pr.url(idCompra));
     const r = await Promise.race([
       p.locator(pr.abrirItem).first().waitFor({ state: 'visible', timeout: 30_000 }).then(() => 'ok'),
       p.waitForURL(/acesso-nao-autorizado|sso\.acesso\.gov\.br/, { timeout: 30_000 }).then(() => 'login'),

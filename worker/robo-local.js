@@ -135,7 +135,9 @@ async function esperarLogin(pagina, chave, { proposta = false } = {}) {
   let avisou = false;
   for (;;) {
     if (!/comprasnet\.gov\.br|cnetmobile|sso\.acesso\.gov\.br/.test(pagina.url())) await pagina.goto(AREA_FORNECEDOR, { waitUntil: 'domcontentloaded' }).catch(() => {});
-    const texto = await pagina.locator('body').innerText({ timeout: 5000 }).catch(() => '');
+    // A área antiga do Compras.gov.br é montada em frames: lê o texto de todos.
+    const partes = await Promise.all(pagina.frames().map((f) => f.locator('body').innerText({ timeout: 5000 }).catch(() => '')));
+    const texto = partes.join(' ');
     if (pareceLogado(pagina.url(), texto)) { dizer('gov.br: logado.'); return; }
     if (!avisou) {
       dizer('Entre no gov.br na janela do Chrome do robô (Fornecedor Brasileiro -> Entrar com Gov.br).');
@@ -157,7 +159,9 @@ async function abrirChromeDoRobo() {
   const { chromium } = await import('playwright-core');
   const navegador = await conectarChrome(chromium);
   const contexto = navegador.contexts()[0];
-  return contexto.pages().find((p) => /cnetmobile|comprasnet\.gov\.br|sso\.acesso/.test(p.url())) || contexto.pages()[0] || await contexto.newPage();
+  // Pop-ups de aviso do Compras.gov.br (popup.asp) não servem: prefere a aba principal.
+  const abas = contexto.pages().filter((p) => !/\/popup\//i.test(p.url()));
+  return abas.find((p) => /cnetmobile|comprasnet\.gov\.br|sso\.acesso/.test(p.url())) || abas[0] || await contexto.newPage();
 }
 
 /**
