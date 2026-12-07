@@ -42,7 +42,7 @@ const PedidoSessao = z.object({
   lote: z.string().trim().max(40).optional().transform((v) => v || null),
   modo: z.enum(['monitorar', 'lances']).default('monitorar'),
   // Empresa do Cadastro de Fornecedor que disputa (opcional se o item já tem uma vinculada).
-  empresa_id: z.uuid({ error: 'empresa_id inválido.' }).optional(),
+  empresa_id: z.union([z.uuid({ error: 'empresa_id inválido.' }), z.literal('pf')]).optional(), // 'pf' = pessoa física (robô local)
   confirmo_lances_reais: z.boolean().optional(),
   // Padrão: cada lance real só sai com o clique em "Confirmar lance" (o robô não lança sozinho).
   confirmar_cada_lance: z.boolean().default(true),

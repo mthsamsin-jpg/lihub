@@ -159,11 +159,14 @@ export function criarGerenciador({
       const pode = podeConectar({ etapaPortal: etapaDe(item.plataforma), situacaoCredencial: linhaCred.situacao || 'nao_testada', modo, permitirNaoValidado });
       if (!pode.ok) throw new ErroModoReal(pode.mensagem, pode.status, pode.codigo);
       // Cadastro de Fornecedor: a empresa que disputa (do pedido ou já vinculada ao item).
-      const idEmpresa = empresaId || item.empresaId;
-      const empresa = idEmpresa ? await falhaBanco(admin.from('empresas')
+      // Pessoa física (Compras.gov.br pelo robô local): disputa com o CPF do login gov.br da própria
+      // pessoa; sem empresa do cadastro. O CPF não é guardado: só o rótulo.
+      const pf = local && empresaId === 'pf';
+      const idEmpresa = pf ? null : (empresaId || item.empresaId);
+      const empresa = pf ? { id: null, organizacao_id: item.organizacaoId, cnpj: '', razao_social: 'Pessoa física (login gov.br)', nome_fantasia: null, porte: null, ativo: true } : idEmpresa ? await falhaBanco(admin.from('empresas')
         .select('id, organizacao_id, cnpj, razao_social, nome_fantasia, porte, ativo')
         .eq('id', idEmpresa).eq('organizacao_id', item.organizacaoId).maybeSingle(), 'Falha ao ler a empresa') : null;
-      const forn = conferirFornecedor({ empresa, item, modo });
+      const forn = pf ? { ok: true } : conferirFornecedor({ empresa, item, modo });
       if (!forn.ok) throw new ErroModoReal(forn.mensagem, forn.status, forn.codigo);
       // Cautela inicial: só quando o servidor pede (ROBO_REAL_CAUTELA=1). O modo automático é escolha
       // explícita da pessoa, com piso confirmado; a trava de valor total bloqueava o 1º uso real.

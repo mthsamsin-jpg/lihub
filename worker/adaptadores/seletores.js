@@ -228,7 +228,10 @@ export const SELETORES = {
   // marcadores data-test por item (ver ComprasnetAdapter.js). Etapa "leitura": o robô
   // acompanha; lance segue BLOQUEADO (validado: false) até a autorização do responsável.
   comprasnet: pendente('https://www.comprasnet.gov.br', {
-    etapa: 'leitura',
+    // Lances liberados pelo responsável em 07/12/2026 (1º lance real: INC 115/2026, item 8, 08/12),
+    // sempre dentro do piso confirmado; campo/botão/confirmação mapeados ao vivo (ver "lance" abaixo).
+    etapa: 'lances',
+    validado: true,
     // O gov.br pede o certificado A1 neste endereço (TLS com certificado do cliente).
     origemCertificado: 'https://certificado.sso.acesso.gov.br',
     conferido: {

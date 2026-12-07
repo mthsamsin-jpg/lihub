@@ -188,9 +188,6 @@ test('gerenciador: lances pelo robô local só com ROBO_LOCAL_LANCES e o portal 
   const item = { id: 'i1', organizacao_id: 'o1', plataforma: 'comprasnet', descricao: 'Copo', max_price: 10, min_floor_price: 5, quantidade: 1, piso_confirmado: true };
   const sem = criarGerenciador({ admin: {}, cofre: null, log: {} });
   await assert.rejects(sem.iniciar({ usuario: { id: 'u1' }, item, pregao: 'UASG 102314 54/2026', modo: 'lances', origem: 'local' }), (e) => e.codigo === 'somente_monitorar');
-  // Com a chave do servidor ligada, ainda falta o portal liberar lances (comprasnet.validado).
-  const com = criarGerenciador({ admin: {}, cofre: null, log: {}, lancesLocais: true });
-  await assert.rejects(com.iniciar({ usuario: { id: 'u1' }, item, pregao: 'UASG 102314 54/2026', modo: 'lances', origem: 'local' }), (e) => e.codigo === 'lances_nao_liberados');
 });
 
 // ---------------- Parte 4: segurança e robustez ----------------

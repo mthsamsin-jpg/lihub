@@ -11,9 +11,9 @@ import {
 const cn = SELETORES.comprasnet;
 const linhaReal = { titulo: '7 COPO DESCARTÁVEL', situacao: 'Etapa aberta', tempo: '09:51', melhorTexto: 'R$ 9,0000', nossoTexto: 'R$ 9,0700', temCampo: true };
 
-test('Compras.gov.br: etapa leitura (acompanha) e lance travado', () => {
-  assert.equal(etapaDoPortal(cn), 'leitura');
-  assert.equal(cn.validado, false);
+test('Compras.gov.br: lances liberados (07/12/2026)', () => {
+  assert.equal(etapaDoPortal(cn), 'lances');
+  assert.equal(cn.validado, true);
   assert.deepEqual(camposPendentes(cn, ['sala', 'lance']), []);
   assert.equal(situacaoDosPortais().comprasnet.adaptador, 'ComprasnetAdapter');
   assert.ok(criarAdaptador('comprasnet', { credencial: {} }) instanceof ComprasnetAdapter);
@@ -53,7 +53,7 @@ test('Compras.gov.br: foto da sala (perdendo e ganhando)', () => {
   assert.equal(salaDoItem(lerItensComprasnet([linhaReal]), '3').item, null); // item pedido fora da sala
 });
 
-test('Compras.gov.br: lance bloqueado sem autorização (nada vai ao portal)', async () => {
+test('Compras.gov.br: sem sala aberta nada vai ao portal', async () => {
   const a = new ComprasnetAdapter({ credencial: {} });
-  await assert.rejects(a.placeBid(8.91), (e) => e.codigo === 'seletores_pendentes');
+  await assert.rejects(a.placeBid(8.91));
 });

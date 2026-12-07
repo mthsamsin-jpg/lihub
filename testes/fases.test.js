@@ -19,7 +19,7 @@ test('BLL: lances liberados (02/12/2026); Compras.gov.br em leitura (03/12/2026)
   const bll = situacaoDosPortais().bll;
   assert.equal(bll.etapa, 'lances');
   assert.equal(bll.validado, true);
-  assert.equal(situacaoDosPortais().comprasnet.etapa, 'leitura');
+  assert.equal(situacaoDosPortais().comprasnet.etapa, 'lances');
   assert.equal(situacaoDosPortais().licitanet.etapa, 'mapeamento');
 });
 
@@ -138,5 +138,5 @@ test('conexão: BLL com conta pendente ou login não testado não conecta; nada 
 test('BLL: com o login testado, monitorar e dar lances podem conectar', () => {
   assert.equal(podeConectar({ etapaPortal: situacaoDosPortais().bll.etapa, situacaoCredencial: 'credencial_ok', modo: 'monitorar' }).ok, true);
   assert.equal(podeConectar({ etapaPortal: situacaoDosPortais().bll.etapa, situacaoCredencial: 'credencial_ok', modo: 'lances' }).ok, true);
-  assert.equal(podeConectar({ etapaPortal: situacaoDosPortais().comprasnet.etapa, situacaoCredencial: 'credencial_ok', modo: 'lances' }).ok, false);
+  assert.equal(podeConectar({ etapaPortal: situacaoDosPortais().comprasnet.etapa, situacaoCredencial: 'credencial_ok', modo: 'lances' }).ok, true);
 });

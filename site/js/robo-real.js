@@ -316,6 +316,7 @@ window.LH = window.LH || {};
             : 'O acompanhamento ao vivo deste portal ainda não foi liberado: a sala de disputa está sendo mapeada. Enquanto isso, teste o login no cofre e use a <b>Sala Simulada</b>.'} Nenhum lance é enviado.</span></p>`}
           <label class="campo"><span class="campo__rotulo">Empresa (Cadastro de Fornecedor)</span><select name="empresa" required>
             <option value="">Escolha a empresa...</option>
+            ${i.plataforma === 'comprasnet' ? '<option value="pf">Pessoa física (meu CPF, login gov.br)</option>' : ''}
             ${empresas.map((e) => `<option value="${esc(e.id)}"${(String(e.id) === String(empresaSel) || (!empresaSel && empresas.length === 1)) ? ' selected' : ''}>${esc(e.razao)} · ${esc(e.cnpj)}</option>`).join('')}
           </select></label>
           <div class="form__linha">

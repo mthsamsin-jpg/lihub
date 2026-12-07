@@ -57,7 +57,7 @@ test('adaptadores: BLL tem classe própria e é o único portal liberado; sem na
   assert.ok(criarAdaptador('licitanet', { credencial: {} }) instanceof AdaptadorPorSeletores);
   const s = situacaoDosPortais();
   assert.equal(s.bll.adaptador, 'BllAdapter');
-  assert.ok(Object.entries(s).every(([portal, p]) => p.validado === (portal === 'bll')));
+  assert.ok(Object.entries(s).every(([portal, p]) => p.validado === ['bll', 'comprasnet'].includes(portal)));
   assert.ok(!camposPendentes(SELETORES.bll).includes('sala.lanceNosso'));
   const a = new BllAdapter({ credencial: { tipo: 'senha', login: 'x', senha: 'y' }, carregarPlaywright: async () => { throw new Error('não deve abrir navegador'); } });
   await assert.rejects(a.placeBid(100)); // sem página aberta: falha antes de enviar
