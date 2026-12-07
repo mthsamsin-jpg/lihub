@@ -134,7 +134,7 @@ export function criarGerenciador({
     listar: (organizacoes) => [...ativas.values()].filter((s) => organizacoes.includes(s.sessao.organizacao_id)).map((s) => ({ ...s.sessao, robo_item_id: s.sessao.robo_item_id })),
 
     /** Conecta um item do robô a um pregão real. Quem chama já conferiu que o usuário é membro da organização. */
-    async iniciar({ usuario, item: linhaItem, pregao, lote = null, modo = 'monitorar', empresaId = null, origem = 'servidor' }) {
+    async iniciar({ usuario, item: linhaItem, pregao, lote = null, modo = 'monitorar', empresaId = null, origem = 'servidor', confirmarCada = true }) {
       const local = origem === 'local';
       // Limite POR USUÁRIO (antes era o servidor inteiro com 3): várias salas de portais diferentes ao mesmo tempo.
       const doUsuario = [...ativas.values()].filter((s) => s.donoId === usuario?.id).length;
@@ -146,7 +146,7 @@ export function criarGerenciador({
       const item = itemDoBanco(linhaItem);
       if (item.plataforma === 'pncp') throw new ErroModoReal('O PNCP só publica as compras: conecte o item ao portal onde a disputa acontece.', 400, 'portal');
       // Nunca lance sem o piso CONFIRMADO pela pessoa (o piso pode ter vindo de uma sugestão).
-      if (modo === 'lances' && linhaItem.piso_confirmado === false) {
+      if (modo === 'lances' && !confirmarCada && linhaItem.piso_confirmado === false) {
         throw new ErroModoReal('Confirme o piso deste item (o menor valor que você aceita) antes de deixar o robô dar lances. Edite o item no Robô Turbo 2.0.', 409, 'piso_nao_confirmado');
       }
       if (local) {
@@ -165,7 +165,7 @@ export function criarGerenciador({
         .eq('id', idEmpresa).eq('organizacao_id', item.organizacaoId).maybeSingle(), 'Falha ao ler a empresa') : null;
       const forn = conferirFornecedor({ empresa, item, modo });
       if (!forn.ok) throw new ErroModoReal(forn.mensagem, forn.status, forn.codigo);
-      if (modo === 'lances') {
+      if (modo === 'lances' && !confirmarCada) {
         const { count } = await admin.from('robo_sessoes').select('id', { count: 'exact', head: true })
           .eq('organizacao_id', item.organizacaoId).eq('modo', 'lances').eq('status', 'encerrada').is('erro', null);
         const cautela = cautelaInicial({ teto: item.teto, quantidade: item.quantidade, sessoesConcluidas: count ?? 0, limite: limiteInicial, sessoesMinimas });
@@ -192,6 +192,7 @@ export function criarGerenciador({
       const { data: perfil } = await admin.from('perfis').select('alerta_email').eq('id', usuario.id).maybeSingle();
       const notificar = criarNotificador({ email: usuario.email || null, alertaEmail: !!perfil?.alerta_email }, canais, { log });
       const base = { sessao_id: sessao.id, organizacao_id: item.organizacaoId, robo_item_id: item.id };
+      sessao.confirmar_cada_lance = modo === 'lances' && confirmarCada; // só em memória
       const s = new SessaoReal({
         sessao, item, adaptador, log, fornecedor,
         gravar: (ev) => falhaBanco(admin.from('auction_live_bids').insert({

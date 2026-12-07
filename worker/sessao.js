@@ -161,10 +161,10 @@ export class SessaoReal {
       }
       const inicial = await adaptador.lerSala();
       await this.atualizarSessao({ status: 'conectado' });
-      await this.avisar('status', { texto: `Conectado à sala do pregão ${sessao.pregao_ref}${sessao.lote_ref ? `, lote ${sessao.lote_ref}` : ''}. Modo: ${sessao.modo === 'lances' ? 'robô dando lances' : 'só monitorando'}.` });
+      await this.avisar('status', { texto: `Conectado à sala do pregão ${sessao.pregao_ref}${sessao.lote_ref ? `, lote ${sessao.lote_ref}` : ''}. Modo: ${sessao.modo !== 'lances' ? 'só monitorando' : sessao.confirmar_cada_lance ? 'lance só com o seu clique em Confirmar lance' : 'robô dando lances'}.` });
 
       this.sala = new SalaReal({ adaptador, piso: item.piso, teto: item.teto, modo: sessao.modo, leituraOk: () => this.leituraOk && !this.reconectando });
-      if (sessao.modo === 'lances') this.criarDisputa(inicial);
+      if (sessao.modo === 'lances' && !sessao.confirmar_cada_lance) this.criarDisputa(inicial); // confirmação por lance: só lanceManual
       this.pararLeitura = adaptador.watchBids((ev) => this.aoEvento(ev));
       if (this.disputa) this.disputa.iniciar().catch((e) => this.falhar(e));
     } catch (e) {

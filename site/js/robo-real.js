@@ -287,6 +287,15 @@ window.LH = window.LH || {};
   // ---------------------------------------------------------------------------
   // Conectar um item a um pregão real
   // ---------------------------------------------------------------------------
+  /** Motivo exato (uma linha) de a opção de lances estar bloqueada, e o que fazer. null = liberada. */
+  function travaLances(i, f, ensaio) {
+    if (!f.lances) { const p = f.fases.find((x) => x.estado !== 'feito'); return `lances do ${LH.portaisRobo.de(i.plataforma).nome} ainda não liberados (${p?.texto || 'fase 3 pendente'}). Use Só monitorar até a liberação.`; }
+    if (!(Number(i.piso) > 0) || !(Number(i.teto) > 0)) return 'falta piso ou teto no item: preencha em Piso e teto.';
+    if (Number(i.piso) > Number(i.teto)) return `piso (${moeda(i.piso)}) acima do teto (${moeda(i.teto)}): corrija em Piso e teto.`;
+    if (!ensaio.ok) return String(ensaio.motivo || 'simulação pendente');
+    return null;
+  }
+
   function pedirConexao(i, cred) {
     return new Promise((resolver) => {
       let escolhido = null;
@@ -314,7 +323,7 @@ window.LH = window.LH || {};
           </div>
           <fieldset class="robo-conectar__modos">
             <label class="campo--check"><input type="radio" name="modo" value="monitorar" checked><span><b>Só monitorar</b>: o robô acompanha a sala ao vivo (lances, fases, chat) e não envia nada. Recomendado para começar.</span></label>
-            <label class="campo--check${f.lances && ensaio.ok && i.pisoConfirmado !== false ? '' : ' campo--travado'}"><input type="radio" name="modo" value="lances" ${f.lances && ensaio.ok && i.pisoConfirmado !== false ? '' : 'disabled'}><span><b>Robô dá lances de verdade</b>: cobre a praça por ${moeda(i.decremento ?? 0.01)}, entre o mínimo de ${moeda(i.piso)} e o teto de ${moeda(i.teto)}.${!f.lances ? ' <i>(travado até a fase 3)</i>' : i.pisoConfirmado === false ? ' <i>(travado: confirme o piso no item, em Editar)</i>' : !ensaio.ok ? ` <i>(travado: ${esc(ensaio.motivo)})</i>` : ' Nas primeiras disputas, só itens de valor baixo.'}</span></label>
+            ${(() => { const motivo = travaLances(i, f, ensaio); return `<label class="campo--check${motivo ? ' campo--travado' : ''}"><input type="radio" name="modo" value="lances" ${motivo ? 'disabled' : ''}><span><b>Dar lances, com a sua confirmação</b>: antes de CADA lance abre uma janela com pregão, item, valor, piso (${moeda(i.piso)}) e teto (${moeda(i.teto)}). Só vai ao portal se você clicar em <b>Confirmar lance</b>.${motivo ? `<br><i class="texto-perigo">Bloqueado: ${esc(motivo)}</i>` : ''}</span></label>`; })()}
           </fieldset>
           <label class="campo--check robo-conectar__confirma" data-confirma hidden><input type="checkbox" name="confirmo"><span>Entendo que o robô vai <b>enviar lances reais</b> no portal, em nome da empresa, e que posso parar a qualquer momento.</span></label>
           <p class="texto-perigo" data-erro hidden></p>
@@ -329,8 +338,8 @@ window.LH = window.LH || {};
             if (!f.empresa.value) { erro.textContent = 'Escolha a empresa que vai disputar (Cadastro de Fornecedor).'; erro.hidden = false; return; }
             if (!f.pregao.value.trim()) { erro.textContent = 'Informe o número do pregão.'; erro.hidden = false; return; }
             if (modo === 'lances' && !ensaio.ok) { erro.textContent = ensaio.motivo; erro.hidden = false; return; }
-            if (modo === 'lances' && !f.confirmo.checked) { erro.textContent = 'Confirme que o robô vai enviar lances reais.'; erro.hidden = false; return; }
-            escolhido = { empresa_id: f.empresa.value, pregao: f.pregao.value.trim(), lote: f.lote.value.trim() || undefined, modo, confirmo_lances_reais: modo === 'lances' ? true : undefined };
+            if (modo === 'lances' && !f.confirmo.checked) { erro.textContent = 'Confirme que entende que cada lance confirmado vai ao portal de verdade.'; erro.hidden = false; return; }
+            escolhido = { empresa_id: f.empresa.value, pregao: f.pregao.value.trim(), lote: f.lote.value.trim() || undefined, modo, confirmo_lances_reais: modo === 'lances' ? true : undefined, confirmar_cada_lance: true };
             fechar();
           } },
         ],
@@ -396,6 +405,7 @@ window.LH = window.LH || {};
           const melhor = Math.min(...[...this.lances.values()].map((x) => x.valor));
           this.h.mudar(id, { melhorLance: melhor });
           falar(ev.autor || 'Concorrente', nome, '', { porte: ev.porte || 'demais', posicao: posicao(ev.autor), valor, quantidade: this.item.quantidade || 1, itemId: id });
+          if (!this.reenviando && this.sessao?.modo === 'lances') this.proporLance(melhor);
         }
       } else if (ev.tipo === 'fase' && ev.fase) {
         this.h.mudar(id, { fase: ev.fase, fimEm: null });
@@ -410,6 +420,25 @@ window.LH = window.LH || {};
       } else if (ev.tipo === 'decisao') {
         falar('Robô (decisão)', ev.texto || '', 'robo-chat__msg--decisao', { itemId: id });
       }
+    }
+
+    /** Lance com confirmação: janela com pregão, item, valor, piso e teto. Só envia com "Confirmar lance". */
+    async proporLance(melhor) {
+      if (this.propondo || this.status !== 'running') return;
+      const i = this.item; const dec = Number(i.decremento) || 0.01;
+      if (this.nossoLance != null && this.nossoLance <= melhor) return; // já estamos na frente
+      const sugerido = Math.round(Math.min(melhor - dec, Number(i.teto)) * 100) / 100;
+      if (!(sugerido >= Number(i.piso))) { this.h.falar('Sistema', `Cobrir ${moeda(melhor)} exigiria ${moeda(sugerido)}, abaixo do piso de ${moeda(i.piso)}: nenhum lance proposto.`, 'robo-chat__msg--alerta', { itemId: i.id }); return; }
+      this.propondo = true;
+      try {
+        const portal = LH.portaisRobo.de(i.plataforma).nome;
+        const ok = await LH.confirmar('Confirmar lance real', `${portal} · pregão ${this.sessao.pregao_ref || i.pregaoRef || '—'}${this.sessao.lote_ref ? ` · lote ${this.sessao.lote_ref}` : ''} · Item: ${i.descricao} · Valor do lance: ${moeda(sugerido)} (praça ${moeda(melhor)}) · Piso: ${moeda(i.piso)} · Teto: ${moeda(i.teto)}`, 'Confirmar lance', true);
+        if (!ok) { this.h.falar('Sistema', `Lance de ${moeda(sugerido)} cancelado por você: nada enviado.`, 'robo-chat__msg--sistema', { itemId: i.id }); return; }
+        await LH.nuvem.api(`/api/robo/sessoes/${this.sessao.id}/lance`, { metodo: 'POST', corpo: { valor: sugerido, confirmo_lance_real: true }, limiteMs: 60_000 });
+        this.h.falar('Sistema', `Lance de ${moeda(sugerido)} confirmado por você e enviado ao portal.`, 'robo-chat__msg--sistema', { itemId: i.id });
+      } catch (e) {
+        this.h.falar('Sistema', `Lance não enviado: ${e.message}`, 'robo-chat__msg--alerta', { itemId: i.id });
+      } finally { this.propondo = false; }
     }
 
     sessaoMudou(s) {

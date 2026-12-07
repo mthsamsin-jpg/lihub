@@ -44,6 +44,8 @@ const PedidoSessao = z.object({
   // Empresa do Cadastro de Fornecedor que disputa (opcional se o item já tem uma vinculada).
   empresa_id: z.uuid({ error: 'empresa_id inválido.' }).optional(),
   confirmo_lances_reais: z.boolean().optional(),
+  // Padrão: cada lance real só sai com o clique em "Confirmar lance" (o robô não lança sozinho).
+  confirmar_cada_lance: z.boolean().default(true),
   // 'local': a sala é lida pelo robô local no computador do usuário (Compras.gov.br).
   origem: z.enum(['servidor', 'local']).default('servidor'),
 }).refine((p) => p.modo !== 'lances' || p.confirmo_lances_reais === true, {
@@ -191,7 +193,7 @@ export function ligarModoReal(app, { admin, cofre, gerenciador, navegadorDisponi
       exigirGerenciador();
       const p = await lerJson(c, PedidoSessao);
       const item = await itemDoMembro(c, p.robo_item_id);
-      const sessao = await gerenciador.iniciar({ usuario: c.get('usuario'), item, pregao: p.pregao, lote: p.lote, modo: p.modo, empresaId: p.empresa_id || null, origem: p.origem });
+      const sessao = await gerenciador.iniciar({ usuario: c.get('usuario'), item, pregao: p.pregao, lote: p.lote, modo: p.modo, empresaId: p.empresa_id || null, origem: p.origem, confirmarCada: p.confirmar_cada_lance });
       return c.json({ sessao }, 201);
     } catch (e) { return responderErro(c, e); }
   });
