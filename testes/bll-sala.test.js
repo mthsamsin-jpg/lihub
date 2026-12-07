@@ -193,7 +193,7 @@ test('BLL lance: fase sem lance (AGUARDANDO DISPUTA) bloqueia ANTES de digitar',
   const a = new BllAdapter({ credencial: {}, seletores: liberada });
   a.pagina = salaComModal({ faseTexto: 'AGUARDANDO DISPUTA', modalAberto: true });
   a.loteAlvo = '1';
-  await assert.rejects(a.placeBid(10), /não aceita lance agora/);
+  await assert.rejects(a.placeBid(10), /Fase lida no lote .*AGUARDANDO DISPUTA.*Lance não enviado/);
   assert.deepEqual(a.pagina.ops, []);
 });
 
