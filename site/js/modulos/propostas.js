@@ -573,7 +573,7 @@ LH.vistas = LH.vistas || {};
                 <p class="nota nota--alerta">${icone('alerta')} <span>Ao enviar, a proposta é <b>salva na BLL</b> e a empresa <b>declara cumprir os requisitos de habilitação</b> e a conformidade com o edital.</span></p>
                 <p><button type="button" class="btn" data-envio-conferir>${icone('busca')} Conferir na BLL (sem enviar nada)</button></p>
                 <div data-envio-conferencia aria-live="polite"></div>
-                <label class="campo"><span class="campo__rotulo">Para confirmar, digite o número da proposta (${esc(atual?.numero || '')})</span><input data-envio-confirmacao autocomplete="off"></label>
+                <input type="hidden" data-envio-confirmacao value="${esc(atual?.numero || '')}">
               </div>` : `<p class="fraco">${icone('cadeado')} ${esc(motivos.join(' '))}</p>`}
             </fieldset>
             <label class="campo--check"><input type="checkbox" data-envio-defeitos> <span>Imitar problemas do portal (arredondar o valor e cortar a marca) para ver a conferência apontando a diferença</span></label>
