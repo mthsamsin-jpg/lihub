@@ -79,7 +79,16 @@ test('gerenciador: robô local só acompanha, só Compras.gov.br, e a chave é c
 test('gerenciador: sem piso confirmado, o robô não entra em "dar lances"', async () => {
   const g = criarGerenciador({ admin: {}, cofre: null, log: {} });
   const item = { id: 'i1', organizacao_id: 'o1', plataforma: 'bll', descricao: 'Saco', max_price: 1.2, min_floor_price: 1, quantidade: 1, piso_confirmado: false };
-  await assert.rejects(g.iniciar({ usuario: { id: 'u1' }, item, pregao: '15194/2026', modo: 'lances' }), (e) => e.codigo === 'piso_nao_confirmado');
+  await assert.rejects(g.iniciar({ usuario: { id: 'u1' }, item, pregao: '15194/2026', modo: 'lances', confirmarCada: false }), (e) => e.codigo === 'piso_nao_confirmado');
+});
+
+test('proposta local: envio automático só confirma se a conferência bate e nada está pendente', async () => {
+  const { autoConfirmar } = await import('../src/api/proposta-local.js');
+  const base = () => ({ automatico: true, estado: 'preenchido', preenchido: { conferencia: { ok: true }, pendentes: [] } });
+  const ok = base(); assert.equal(autoConfirmar(ok), true); assert.equal(ok.estado, 'confirmado');
+  const dif = base(); dif.preenchido.conferencia.ok = false; assert.equal(autoConfirmar(dif), false); assert.equal(dif.estado, 'preenchido');
+  const pend = base(); pend.preenchido.pendentes = ['termo']; assert.equal(autoConfirmar(pend), false);
+  const manual = base(); manual.automatico = false; assert.equal(autoConfirmar(manual), false);
 });
 
 test('robô local: esperando login no gov.br não vira leitura da sala, mas avisa a tela', async () => {

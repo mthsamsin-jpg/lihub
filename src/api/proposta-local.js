@@ -26,7 +26,18 @@ const ESTADOS_ABERTOS = new Set(['aguardando_robo', 'preenchendo', 'preenchido',
 const PedidoLocal = z.object({
   pregao: z.string().trim().min(3).max(80),
   uasg: z.string().trim().regex(/^\d{6}$/).optional(),
+  // Envio automático: se o que o robô preencheu bater com a proposta, salva sem esperar a confirmação na tela.
+  automatico: z.boolean().optional(),
 });
+
+/** Envio automático: confirma sozinho quando a conferência bate e não falta marcação da pessoa. */
+export function autoConfirmar(t, agora = Date.now()) {
+  if (!t.automatico || t.estado !== 'preenchido') return false;
+  if (!t.preenchido?.conferencia?.ok || (t.preenchido.pendentes || []).length) return false;
+  t.estado = 'confirmado';
+  t.atualizadaEm = agora;
+  return true;
+}
 const EventoRobo = z.discriminatedUnion('evento', [
   z.object({ evento: z.literal('preenchendo') }),
   z.object({
@@ -129,7 +140,7 @@ export function ligarPropostaLocal(app, { admin, ambiente = process.env, log = c
       const chave = `pr_${randomBytes(24).toString('base64url')}`;
       const t = {
         chave, propostaId: proposta.id, numero: proposta.numero, organizacaoId: proposta.organizacao_id, usuario: c.get('usuario').id,
-        pregao: pedido.pregao, idCompra, itens: preparado.itens, estado: 'aguardando_robo', criadaEm: agora(), atualizadaEm: agora(),
+        pregao: pedido.pregao, idCompra, itens: preparado.itens, automatico: !!pedido.automatico, estado: 'aguardando_robo', criadaEm: agora(), atualizadaEm: agora(),
       };
       tarefas.set(proposta.id, t);
       porChave.set(chave, proposta.id);
@@ -181,6 +192,7 @@ export function ligarPropostaLocal(app, { admin, ambiente = process.env, log = c
       const t = tarefaDaChave(c);
       const ev = EventoRobo.parse(await c.req.json().catch(() => ({})));
       aplicarEvento(t, ev, regras, agora());
+      if (autoConfirmar(t, agora())) await registrar(t, 'proposta_local_confirmada', { proposta: t.numero, pregao: t.pregao, automatico: true });
       if (['concluido', 'falhou'].includes(ev.evento)) {
         await registrar(t, ev.evento === 'concluido' ? 'proposta_local_salva' : 'proposta_local_falhou', { proposta: t.numero, pregao: t.pregao, resultado: t.resultado, erro: t.erro });
         log.info?.(`Proposta ${t.numero} (robô local): ${ev.evento}.`);

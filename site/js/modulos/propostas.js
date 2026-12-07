@@ -694,6 +694,7 @@ LH.vistas = LH.vistas || {};
           html: `<div data-cl>
             <p class="fraco">O gov.br não aceita login feito pelo servidor. Quem preenche é o <b>LicitaHub Robô</b> no seu computador, e ele <b>só salva depois que você conferir e confirmar aqui</b>.</p>
             <label class="campo"><span class="campo__rotulo">Pregão no Compras.gov.br (UASG e número)</span><input data-cl-pregao value="${esc(atual?.extras?.pregaoComprasnet || '')}" placeholder="UASG 102314 54/2026" autocomplete="off"></label>
+            <label class="campo--check"><input type="checkbox" data-cl-auto checked><span><b>Enviar automaticamente</b>: se o que o robô preencher for <b>igual</b> à proposta, ele salva sozinho, sem pedir confirmação aqui. Se algo ficar diferente, ele para e não salva.</span></label>
             <p><button type="button" class="btn btn--primario" data-cl-gerar>${icone('enviar')} Gerar chave para o robô</button></p>
             <div data-cl-estado aria-live="polite"></div>
           </div>`,
@@ -705,7 +706,7 @@ LH.vistas = LH.vistas || {};
         const caixa = jan.querySelector('[data-cl-estado]');
         const tabela = (conferencia) => `<div class="tabela-rolagem envio-conferencia"><table class="tabela"><thead><tr><th>Item</th><th>Campo</th><th>Na proposta</th><th>No portal (preenchido)</th><th></th></tr></thead><tbody>${conferencia.itens.flatMap((it) => it.campos.filter((c) => c.campo !== 'descricao').map((c) => `<tr class="${c.ok ? '' : 'envio-dif'}"><td>${esc(it.numero)}</td><td>${esc(c.campo)}</td><td>${esc(c.enviado ?? '—')}</td><td>${esc(c.lido ?? '—')}</td><td>${c.ok ? `<span class="selo selo--sucesso">${icone('check')} igual</span>` : `<span class="selo selo--perigo">${icone('fechar')} diferente</span>`}</td></tr>`)).join('')}</tbody></table></div>`;
         const desenhar = (v) => {
-          const passos = { aguardando_robo: 'Esperando o LicitaHub Robô (abra o programa e cole a chave).', preenchendo: 'O robô está preenchendo a proposta no Compras.gov.br (nada é salvo ainda)...', confirmado: 'Confirmado. O robô vai salvar agora...', salvando: 'O robô está salvando no Compras.gov.br...' };
+          const passos = { aguardando_robo: 'Esperando o LicitaHub Robô (abra o programa e cole a chave).', preenchendo: 'O robô está preenchendo a proposta no Compras.gov.br (nada é salvo ainda)...', confirmado: 'Conferido e confirmado. O robô vai salvar agora...', salvando: 'O robô está salvando no Compras.gov.br...' };
           if (passos[v.estado]) { caixa.querySelector('[data-cl-andamento]').innerHTML = LH.carregando(passos[v.estado]); return; }
           parar();
           const area = caixa.querySelector('[data-cl-andamento]');
@@ -737,7 +738,7 @@ LH.vistas = LH.vistas || {};
             const pregao = jan.querySelector('[data-cl-pregao]').value.trim();
             if (!pregao) { LH.aviso('Informe a UASG e o número do pregão.', 'alerta'); return; }
             try {
-              const r = await LH.nuvem.api(`/api/propostas/${atual.id}/enviar-local`, { metodo: 'POST', corpo: { pregao } });
+              const r = await LH.nuvem.api(`/api/propostas/${atual.id}/enviar-local`, { metodo: 'POST', corpo: { pregao, automatico: !!jan.querySelector('[data-cl-auto]')?.checked } });
               caixa.innerHTML = `<ol class="robo-local__passos">
                   <li><a class="btn" href="${DOWNLOAD}" download>Baixar o LicitaHub Robô (Windows)</a> (só na 1ª vez), extraia o .zip e abra o <b>LicitaHub-Robo.exe</b>.</li>
                   <li>Cole esta chave e aperte Enter: <pre class="robo-local__comando" style="white-space:pre-wrap;word-break:break-all;user-select:all">${esc(r.chave)}</pre><button type="button" class="btn btn--pequeno" data-cl-copiar="${esc(r.chave)}">Copiar chave</button></li>

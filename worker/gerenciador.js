@@ -165,7 +165,9 @@ export function criarGerenciador({
         .eq('id', idEmpresa).eq('organizacao_id', item.organizacaoId).maybeSingle(), 'Falha ao ler a empresa') : null;
       const forn = conferirFornecedor({ empresa, item, modo });
       if (!forn.ok) throw new ErroModoReal(forn.mensagem, forn.status, forn.codigo);
-      if (modo === 'lances' && !confirmarCada) {
+      // Cautela inicial: só quando o servidor pede (ROBO_REAL_CAUTELA=1). O modo automático é escolha
+      // explícita da pessoa, com piso confirmado; a trava de valor total bloqueava o 1º uso real.
+      if (modo === 'lances' && !confirmarCada && process.env.ROBO_REAL_CAUTELA === '1') {
         const { count } = await admin.from('robo_sessoes').select('id', { count: 'exact', head: true })
           .eq('organizacao_id', item.organizacaoId).eq('modo', 'lances').eq('status', 'encerrada').is('erro', null);
         const cautela = cautelaInicial({ teto: item.teto, quantidade: item.quantidade, sessoesConcluidas: count ?? 0, limite: limiteInicial, sessoesMinimas });

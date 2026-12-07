@@ -324,7 +324,8 @@ window.LH = window.LH || {};
           </div>
           <fieldset class="robo-conectar__modos">
             <label class="campo--check"><input type="radio" name="modo" value="monitorar" checked><span><b>Só monitorar</b>: o robô acompanha a sala ao vivo (lances, fases, chat) e não envia nada. Recomendado para começar.</span></label>
-            ${(() => { const motivo = travaLances(i, f, ensaio); return `<label class="campo--check${motivo ? ' campo--travado' : ''}"><input type="radio" name="modo" value="lances" ${motivo ? 'disabled' : ''}><span><b>Dar lances, com a sua confirmação</b>: antes de CADA lance abre uma janela com pregão, item, valor, piso (${moeda(i.piso)}) e teto (${moeda(i.teto)}). Só vai ao portal se você clicar em <b>Confirmar lance</b>.${motivo ? `<br><i class="texto-perigo">Bloqueado: ${esc(motivo)}</i>` : ''}</span></label>`; })()}
+            ${(() => { const motivo = travaLances(i, f, ensaio); return `<label class="campo--check${motivo ? ' campo--travado' : ''}"><input type="radio" name="modo" value="lances" ${motivo ? 'disabled' : ''}><span><b>Dar lances, com a sua confirmação</b>: antes de CADA lance abre uma janela com pregão, item, valor, piso (${moeda(i.piso)}) e teto (${moeda(i.teto)}). Só vai ao portal se você clicar em <b>Confirmar lance</b>.${motivo ? `<br><i class="texto-perigo">Bloqueado: ${esc(motivo)}</i>` : ''}</span></label>
+              <label class="campo--check${motivo ? ' campo--travado' : ''}"><input type="radio" name="modo" value="automatico" ${motivo ? 'disabled' : ''}><span><b>Lances automáticos até o piso</b>: o robô cobre os concorrentes sozinho, sem janela de confirmação, e <b>nunca</b> passa abaixo do piso (${moeda(i.piso)}). Você pode parar a qualquer momento.${motivo ? `<br><i class="texto-perigo">Bloqueado: ${esc(motivo)}</i>` : ''}</span></label>`; })()}
           </fieldset>
           <label class="campo--check robo-conectar__confirma" data-confirma hidden><input type="checkbox" name="confirmo"><span>Entendo que o robô vai <b>enviar lances reais</b> no portal, em nome da empresa, e que posso parar a qualquer momento.</span></label>
           <p class="texto-perigo" data-erro hidden></p>
@@ -334,18 +335,19 @@ window.LH = window.LH || {};
           { rotulo: 'Conectar', classe: 'btn--primario', acao: (fechar, janela) => {
             const f = janela.querySelector('form').elements;
             const erro = janela.querySelector('[data-erro]');
-            const modo = f.modo.value;
+            const auto = f.modo.value === 'automatico';
+            const modo = auto ? 'lances' : f.modo.value;
             if (!fasesDoPortal(i.plataforma, cred).monitorar) { erro.textContent = 'Este portal ainda não pode ser conectado: veja as fases acima.'; erro.hidden = false; return; }
             if (!f.empresa.value) { erro.textContent = 'Escolha a empresa que vai disputar (Cadastro de Fornecedor).'; erro.hidden = false; return; }
             if (!f.pregao.value.trim()) { erro.textContent = 'Informe o número do pregão.'; erro.hidden = false; return; }
             if (modo === 'lances' && !f.confirmo.checked) { erro.textContent = 'Confirme que entende que cada lance confirmado vai ao portal de verdade.'; erro.hidden = false; return; }
-            escolhido = { empresa_id: f.empresa.value, pregao: f.pregao.value.trim(), lote: f.lote.value.trim() || undefined, modo, confirmo_lances_reais: modo === 'lances' ? true : undefined, confirmar_cada_lance: true };
+            escolhido = { empresa_id: f.empresa.value, pregao: f.pregao.value.trim(), lote: f.lote.value.trim() || undefined, modo, confirmo_lances_reais: modo === 'lances' ? true : undefined, confirmar_cada_lance: !auto };
             fechar();
           } },
         ],
       });
       const form = ultimoModal().querySelector('form');
-      form.addEventListener('change', () => { form.querySelector('[data-confirma]').hidden = form.elements.modo.value !== 'lances'; });
+      form.addEventListener('change', () => { form.querySelector('[data-confirma]').hidden = !['lances', 'automatico'].includes(form.elements.modo.value); });
       const fundo = form.closest('.modal-fundo');
       new MutationObserver((_, obs) => { if (!document.body.contains(fundo)) { obs.disconnect(); resolver(escolhido); } }).observe(document.body, { childList: true, subtree: true });
     });
@@ -405,7 +407,7 @@ window.LH = window.LH || {};
           const melhor = Math.min(...[...this.lances.values()].map((x) => x.valor));
           this.h.mudar(id, { melhorLance: melhor });
           falar(ev.autor || 'Concorrente', nome, '', { porte: ev.porte || 'demais', posicao: posicao(ev.autor), valor, quantidade: this.item.quantidade || 1, itemId: id });
-          if (!this.reenviando && this.sessao?.modo === 'lances') this.proporLance(melhor);
+          if (!this.reenviando && this.sessao?.modo === 'lances' && this.confirmarCada !== false) this.proporLance(melhor);
         }
       } else if (ev.tipo === 'fase' && ev.fase) {
         this.h.mudar(id, { fase: ev.fase, fimEm: null });
@@ -503,8 +505,9 @@ window.LH = window.LH || {};
       const { sessao } = await LH.nuvem.api('/api/robo/sessoes', { metodo: 'POST', corpo: { robo_item_id: i.id, ...pedido } });
       h.mudar(i.id, { empresaId: pedido.empresa_id, pregaoRef: pedido.pregao, loteRef: pedido.lote || null, nossoLance: null, melhorLance: null, fase: null, alertaPiso: null });
       const d = new DisputaRemota({ sessao, item: i, h });
+      d.confirmarCada = pedido.confirmar_cada_lance !== false;
       h.prender(i.id, d);
-      h.falar('Sistema', `Modo real · ${LH.portaisRobo.de(i.plataforma).nome} · pregão ${pedido.pregao}${pedido.lote ? `, lote ${pedido.lote}` : ''} · ${pedido.modo === 'lances' ? 'lance só com o seu clique em Confirmar lance' : 'só monitorando'}. Conectando...`, 'robo-chat__msg--sistema', { itemId: i.id });
+      h.falar('Sistema', `Modo real · ${LH.portaisRobo.de(i.plataforma).nome} · pregão ${pedido.pregao}${pedido.lote ? `, lote ${pedido.lote}` : ''} · ${pedido.modo !== 'lances' ? 'só monitorando' : d.confirmarCada ? 'lance só com o seu clique em Confirmar lance' : `lances AUTOMÁTICOS até o piso ${moeda(i.piso)}`}. Conectando...`, 'robo-chat__msg--sistema', { itemId: i.id });
       await d.ligar();
     } catch (e) {
       LH.aviso(e.message, 'perigo', 8000);

@@ -259,12 +259,37 @@ async function modoProposta(chave) {
   }
 }
 
+/**
+ * MANTER LOGADO ("manter" no lugar da chave): o Chrome do robô guarda o login do gov.br no perfil
+ * próprio; este modo deixa ele aberto e recarrega a área do fornecedor a cada 10 min, por fora
+ * (sem conectar o robô), para a sessão não expirar por inatividade. Se o gov.br pedir login de
+ * novo, avisa e espera a pessoa entrar uma vez.
+ */
+export const RENOVAR_MS = 10 * 60_000;
+async function manterLogado() {
+  let pagina = await abrirChromeDoRobo();
+  if (!/comprasnet\.gov\.br|cnetmobile/.test(pagina.url())) await pagina.goto(AREA_FORNECEDOR, { waitUntil: 'domcontentloaded' }).catch(() => {});
+  await esperar(3_000);
+  await soltar(pagina);
+  dizer('Manter logado: deixe esta janela e o Chrome do robô abertos. A sessão do gov.br é renovada a cada 10 min.');
+  for (;;) {
+    const abas = await abasSemConectar();
+    if (!abas.length) { dizer('O Chrome do robô foi fechado. Abrindo de novo...'); pagina = await abrirChromeDoRobo(); await soltar(pagina); continue; }
+    if (abasLogadas(abas)) {
+      await recarregarSemConectar(/comprasnet\.gov\.br|cnetmobile/);
+      dizer(`gov.br: logado (renovado às ${new Date().toLocaleTimeString('pt-BR')}).`);
+    } else dizer('gov.br pediu login de novo: entre uma vez no Chrome do robô. O robô continua esperando.');
+    await esperar(RENOVAR_MS);
+  }
+}
+
 async function principal() {
   console.log(`=== LicitaHub Robô · Compras.gov.br · versão ${VERSAO_ROBO_LOCAL} ===\n`);
   let chave = process.argv[2] || process.env.ROBO_LOCAL_CHAVE;
   if (!chave) chave = await perguntar('Cole a chave do LicitaHub e aperte Enter: ');
   if (!chave) throw new Error('Sem a chave não dá para começar. Copie a chave no LicitaHub.');
   if (chave.startsWith('pr_')) return modoProposta(chave);
+  if (chave === 'manter') return manterLogado();
   const info = await api(chave, '/api/robo-local/sessao');
   if (info.portal !== 'comprasnet') throw new Error(`Esta sessão é do portal ${info.portal}: o robô local só atende o Compras.gov.br.`);
   const lances = info.modo === 'lances';
