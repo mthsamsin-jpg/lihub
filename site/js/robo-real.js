@@ -499,10 +499,11 @@ window.LH = window.LH || {};
 
   /** Robô local (Compras.gov.br): cria a sessão "só acompanhar" e mostra a chave e o comando. */
   async function iniciarLocal(i, h) {
-    // Sem a extensão: abre o cofre na instalação; assim que ela se anuncia, segue daqui.
-    if (!extensaoInstalada() && !(await abrirCofre({ portal: 'comprasnet' }))) return;
+    // Sem a extensão LicitaHub Robô não trava mais: avisa em "Lances ao vivo" e segue pelo robô local (.exe).
+    const avisar = (texto, classe = 'robo-chat__msg--alerta') => h.falar('Sistema', texto, classe, { itemId: i.id });
+    if (!extensaoInstalada()) avisar('Extensão LicitaHub Robô não encontrada neste Chrome (a extensão "Preenchimento de Propostas" é outra). Seguindo pelo robô local: abra o LicitaHub-Robo.exe e cole a chave.');
     const pedido = await pedirConexao(i, { portal: i.plataforma, situacao: 'credencial_ok', local: true });
-    if (!pedido) return;
+    if (!pedido) { avisar('Conexão cancelada: nada foi enviado ao portal.', 'robo-chat__msg--sistema'); return; }
     // Lances pelo robô local: o servidor só aceita com o portal liberado e ROBO_LOCAL_LANCES=permitir.
     const corpo = { robo_item_id: i.id, ...pedido, origem: 'local' };
     try {
@@ -536,6 +537,7 @@ window.LH = window.LH || {};
       await d.ligar();
     } catch (e) {
       LH.aviso(e.message, 'perigo', 8000);
+      avisar(`Não conectou: ${e.message}`);
     }
   }
 
