@@ -789,7 +789,8 @@ LH.vistas = LH.vistas || {};
         const origem = form.bancoOrigem.value;
         const extras = {
           ...(atual?.extras || {}),
-          empresa: regras.snapshotEmpresa(empresaForm()),
+          empresa: form.empresaId.value === 'pf' ? null : regras.snapshotEmpresa(empresaForm()),
+          pessoa_fisica: form.empresaId.value === 'pf',
           plataforma: form.plataforma.value,
           linkProcesso: String(form.linkProcesso?.value || '').trim(),
           declaracoes: [...raiz.querySelectorAll('[data-decl]')].map((d) => ({
@@ -809,7 +810,7 @@ LH.vistas = LH.vistas || {};
           id: atual?.id, numero, criada: atual?.criada || LH.datas.hoje(), status: atual?.status || 'Rascunho',
           licitacaoId: Number(form.licitacaoId.value) || atual?.licitacaoId || null,
           licitacao: Object.values(licitacao).some(Boolean) ? licitacao : null,
-          empresaId: form.empresaId.value || null,
+          empresaId: (form.empresaId.value !== 'pf' && form.empresaId.value) || null,
           validade: form.validade.value || 60, prazo: form.prazo.value.trim(), pagamento: form.pagamento.value.trim(),
           observacoes: form.observacoes.value.trim(), itens, total,
         };
@@ -943,7 +944,10 @@ LH.vistas = LH.vistas || {};
       let empresas = LH.repo.empresas?.() || [];
       const listarEmpresas = (escolhida) => { form.empresaId.innerHTML = empresas.length
         ? LH.opcoes(empresas.map((e) => [e.id, `${e.razao || 'Empresa sem nome'}${e.cnpj ? ` · ${LH.cnpj.mascara(e.cnpj)}` : ''}`]), escolhida)
-        : '<option value="">Nenhuma empresa cadastrada</option>'; };
+        : '<option value="">Nenhuma empresa cadastrada</option>';
+        // Pessoa física: proposta no CPF de quem entra no gov.br (Compras.gov.br), sem empresa.
+        form.empresaId.add(new Option('Pessoa física (meu CPF, login gov.br)', 'pf'));
+        if (escolhida === 'pf') form.empresaId.value = 'pf'; };
       listarEmpresas(LH.repo.empresaAtualId?.() || '');
       /** Troca nos campos da assinatura só o que não foi ajustado à mão. */
       const renovarFechamento = (antes) => {
@@ -957,11 +961,11 @@ LH.vistas = LH.vistas || {};
         empresas = LH.repo.empresas();
         const id = form.empresaId.value;
         listarEmpresas(id || (atual ? '' : LH.repo.empresaAtualId() || ''));
-        if (id && !empresas.some((e) => String(e.id) === id)) {
+        if (id && id !== 'pf' && !empresas.some((e) => String(e.id) === id)) {
           if (foto && String(foto.id) === id) form.empresaId.add(new Option(`${foto.razao} (dados salvos na proposta)`, id));
           else form.empresaId.add(new Option('Escolha a empresa', ''), 0);
           form.empresaId.value = foto && String(foto.id) === id ? id : '';
-        } else if (!id && atual) { form.empresaId.add(new Option('Escolha a empresa', ''), 0); form.empresaId.value = ''; }
+        } else if (!id && atual && !atual.extras?.pessoa_fisica) { form.empresaId.add(new Option('Escolha a empresa', ''), 0); form.empresaId.value = ''; }
         const depois = empresaForm();
         const mudou = JSON.stringify(regras.snapshotEmpresa(antes)) !== JSON.stringify(regras.snapshotEmpresa(depois));
         mostrarEmpresa();
@@ -1089,8 +1093,11 @@ LH.vistas = LH.vistas || {};
             if (foto && !empresas.some((e) => String(e.id) === idEmpresa)) {
               form.empresaId.add(new Option(`${foto.razao} (dados salvos na proposta)`, idEmpresa));
             }
-            if (!idEmpresa) form.empresaId.add(new Option('Escolha a empresa', ''), 0);
-            form.empresaId.value = idEmpresa;
+            if (atual.extras?.pessoa_fisica) form.empresaId.value = 'pf';
+            else {
+              if (!idEmpresa) form.empresaId.add(new Option('Escolha a empresa', ''), 0);
+              form.empresaId.value = idEmpresa;
+            }
             mostrarEmpresa();
             desenharDeclaracoes(declaracoesDe(atual));
             form.bancoOrigem.value = atual.extras?.banco?.origem === 'proposta' ? 'proposta' : 'cadastro';
