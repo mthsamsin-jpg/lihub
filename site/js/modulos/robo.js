@@ -486,19 +486,7 @@ LH.vistas = LH.vistas || {};
         if (carregado) desenhar();
       };
       let estadoPortais = null; // portal -> { etapas: { login, proposta, sala, lance } } (servidor)
-      // Checklist do portal filtrado: o que já foi conferido numa sessão real e o motivo do que falta.
-      const checklistPortal = () => {
-        const et = filtro && estadoPortais?.[filtro]?.etapas;
-        if (!et) return '';
-        const nomes = { login: 'Login', proposta: 'Proposta', sala: 'Sala de disputa', lance: 'Lance' };
-        return `<div class="card robo-guia" role="note"><b>${icone('check')} ${esc(nomePortal(filtro))} · o que já funciona de verdade</b><ul class="robo-checklist">${Object.entries(nomes).map(([k, n]) => {
-          const e = et[k] || {};
-          const estado = e.conferido ? '✅' : e.mapa ? '⚠️' : '❌';
-          const motivo = e.conferido ? `conferido: ${e.prova}` : e.mapa ? 'mapeado; falta conferir numa sessão real' : 'ainda não mapeado';
-          return `<li>${estado} <b>${n}</b> <small class="fraco">${esc(motivo)}</small></li>`;
-        }).join('')}</ul></div>`;
-      };
-      const guiaReal = () => checklistPortal() + guiaLogin();
+      const guiaReal = () => guiaLogin();
       const guiaLogin = () => {
         if (!filtro || !credsPortal || credsPortal.has(filtro)) return '';
         const x = portais().suporte(filtro);
