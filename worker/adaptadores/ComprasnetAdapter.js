@@ -492,9 +492,14 @@ export class ComprasnetAdapter extends AdaptadorPorSeletores {
       await valor.press('Control+a');
       await valor.press('Backspace');
       await valor.pressSequentially(texto, { delay: 40 });
-      await bloco.locator(pr.marca).fill(String(item.marca || ''));
-      if (item.modelo) await bloco.locator(pr.modelo).fill(String(item.modelo));
-      lidos.push(await this.lerItemProposta(bloco, item.numero));
+      // Itens cadastrados como serviço não têm marca/modelo na tela: só preenche o que existir.
+      if (await bloco.locator(pr.marca).count()) await bloco.locator(pr.marca).fill(String(item.marca || ''));
+      if (item.modelo && (await bloco.locator(pr.modelo).count())) await bloco.locator(pr.modelo).fill(String(item.modelo));
+      const lido = await this.lerItemProposta(bloco, item.numero);
+      // Sem campo de marca/modelo no portal não há o que conferir: vale o que a proposta informa.
+      if (!(await bloco.locator(pr.marca).count())) lido.marca = String(item.marca || '');
+      if (!(await bloco.locator(pr.modelo).count())) lido.modelo = String(item.modelo || '');
+      lidos.push(lido);
     }
     return { lidos, pendentes: await this.declaracoesPendentes() };
   }
