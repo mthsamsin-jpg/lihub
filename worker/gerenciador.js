@@ -4,7 +4,7 @@
 // tabelas do modo real não aceitam escrita vinda do navegador.
 import { criarAdaptador, situacaoDosPortais } from './adaptadores/index.js';
 import { SessaoReal } from './sessao.js';
-import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { PonteLocalAdapter } from './adaptadores/PonteLocalAdapter.js';
 
 // Portais acompanhados pelo ROBÔ LOCAL (o login do gov.br barra o servidor com captcha).
@@ -82,11 +82,11 @@ export function criarGerenciador({
 }) {
   const ativas = new Map(); // sessao_id -> SessaoReal
   const locais = new Map(); // sessao_id -> { chave, adaptador }: ponte com o robô local
-  // Chave do robô local que SOBREVIVE a reconexões: o segredo fica ligado ao usuário + item, e uma
-  // sessão nova do mesmo item herda o segredo. Assim "Parar tudo" / "Conectar" de novo na tela não
-  // deixam o programa preso a uma sessão encerrada (queda de 08/12/2026, Ceará 568/2026).
-  const segredosLocais = new Map(); // segredo -> { usuarioId, itemId, sessaoId, em }
-  const VALIDADE_SEGREDO_MS = 12 * 3600_000;
+  // Chave do robô local que SOBREVIVE a reconexões E a reinícios do servidor: o segredo é calculado
+  // (HMAC de usuário + item com a chave do servidor), não sorteado. Uma sessão nova do mesmo item tem
+  // o mesmo segredo, então o programa já aberto segue sozinho (quedas de 08/12/2026, Ceará 568/2026).
+  const chaveServidor = process.env.ROBO_LOCAL_SEGREDO || process.env.CREDENCIAIS_CHAVE || process.env.SUPABASE_SECRET_KEY || randomBytes(32).toString('hex');
+  const segredoDe = (usuarioId, itemId) => createHmac('sha256', chaveServidor).update(`robo-local|${usuarioId}|${itemId}`).digest('base64url');
   const testes = new Map(); // "user|portal" -> instante do último teste de login (evita bloquear a conta no portal)
 
   async function falhaBanco(promessa, texto) {
@@ -233,17 +233,9 @@ export function criarGerenciador({
       s.donoId = usuario?.id;
       ativas.set(sessao.id, s);
       // Chave do robô local: só vale para ESTA sessão, só envia leituras e morre com ela.
-      let segredo = null;
-      if (local) {
-        for (const [k, v] of segredosLocais) {
-          if (Date.now() - v.em > VALIDADE_SEGREDO_MS) { segredosLocais.delete(k); continue; }
-          if (v.usuarioId === usuario?.id && v.itemId === linhaItem.id) segredo = k;
-        }
-        segredo ||= randomBytes(24).toString('base64url');
-        segredosLocais.set(segredo, { usuarioId: usuario?.id, itemId: linhaItem.id, sessaoId: sessao.id, em: Date.now() });
-      }
+      const segredo = local ? segredoDe(usuario?.id, linhaItem.id) : null;
       const chaveLocal = local ? `${sessao.id}.${segredo}` : null;
-      if (local) locais.set(sessao.id, { chave: chaveLocal, adaptador });
+      if (local) locais.set(sessao.id, { chave: chaveLocal, adaptador, segredo });
       const fim = s.encerrar.bind(s);
       s.encerrar = async (...args) => { try { await fim(...args); } finally { ativas.delete(sessao.id); locais.delete(sessao.id); } };
       s.iniciar(); // segue em segundo plano; o andamento chega pela tabela robo_sessoes
@@ -290,20 +282,15 @@ export function criarGerenciador({
 
     /** Robô local: a chave vale para qual sessão? Devolve { sessao, adaptador } ou lança 401. */
     pontePorChave(chave) {
-      const [idDaChave, segredo = ''] = String(chave || '').split('.');
-      const ligado = segredosLocais.get(segredo);
-      if (ligado && ligado.sessaoId !== idDaChave && Date.now() - ligado.em < VALIDADE_SEGREDO_MS) {
-        // Chave de uma sessão anterior do mesmo item: segue para a sessão atual, se houver.
-        const atual = locais.get(ligado.sessaoId);
-        if (atual && ativas.get(ligado.sessaoId)) return { sessao: ativas.get(ligado.sessaoId).sessao, adaptador: atual.adaptador };
-        throw new ErroModoReal('Nenhuma sessão conectada para este item agora. O robô continua esperando: conecte de novo pelo Robô Turbo 2.0.', 503, 'sem_sessao');
+      const [, segredo = ''] = String(chave || '').split('.');
+      const b = Buffer.from(segredo);
+      for (const [id, p] of locais) {
+        const a = Buffer.from(p.segredo || '');
+        if (a.length === b.length && b.length && timingSafeEqual(a, b) && ativas.get(id)) return { sessao: ativas.get(id).sessao, adaptador: p.adaptador };
       }
-      if (ligado && !locais.get(idDaChave)) throw new ErroModoReal('Nenhuma sessão conectada para este item agora. O robô continua esperando: conecte de novo pelo Robô Turbo 2.0.', 503, 'sem_sessao');
-      const id = idDaChave;
-      const p = locais.get(id);
-      const a = Buffer.from(String(chave || '')); const b = Buffer.from(p?.chave || '');
-      if (!p || a.length !== b.length || !timingSafeEqual(a, b)) throw new ErroModoReal('Chave do robô local inválida ou sessão encerrada. Conecte de novo pelo Robô Turbo 2.0.', 401, 'chave_local');
-      return { sessao: ativas.get(id).sessao, adaptador: p.adaptador };
+      // Sem sessão conectada para esta chave agora (parada, servidor reiniciou ou chave errada): o robô
+      // espera e tenta de novo, e volta sozinho quando o item for conectado de novo na tela.
+      throw new ErroModoReal('Nenhuma sessão conectada para este robô agora. Ele continua esperando: conecte o item de novo no Robô Turbo 2.0.', 503, 'sem_sessao');
     },
 
     sessao: (id) => ativas.get(id) || null,

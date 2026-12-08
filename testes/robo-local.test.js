@@ -72,8 +72,8 @@ test('gerenciador: robô local só acompanha, só Compras.gov.br, e a chave é c
   const usuario = { id: 'u1' };
   await assert.rejects(g.iniciar({ usuario, item: item('bll'), pregao: '1/2026', origem: 'local' }), (e) => e.codigo === 'portal');
   await assert.rejects(g.iniciar({ usuario, item: item('comprasnet'), pregao: 'UASG 102314 54/2026', modo: 'lances', origem: 'local' }), (e) => e.codigo === 'somente_monitorar');
-  assert.throws(() => g.pontePorChave('nada.feito'), (e) => e.codigo === 'chave_local' && e.status === 401);
-  assert.throws(() => g.pontePorChave(undefined), (e) => e.codigo === 'chave_local');
+  assert.throws(() => g.pontePorChave('nada.feito'), (e) => e.codigo === 'sem_sessao' && e.status === 503);
+  assert.throws(() => g.pontePorChave(undefined), (e) => e.codigo === 'sem_sessao');
 });
 
 test('gerenciador: sem piso confirmado, o robô não entra em "dar lances"', async () => {

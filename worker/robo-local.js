@@ -290,7 +290,15 @@ async function principal() {
   if (!chave) throw new Error('Sem a chave não dá para começar. Copie a chave no LicitaHub.');
   if (chave.startsWith('pr_')) return modoProposta(chave);
   if (chave === 'manter') return manterLogado();
-  const info = await api(chave, '/api/robo-local/sessao');
+  // Sem sessão conectada agora (503): espera alguém conectar o item na tela, em vez de fechar.
+  let info;
+  for (;;) {
+    try { info = await api(chave, '/api/robo-local/sessao'); break; } catch (e) {
+      if (e.status !== 503 && !e.rede) throw e;
+      dizer(`${e.message} Tentando de novo em 15 s.`);
+      await esperar(15_000);
+    }
+  }
   if (info.portal !== 'comprasnet') throw new Error(`Esta sessão é do portal ${info.portal}: o robô local só atende o Compras.gov.br.`);
   const lances = info.modo === 'lances';
   dizer(`Sessão ${info.sessao_id.slice(0, 8)} · pregão ${info.pregao}${info.lote ? ` · item ${info.lote}` : ''} · ${lances ? 'DANDO LANCES (decididos pelo LicitaHub, com piso e teto conferidos aqui também)' : 'só acompanhando'}.`);
