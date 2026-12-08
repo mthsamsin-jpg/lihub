@@ -428,6 +428,14 @@ export class ComprasnetAdapter extends AdaptadorPorSeletores {
     const p = this.pagina;
     const fecharModal = async () => {
       const modal = p.locator('modal-container');
+      // Janela "Termo de aceitação das declarações" (modo automático, aceite autorizado): marca todas e confirma.
+      if ((await modal.count()) && /Termo de aceita[cç][aã]o/i.test(await modal.first().innerText().catch(() => ''))) {
+        const todas = modal.locator('#marcarTodas');
+        if ((await todas.count()) && !(await todas.isChecked().catch(() => false))) await modal.locator('label[for=marcarTodas]').first().click().catch(() => {});
+        await p.waitForTimeout(400);
+        await modal.locator('button', { hasText: /^\s*Confirmar\s*$/ }).first().click().catch(() => {});
+        await modal.first().waitFor({ state: 'detached', timeout: 5_000 }).catch(() => {});
+      }
       if (await modal.count()) {
         await modal.locator('button', { hasText: /^\s*Fechar\s*$/ }).first().click().catch(() => {});
         await modal.first().waitFor({ state: 'detached', timeout: 5_000 }).catch(() => {});
@@ -438,6 +446,12 @@ export class ComprasnetAdapter extends AdaptadorPorSeletores {
     if (pend.includes('o termo de aceite')) {
       await p.locator(pr.termo).first().locator('input, .p-checkbox-box').first().click();
       await p.waitForTimeout(800);
+      // Alguns pregões abrem o termo numa janela com "Confirmar" (aceite autorizado no modo automático).
+      const ok = p.locator('modal-container button', { hasText: /^\s*Confirmar\s*$/ }).first();
+      if (await ok.count()) {
+        await ok.click().catch(() => {});
+        await p.locator('modal-container').first().waitFor({ state: 'detached', timeout: 5_000 }).catch(() => {});
+      }
       await fecharModal();
     }
     const grupos = await p.locator(pr.declaracao).count().catch(() => 0);
@@ -467,7 +481,7 @@ export class ComprasnetAdapter extends AdaptadorPorSeletores {
     const pr = this.sel.proposta;
     const lidos = [];
     for (const item of itens) {
-      const bloco = this.blocoDoItem(item.numero);
+      const bloco = await this.acharBloco(item.numero);
       if ((await bloco.count()) !== 1) throw new ErroAdaptador(`Não achei o item ${item.numero} na tela de proposta do Compras.gov.br. Nada foi salvo.`, 'proposta');
       const valor = bloco.locator(pr.valor);
       if (!(await valor.isVisible().catch(() => false))) await bloco.locator(pr.abrirItem).first().click();
@@ -483,6 +497,25 @@ export class ComprasnetAdapter extends AdaptadorPorSeletores {
       lidos.push(await this.lerItemProposta(bloco, item.numero));
     }
     return { lidos, pendentes: await this.declaracoesPendentes() };
+  }
+
+  /** A lista de itens da proposta é paginada (10 por página): procura o item página a página. */
+  async acharBloco(numero) {
+    const p = this.pagina;
+    let bloco = this.blocoDoItem(numero);
+    if ((await bloco.count()) === 1) return bloco;
+    const prox = p.locator('.p-paginator-next').first();
+    if (!(await prox.count())) return bloco;
+    const primeira = p.locator('.p-paginator-first:not(.p-disabled)').first();
+    if (await primeira.count()) { await primeira.click(); await p.waitForTimeout(800); }
+    for (let i = 0; i < 50; i += 1) {
+      bloco = this.blocoDoItem(numero);
+      if ((await bloco.count()) === 1) return bloco;
+      if (await prox.evaluate((el) => el.classList.contains('p-disabled') || el.disabled)) break;
+      await prox.click();
+      await p.waitForTimeout(800);
+    }
+    return bloco;
   }
 
   async lerItemProposta(bloco, numero) {
@@ -504,7 +537,7 @@ export class ComprasnetAdapter extends AdaptadorPorSeletores {
     if (pendentes.length) throw new ErroAdaptador(`Falta marcar ${pendentes.join(' e ')} no Chrome do robô (é decisão sua, o robô não marca). Nada foi salvo.`, 'declaracoes');
     const resultado = [];
     for (const item of itens) {
-      const bloco = this.blocoDoItem(item.numero);
+      const bloco = await this.acharBloco(item.numero);
       await bloco.locator(pr.salvar).first().click();
       const r = await Promise.race([
         bloco.locator(pr.sucesso).first().waitFor({ state: 'visible', timeout: 20_000 }).then(() => 'ok'),
