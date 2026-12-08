@@ -99,7 +99,7 @@ export class PonteLocalAdapter extends PortalAdapter {
       new Promise((_, falha) => {
         // Enquanto o robô do PC der sinal de vida (ex.: esperando o login no gov.br), continua esperando.
         const conferir = () => {
-          if (this.vivoEm && Date.now() - this.vivoEm < this.silencioMs) { relogio = setTimeout(conferir, this.esperaConexaoMs); return; }
+          if (this.vivoEm && Date.now() - this.vivoEm < this.silencioMs * 3) { /* folga: entrar na sala leva até ~1 min */ relogio = setTimeout(conferir, this.esperaConexaoMs); return; }
           falha(new ErroAdaptador('O robô local não mandou leitura da sala. Confira se ele está rodando no seu computador e se o Chrome do robô está logado no gov.br.', 'sala'));
         };
         relogio = setTimeout(conferir, this.esperaConexaoMs);

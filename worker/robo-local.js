@@ -355,8 +355,11 @@ async function principal() {
       naSala = false;
       const espera = e.codigo === 'login' ? 0 : ESPERA_SALA_MS;
       dizer(`Aviso: ${e.message}${espera ? ` Tentando de novo em ${espera / 1000} s.` : ''}`);
-      await api(chave, '/api/robo-local/leitura', paraLeitura(null, e.message, Date.now(), e.codigo === 'login' ? 'sem_login' : 'logado')).catch(() => {});
-      await esperar(espera);
+      // Sala ainda fechada (antes do horário) ou fora do ar: avisa o LicitaHub a cada 15 s que o
+      // robô segue vivo e esperando, para a sessão não cair por silêncio (queda de 08/12/2026).
+      const sinal = () => api(chave, '/api/robo-local/leitura', paraLeitura(null, e.message, Date.now(), e.codigo === 'login' ? 'sem_login' : 'logado')).catch(() => {});
+      await sinal();
+      for (let falta = espera; falta > 0; falta -= 15_000) { await esperar(Math.min(15_000, falta)); if (falta > 15_000) await sinal(); }
     }
   }
 }
