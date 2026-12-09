@@ -24,6 +24,8 @@ export const LeituraLocal = z.object({
     nosso: z.boolean(),
   })).max(50).default([]),
   item: z.string().trim().max(20).nullable().default(null),
+  // Intervalo mínimo entre lances mostrado na sala (o portal recusa lance que não o respeita).
+  intervaloMinimo: z.number().positive().max(1e9).nullable().default(null),
   // Mensagens do pregoeiro lidas no PC (as mais novas; a tela só mostra as que ainda não viu).
   mensagens: z.array(z.object({
     autor: z.string().trim().min(1).max(80),
@@ -123,7 +125,12 @@ export class PonteLocalAdapter extends PortalAdapter {
         callback({ tipo: 'queda', motivo: 'O robô local parou de mandar leituras (computador, internet ou Chrome do robô).' });
         return;
       }
-      if (this.ultima.em !== visto) { visto = this.ultima.em; novidade(this.ultima.sala); }
+      if (this.ultima.em !== visto) {
+        visto = this.ultima.em;
+        const iv = this.ultima.sala?.intervaloMinimo;
+        if (iv && iv !== this.intervaloVisto) { this.intervaloVisto = iv; callback({ tipo: 'intervalo', valor: iv }); }
+        novidade(this.ultima.sala);
+      }
     }, this.intervaloMs);
     return () => { this.observando = false; clearInterval(timer); };
   }

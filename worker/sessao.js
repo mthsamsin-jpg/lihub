@@ -166,10 +166,20 @@ export class SessaoReal {
       this.sala = new SalaReal({ adaptador, piso: item.piso, teto: item.teto, modo: sessao.modo, leituraOk: () => this.leituraOk && !this.reconectando });
       if (sessao.modo === 'lances' && !sessao.confirmar_cada_lance) this.criarDisputa(inicial); // confirmação por lance: só lanceManual
       this.pararLeitura = adaptador.watchBids((ev) => this.aoEvento(ev));
+      if (this.disputa && inicial?.intervaloMinimo) this.aplicarIntervalo(inicial.intervaloMinimo);
       if (this.disputa) this.disputa.iniciar().catch((e) => this.falhar(e));
     } catch (e) {
       await this.falhar(e);
     }
+  }
+
+  /** O portal exige um intervalo mínimo entre lances: o passo do robô nunca fica abaixo dele. */
+  aplicarIntervalo(valor) {
+    const v = Number(valor);
+    if (!this.disputa || !(v > 0) || v <= Number(this.disputa.decremento || 0) + 1e-9) return;
+    const antes = this.disputa.decremento;
+    this.disputa.decremento = v;
+    void this.avisar('status', { texto: `O portal exige intervalo mínimo de R$ ${v.toFixed(2).replace('.', ',')} entre lances: o robô passou a baixar de R$ ${v.toFixed(2).replace('.', ',')} (estava R$ ${Number(antes).toFixed(2).replace('.', ',')}).` });
   }
 
   /** A conta logada no portal é a da empresa do Cadastro de Fornecedor? Divergência para tudo. */
@@ -232,6 +242,7 @@ export class SessaoReal {
     this.leituraOk = true;
     if (ev.tipo === 'aviso') { this.avisar('status', { texto: ev.texto }); return; }
     if (ev.tipo === 'aguardando') { this.avisar('status', { texto: ev.texto }); return; }
+    if (ev.tipo === 'intervalo') { this.aplicarIntervalo(ev.valor); return; }
     if (ev.tipo === 'tempo') { if (this.disputa) this.sala?.empurrar(ev); return; }
     if (ev.tipo === 'fase') {
       this.atualizarItem({ fase: ev.fase }).catch(() => {});

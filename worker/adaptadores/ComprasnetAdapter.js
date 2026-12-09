@@ -81,6 +81,7 @@ export function lerItensComprasnet(linhas, fases = SELETORES.comprasnet.sala.fas
       melhorLance: melhor && melhor > 0 ? melhor : null,
       nossoLance: nosso && nosso > 0 ? nosso : null,
       podeDarLance: !!l.temCampo,
+      intervaloMinimo: lerReais(l.intervaloTexto) || null,
     };
   }).filter((i) => i.item);
 }
@@ -99,7 +100,7 @@ export function salaDoItem(itens, item, agora = Date.now()) {
   return {
     fase: alvo?.fase ?? null, faseTexto: alvo?.faseTexto ?? null,
     fimEm: alvo?.restanteMs == null ? null : agora + alvo.restanteMs,
-    lances, mensagens: [], item: alvo, itens,
+    lances, mensagens: [], item: alvo, itens, intervaloMinimo: alvo?.intervaloMinimo ?? null,
   };
 }
 
@@ -116,6 +117,7 @@ function lerItensNaPagina(s) {
   return [...document.querySelectorAll(s.linhaItem)].map((el) => ({
     titulo: txt(el, s.itemTitulo), situacao: txt(el, s.fase), tempo: txt(el, s.tempo),
     melhorTexto: txt(el, s.melhorLance), nossoTexto: txt(el, s.nossoLance), temCampo: !!el.querySelector(s.campoLance),
+    intervaloTexto: (el.innerText.match(/Intervalo m[ií]nimo entre lances:?\s*(R\$\s*[\d.,]+)/i) || [])[1] || '',
   }));
 }
 
@@ -217,7 +219,7 @@ export class ComprasnetAdapter extends AdaptadorPorSeletores {
     }
     await p.goto(this.sel.sala.url(id));
     const r = await Promise.race([
-      p.waitForSelector(this.sel.sala.pronta, { timeout: 30_000 }).then(() => 'ok'),
+      p.waitForSelector(this.sel.sala.pronta, { state: 'attached', timeout: 30_000 }).then(() => 'ok'),
       p.waitForURL(/acesso-nao-autorizado|situacao-compra-nao-permite/, { timeout: 30_000 }).then(() => 'negado'),
     ]).catch(() => 'tempo');
     if (r !== 'ok') {
@@ -290,7 +292,7 @@ export class ComprasnetAdapter extends AdaptadorPorSeletores {
   }
 
   async lerSala() {
-    const linhas = await this.pagina.evaluate(lerItensNaPagina, { ...this.sel.sala, campoLance: this.sel.lance.campo });
+    const linhas = await this.pagina.evaluate(lerItensNaPagina, { ...Object.fromEntries(Object.entries(this.sel.sala).filter(([, v]) => typeof v !== "function")), campoLance: this.sel.lance.campo });
     const sala = salaDoItem(lerItensComprasnet(linhas, this.sel.sala.fases), this.itemAlvo);
     // Aviso do portal aberto: só repassa o texto. NUNCA clica (a mesma janela confirma lance).
     const aviso = await this.textoDoAviso();

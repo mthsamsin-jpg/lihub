@@ -305,7 +305,10 @@ window.LH = window.LH || {};
       const ensaio = LH.roboAoVivo?.ensaio?.(i) || { ok: true };
       // Cadastro de Fornecedor: a empresa (CNPJ) em nome de quem o robô entra e disputa.
       const empresas = (LH.repo?.empresas?.() || []).filter((e) => e.id);
-      const empresaSel = i.empresaId || (empresas.length === 1 ? empresas[0].id : '');
+      // Lembra a última escolha deste item (inclusive "pf"); no Compras.gov.br não pré-escolhe a empresa
+      // só por ser a única: a pessoa física também é opção e o robô trava se o CNPJ não bater.
+      const lembrada = (() => { try { return localStorage.getItem(`lh.robo.empresa.${i.id}`) || ''; } catch { return ''; } })();
+      const empresaSel = lembrada || i.empresaId || (empresas.length === 1 && i.plataforma !== 'comprasnet' ? empresas[0].id : '');
       LH.modal({
         titulo: 'Conectar ao pregão real',
         html: `<form class="form" onsubmit="return false">
@@ -316,8 +319,8 @@ window.LH = window.LH || {};
             : 'O acompanhamento ao vivo deste portal ainda não foi liberado: a sala de disputa está sendo mapeada. Enquanto isso, teste o login no cofre e use a <b>Sala Simulada</b>.'} Nenhum lance é enviado.</span></p>`}
           <label class="campo"><span class="campo__rotulo">Empresa (Cadastro de Fornecedor)</span><select name="empresa" required>
             <option value="">Escolha a empresa...</option>
-            ${i.plataforma === 'comprasnet' ? '<option value="pf">Pessoa física (meu CPF, login gov.br)</option>' : ''}
-            ${empresas.map((e) => `<option value="${esc(e.id)}"${(String(e.id) === String(empresaSel) || (!empresaSel && empresas.length === 1)) ? ' selected' : ''}>${esc(e.razao)} · ${esc(e.cnpj)}</option>`).join('')}
+            ${i.plataforma === 'comprasnet' ? `<option value="pf"${empresaSel === 'pf' ? ' selected' : ''}>Pessoa física (meu CPF, login gov.br)</option>` : ''}
+            ${empresas.map((e) => `<option value="${esc(e.id)}"${String(e.id) === String(empresaSel) ? ' selected' : ''}>${esc(e.razao)} · ${esc(e.cnpj)}</option>`).join('')}
           </select></label>
           <div class="form__linha">
             <label class="campo"><span class="campo__rotulo">Nº do pregão / processo no portal</span><input name="pregao" required maxlength="120" value="${esc(i.pregaoRef || '')}" placeholder="ex.: 90012/2026"></label>
@@ -342,6 +345,7 @@ window.LH = window.LH || {};
             if (!f.empresa.value) { erro.textContent = 'Escolha a empresa que vai disputar (Cadastro de Fornecedor).'; erro.hidden = false; return; }
             if (!f.pregao.value.trim()) { erro.textContent = 'Informe o número do pregão.'; erro.hidden = false; return; }
             if (modo === 'lances' && !f.confirmo.checked) { erro.textContent = 'Confirme que entende que cada lance confirmado vai ao portal de verdade.'; erro.hidden = false; return; }
+            try { localStorage.setItem(`lh.robo.empresa.${i.id}`, f.empresa.value); } catch { /* sem storage */ }
             escolhido = { empresa_id: f.empresa.value, pregao: f.pregao.value.trim(), lote: f.lote.value.trim() || undefined, modo, confirmo_lances_reais: modo === 'lances' ? true : undefined, confirmar_cada_lance: !auto };
             fechar();
           } },

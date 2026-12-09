@@ -54,7 +54,7 @@ test('leitura: o servidor recusa dado fora do formato', () => {
 
 test('robô local: foto do adaptador -> leitura enviada', () => {
   const r = paraLeitura({ fase: 'aberta', faseTexto: 'Etapa aberta', fimEm: 11_000, item: { item: '7' }, lances: [{ valor: 9, autor: 'Concorrente', porte: 'demais', nosso: false }] }, null, 1_000);
-  assert.deepEqual(LeituraLocal.parse(r), { fase: 'aberta', faseTexto: 'Etapa aberta', restanteMs: 10_000, item: '7', aviso: null, conexao: null, mensagens: [], lances: [{ valor: 9, autor: 'Concorrente', porte: 'demais', nosso: false }] });
+  assert.deepEqual(LeituraLocal.parse(r), { fase: 'aberta', faseTexto: 'Etapa aberta', restanteMs: 10_000, item: '7', intervaloMinimo: null, aviso: null, conexao: null, mensagens: [], lances: [{ valor: 9, autor: 'Concorrente', porte: 'demais', nosso: false }] });
   assert.equal(LeituraLocal.parse(paraLeitura(null, 'A sessão do gov.br expirou.')).aviso, 'A sessão do gov.br expirou.');
 });
 
@@ -237,4 +237,25 @@ test('robô local: login reconhecido pelas abas, sem conectar ao Chrome', async 
   assert.equal(abasLogadas([aba('https://cnetmobile.estaleiro.serpro.gov.br/comprasnet-web/seguro/fornecedor/compras')]), true);
   assert.equal(abasLogadas([aba('https://cnetmobile.estaleiro.serpro.gov.br/comprasnet-web/acesso-nao-autorizado')]), false);
   assert.equal(abasLogadas([aba('https://www.comprasnet.gov.br/intro.htm'), aba('https://sso.acesso.gov.br/login')]), false);
+});
+
+test('robô local: intervalo mínimo da sala vai na leitura e vira o passo do robô', async () => {
+  const { lerItensComprasnet, salaDoItem } = await import('../worker/adaptadores/ComprasnetAdapter.js');
+  const itens = lerItensComprasnet([{ titulo: '31 CINTO', situacao: 'Etapa aberta', tempo: '01:42', melhorTexto: 'R$ 15,9500', nossoTexto: 'R$ 16,0000', temCampo: true, intervaloTexto: 'R$ 0,0500' }]);
+  const sala = salaDoItem(itens, '31');
+  assert.equal(sala.intervaloMinimo, 0.05);
+  assert.equal(LeituraLocal.parse(paraLeitura(sala, null, Date.now())).intervaloMinimo, 0.05);
+});
+
+test('sessão: intervalo mínimo do portal sobe o decremento (nunca baixa)', async () => {
+  const { SessaoReal } = await import('../worker/sessao.js');
+  const s = Object.create(SessaoReal.prototype);
+  const avisos = [];
+  s.avisar = async (t, c) => { avisos.push(c.texto); };
+  s.disputa = { decremento: 0.01 };
+  s.aplicarIntervalo(0.05);
+  assert.equal(s.disputa.decremento, 0.05);
+  s.aplicarIntervalo(0.02);
+  assert.equal(s.disputa.decremento, 0.05);
+  assert.equal(avisos.length, 1);
 });

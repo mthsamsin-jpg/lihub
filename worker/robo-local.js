@@ -49,6 +49,7 @@ export function paraLeitura(sala, aviso = null, agoraMs = Date.now(), conexao = 
     restanteMs: sala?.fimEm == null ? null : Math.max(0, Math.round(sala.fimEm - agoraMs)),
     lances: (sala?.lances || []).slice(0, 50).map((l) => ({ valor: l.valor, autor: String(l.autor || 'Concorrente').slice(0, 80), porte: l.porte || 'demais', nosso: !!l.nosso })),
     item: sala?.item?.item ?? null,
+    intervaloMinimo: sala?.intervaloMinimo ?? null,
     mensagens: (sala?.mensagens || []).filter((m) => m?.texto).slice(-20).map((m) => ({
       autor: String(m.autor || 'Pregoeiro').slice(0, 80),
       texto: String(m.item ? `${m.item}: ${m.texto}` : m.texto).slice(0, 1000),
@@ -321,6 +322,7 @@ async function principal() {
 
   let naSala = false;
   let ativo = true;
+  let avisouSemSessao = false;
   if (lances) {
     (async () => {
       while (ativo) {
@@ -355,11 +357,19 @@ async function principal() {
       if (/acesso-nao-autorizado|sso\.acesso\.gov\.br/.test(pagina.url())) throw Object.assign(new Error('A sessão do gov.br expirou: entre de novo no Chrome do robô.'), { codigo: 'login' });
       const sala = await naVez(() => adaptador.lerSala());
       await api(chave, '/api/robo-local/leitura', paraLeitura(sala, null, Date.now(), 'na_sala'));
+      if (avisouSemSessao) { dizer('Sessão encontrada: seguindo na sala.'); avisouSemSessao = false; }
       await esperar(lances ? INTERVALO_LANCES_MS : INTERVALO_MS);
     } catch (e) {
       if (e.status === 401) { ativo = false; dizer('A sessão foi encerrada no LicitaHub. Robô local parado.'); break; }
       if (ehFatal(e)) { ativo = false; throw e; }
       if (e.rede) { dizer(`${e.message} Tentando de novo em ${ESPERA_REDE_MS / 1000} s.`); await esperar(ESPERA_REDE_MS); continue; } // a sala continua aberta
+      // Sem sessão no LicitaHub (alguém parou/reconectou o item): continua NA SALA e procura a
+      // sessão nova a cada 3 s. Antes saía da sala e esperava 60 s, e o item fechou nesse meio
+      // tempo (09/12/2026, prorrogação).
+      if (e.status === 503 || e.codigo === 'sem_sessao') {
+        if (!avisouSemSessao) { dizer(`Aviso: ${e.message} Procurando a sessão a cada 3 s, sem sair da sala.`); avisouSemSessao = true; }
+        await esperar(3_000); continue;
+      }
       naSala = false;
       const espera = e.codigo === 'login' ? 0 : ESPERA_SALA_MS;
       dizer(`Aviso: ${e.message}${espera ? ` Tentando de novo em ${espera / 1000} s.` : ''}`);
