@@ -22,6 +22,50 @@ import { compararLeituras } from '../leitura-confiavel.js';
 
 const CNET = 'https://cnetmobile.estaleiro.serpro.gov.br/comprasnet-web';
 
+/** Opção LOCAL do robô do PC (não é flag do servidor). Desligada = comportamento 1.5.0. */
+export const lanceManualV2Ligado = (env = process.env) => env.LANCE_MANUAL_V2 === '1';
+
+/** Fases em que o lance manual confirmado pode sair (inclui encerramento aleatório e lance final fechado). */
+export const FASES_LANCE_MANUAL = Object.freeze(['aberta', 'prorrogacao', 'fechada']);
+const reaisTxt = (v) => (Math.round(Number(v) * 100) / 100).toFixed(2).replace('.', ',').replace(/\B(?=(\d{3})+,)/g, '.');
+
+/** Fase do item para o lance manual: o texto do encerramento aleatório conta como fase aberta. */
+export function faseManualV2(leitura) {
+  if (!leitura) return null;
+  if (leitura.fase) return leitura.fase;
+  return /aleat[oó]ri|encerramento\s+imin|tempo\s+aleat/i.test(String(leitura.faseTexto || '')) ? 'aberta' : null;
+}
+
+/**
+ * Regra pura do lance manual V2 (testável sem navegador).
+ * @returns {{ ok:boolean, motivo?:string, fase?:string, sugestao?:number|null }}
+ */
+export function avaliarLanceManualV2(valor, a1, a2, { piso = null, teto = null, passo = 0.01 } = {}) {
+  const c = (v) => Math.round(Number(v) * 100);
+  if (!a1 || !a2) return { ok: false, motivo: 'Lance não enviado: o item desta sessão não foi achado na sala.' };
+  const f1 = faseManualV2(a1);
+  const fase = faseManualV2(a2);
+  if (f1 !== fase) return { ok: false, motivo: `Lance não enviado: a fase mudou entre as leituras (${f1 ?? '?'} -> ${fase ?? '?'}). Confira e confirme de novo.` };
+  if (!FASES_LANCE_MANUAL.includes(fase)) return { ok: false, motivo: `Lance não enviado: a fase "${a2.faseTexto || fase || 'desconhecida'}" não aceita lance.` };
+  if (!(Number(valor) > 0)) return { ok: false, motivo: 'Lance não enviado: valor inválido.' };
+  if (piso == null || teto == null) return { ok: false, motivo: 'Lance não enviado: comando sem piso/teto.' };
+  if (c(valor) < c(piso) || c(valor) > c(teto)) return { ok: false, motivo: `Trava no PC: R$ ${reaisTxt(valor)} fora do piso (R$ ${reaisTxt(piso)}) / teto (R$ ${reaisTxt(teto)}). Lance não enviado.` };
+  if (fase === 'fechada') return { ok: true, fase, sugestao: null }; // lance final fechado: só piso/teto (praça sigilosa)
+  const p = Number(passo) > 0 ? Number(passo) : 0.01;
+  const ref = [a2.melhor, a2.nosso].filter((v) => v != null);
+  if (ref.length) {
+    const lim = Math.min(...ref);
+    if (c(valor) > c(lim) - c(p)) {
+      const sug = (c(lim) - c(p)) / 100;
+      const texto = sug >= Number(piso)
+        ? `melhor agora é R$ ${reaisTxt(lim)} — sugiro R$ ${reaisTxt(sug)}`
+        : `melhor agora é R$ ${reaisTxt(lim)} — cobrir ficaria abaixo do piso (R$ ${reaisTxt(piso)})`;
+      return { ok: false, motivo: `Lance não enviado: ${texto}. Confirme o novo valor.`, sugestao: sug >= Number(piso) ? sug : null };
+    }
+  }
+  return { ok: true, fase, sugestao: null };
+}
+
 /**
  * Roda DENTRO da página: há um desafio de captcha REALMENTE visível? O gov.br carrega o
  * hCaptcha invisível em toda tela de login (um quadro 0x0 e o desafio com visibility:hidden):
@@ -335,7 +379,21 @@ export class ComprasnetAdapter extends AdaptadorPorSeletores {
   async lerItemAlvo() {
     const linhas = await this.pagina.evaluate(lerItensNaPagina, { ...Object.fromEntries(Object.entries(this.sel.sala).filter(([, v]) => typeof v !== 'function')), campoLance: this.sel.lance.campo });
     const alvo = lerItensComprasnet(linhas, this.sel.sala.fases).find((i) => String(i.item) === String(this.itemAlvo ?? ''));
-    return alvo ? { fase: alvo.fase, melhor: alvo.melhorLance, nosso: alvo.nossoLance } : null;
+    return alvo ? { fase: alvo.fase, faseTexto: alvo.faseTexto ?? null, melhor: alvo.melhorLance, nosso: alvo.nossoLance } : null;
+  }
+
+  /**
+   * LANCE_MANUAL_V2 (opção local do PC): conferência do lance MANUAL confirmado pela pessoa.
+   * Duas leituras do item: mesma fase, fase de lance (aberta, prorrogação, encerramento aleatório
+   * ou lance final FECHADO), piso/teto. Nas fases abertas o valor ainda precisa cobrir a sala
+   * RELIDA (<= melhor/nosso − passo); se a praça mudou e o valor continua válido, envia.
+   */
+  async conferirManualV2(valor, opcoes = {}) {
+    const a1 = await this.lerItemAlvo();
+    const a2 = await this.lerItemAlvo();
+    const r = avaliarLanceManualV2(valor, a1, a2, opcoes);
+    if (!r.ok) throw new ErroAdaptador(r.motivo, 'lance');
+    return r;
   }
 
   /**
@@ -343,6 +401,7 @@ export class ComprasnetAdapter extends AdaptadorPorSeletores {
    * x sala relida). Separado do clique para o ensaio no simulador rodar exatamente este código.
    */
   async conferirAntesDoClique(valor, opcoes = {}) {
+    if (lanceManualV2Ligado()) { this.ultimaConferenciaV2 = await this.conferirManualV2(valor, opcoes); return; }
     if (opcoes.duplaLeitura) {
       const t0 = Date.now();
       const a1 = await this.lerItemAlvo();
@@ -403,8 +462,20 @@ export class ComprasnetAdapter extends AdaptadorPorSeletores {
           throw new ErroAdaptador(`A confirmação do portal não mostra o valor ${texto} ("${t.trim().slice(0, 120)}"). Lance não confirmado.`, 'lance');
         }
         await p.locator(l.confirmar).first().click({ timeout: 5_000 });
+      } else if (lanceManualV2Ligado()) {
+        // Janela de confirmação genérica (não mapeada): só clica 1 vez se ela mostrar o MESMO valor.
+        const generica = p.locator('[role=dialog]:visible, .p-dialog:visible, .modal.show, .p-confirm-dialog:visible').first();
+        if (await generica.count().catch(() => 0)) {
+          const t = (await generica.innerText().catch(() => '')).replace(/\s+/g, ' ');
+          const valores = (t.match(/\d{1,3}(?:\.\d{3})*,\d{2,4}|\d+,\d{2,4}/g) || []).map(lerReais);
+          if (!valores.some((v) => v != null && Math.round(v * 100) === Math.round(Number(valor) * 100))) {
+            throw new ErroAdaptador(`INCERTO: janela do portal sem o valor ${texto} ("${t.trim().slice(0, 120)}"). Nada confirmado: confira no portal.`, 'lance');
+          }
+          await generica.getByRole('button', { name: /^\s*(confirmar|sim|ok)\s*$/i }).first().click({ timeout: 5_000 });
+        }
       }
     }
+    if (lanceManualV2Ligado()) return this.resultadoManualV2(valor, texto);
     const r = await Promise.race([
       p.waitForSelector(l.sucesso, { state: 'visible', timeout: 15_000 }).then(() => 'ok'),
       p.waitForSelector(l.erro, { state: 'visible', timeout: 15_000 }).then(() => 'erro'),
@@ -413,6 +484,28 @@ export class ComprasnetAdapter extends AdaptadorPorSeletores {
     const msg = r === 'erro' ? (await p.locator(l.erro).first().innerText().catch(() => '')).replace(/\s+/g, ' ').trim() : '';
     if (r === 'tempo') throw new ErroAdaptador('O Compras.gov.br não confirmou o lance a tempo. Confira a sala antes de tentar de novo.', 'lance');
     throw new ErroAdaptador(`O Compras.gov.br não aceitou o lance: ${msg || 'sem detalhe'}`, 'lance');
+  }
+
+  /**
+   * LANCE_MANUAL_V2: depois do clique, ACEITO (o valor consta como nosso na sala relida),
+   * RECUSADO (mensagem de erro do portal) ou INCERTO (confira no portal). Nunca reenvia.
+   */
+  async resultadoManualV2(valor, texto) {
+    const p = this.pagina;
+    const l = this.sel.lance;
+    const c = (v) => Math.round(Number(v) * 100);
+    const fim = Date.now() + 10_000;
+    while (Date.now() < fim) {
+      const erro = await p.locator(l.erro).first().isVisible().catch(() => false);
+      if (erro) {
+        const msg = (await p.locator(l.erro).first().innerText().catch(() => '')).replace(/\s+/g, ' ').trim();
+        throw new ErroAdaptador(`RECUSADO pelo Compras.gov.br: ${msg || 'sem detalhe'}`, 'lance');
+      }
+      const lido = await this.lerItemAlvo().catch(() => null);
+      if (lido?.nosso != null && c(lido.nosso) === c(valor)) return { resultado: 'ACEITO' };
+      await p.waitForTimeout(500);
+    }
+    throw new ErroAdaptador(`INCERTO: o lance de ${texto} não apareceu na sala em 10 s. Confira no portal antes de qualquer novo lance (o robô não reenvia).`, 'lance');
   }
 
   // ---------------- Proposta (robô local: preenche, PARA, e só salva depois da confirmação) ----------------

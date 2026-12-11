@@ -88,7 +88,10 @@ export async function executarLance(adaptador, comando, { naSala, recebido, agor
     fencing.maior = comando.token;
   }
   if (!naSala) return { ok: false, erro: 'o robô ainda não está na sala' };
-  if (!(comando.validoPorMs > 0) || agora() - recebido > comando.validoPorMs) return { ok: false, erro: 'comando vencido (chegou atrasado)' };
+  // LANCE_MANUAL_V2 (opção local): lance manual confirmado vale 15 s no PC (o servidor ainda corta em 8 s).
+  const manualV2 = process.env.LANCE_MANUAL_V2 === '1';
+  const validade = manualV2 ? Math.max(Number(comando.validoPorMs) || 0, 15_000) : comando.validoPorMs;
+  if (!(validade > 0) || agora() - recebido > validade) return { ok: false, erro: 'comando vencido (chegou atrasado)' };
   const v = centavos(comando.valor);
   if (!(v > 0) || comando.piso == null || comando.teto == null) return { ok: false, erro: 'comando sem valor, piso ou teto' };
   if (v < centavos(comando.piso) || v > centavos(comando.teto)) return { ok: false, erro: `trava: ${reaisTexto(comando.valor)} fora do piso/teto` };
@@ -97,7 +100,7 @@ export async function executarLance(adaptador, comando, { naSala, recebido, agor
     // Etapa 4: a dupla leitura só roda se o servidor pedir (flag ROBO_LEITURA_V2).
     const opcoes = {
       ...(comando.duplaLeitura ? { duplaLeitura: true, esperadoMelhor: comando.esperadoMelhor ?? null } : {}),
-      ...(comando.token != null ? { piso: comando.piso, teto: comando.teto, passo: comando.passo ?? null } : {}),
+      ...(comando.token != null || manualV2 ? { piso: comando.piso, teto: comando.teto, passo: comando.passo ?? null } : {}),
     };
     await adaptador.placeBid(comando.valor, opcoes);
     return { ok: true };
@@ -309,7 +312,7 @@ async function manterLogado() {
 }
 
 async function principal() {
-  console.log(`=== LicitaHub Robô · Compras.gov.br · versão ${VERSAO_ROBO_LOCAL} ===\n`);
+  console.log(`=== LicitaHub Robô · Compras.gov.br · versão ${VERSAO_ROBO_LOCAL}${process.env.LANCE_MANUAL_V2 === "1" ? " · LANCE_MANUAL_V2 ligado" : ""} ===\n`);
   let chave = process.argv[2] || process.env.ROBO_LOCAL_CHAVE;
   if (!chave) chave = await perguntar('Cole a chave do LicitaHub e aperte Enter: ');
   if (!chave) throw new Error('Sem a chave não dá para começar. Copie a chave no LicitaHub.');

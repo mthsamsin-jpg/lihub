@@ -6,7 +6,7 @@
 //   aceita UM robô por vez: um segundo programa aberto com a mesma chave é recusado (409),
 //   senão o mesmo lance poderia sair duas vezes. Se o dono ficar mudo (PC travou), outro assume.
 
-export const VERSAO_ROBO_LOCAL = '1.5.0';
+export const VERSAO_ROBO_LOCAL = '1.5.1';
 export const VERSAO_MINIMA = '1.3.0';
 // Lances (assistido/automático) exigem o robô que confere a leitura da sala (Etapa 0.5).
 export const VERSAO_MINIMA_LANCES = '1.4.0';
