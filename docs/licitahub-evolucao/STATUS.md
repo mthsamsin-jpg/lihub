@@ -582,3 +582,11 @@ Um teste externo na plataforma (sem credencial no cofre, sem lance) apontou 5 pr
 - Migração `robo_itens_faixa_limite` aplicada (faixa_min_pct, faixa_max_pct, max_lances_minuto + checks); export antes em backups-supabase/robo_itens-2026-12-11-antes-faixa-limite.json.
 - Storage `downloads/LicitaHub-Robo-1.5.0.zip` (novo, sem sobrescrever). Download conferido: SHA256 bb32e90d6728b860b8dab30cd60bd08f2055d4f0940f058bb95fb7b0fe81e6da = o do ensaio. Links (worker/robo-local-protocolo.js LINK_DOWNLOAD, site/js/robo-real.js, site/js/modulos/propostas.js) apontam para a 1.5.0.
 - **Voltar para a 1.4.0:** trocar `LicitaHub-Robo-1.5.0.zip` por `LicitaHub-Robo-1.4.0.zip` nesses 3 arquivos e publicar com `scripts/deploy-seguro.js --push`. O zip 1.4.0 (e o 1.3.x, LicitaHub-Robo-Windows.zip) seguem no Storage. As versões mínimas não mudaram (lances ≥ 1.4.0), então quem está na 1.4.0 continua funcionando; a dupla leitura só roda com ROBO_LEITURA_V2=1 e robô ≥ 1.5.0.
+
+## Render · flags do robô 1.5.0 ligadas (11/12/2026, 06:10–06:16 Brasília)
+- Checagem: 09:05, 09:10 e 09:12 UTC → 0 sessões ativas, nenhum pregão de −30 min a +3 h.
+- Serviço `lihub` (srv-dbtiqnd9fdbs73bcldl0, virginia, branch main, lihub.onrender.com). Chave de API `licitahub-agente` (escopo: services/env-vars/deploys/logs) só no `.env` (gitignored).
+- Ponto de volta: commit 4060c8c (deploy dep-dcdrpos9v7es73af0j60), Auto-Deploy = yes, única ROBO_* = ROBO_LOCAL_LANCES.
+- Feito: Auto-Deploy → **no**; env (uma por vez) ROBO_LEITURA_V2=1, ROBO_EXECUTOR_V2=1, ROBO_LEASE_V2=1 (lista de nomes: 38 → 41, só as 3 novas); Manual Deploy dep-dcdrt7dg1s2s73f7m5q0 (commit 3a32a8f) **live**. Log do boot: `Robô flags: ROBO_LEITURA_V2=1 ROBO_EXECUTOR_V2=1 ROBO_LEASE_V2=1 ROBO_MOTOR_V2=0 ROBO_RETENTATIVA_V2=0 ROBO_COMPARAR_MOTORES=0`.
+- Publicar daqui em diante: `node --env-file-if-exists=.env scripts/deploy-seguro.js --push` + Manual Deploy (push não publica mais sozinho).
+- **Reverter:** pôr 0 (ou remover) nas 3 variáveis (`PUT /services/srv-dbtiqnd9fdbs73bcldl0/env-vars/<NOME>` com `{"value":"0"}` ou painel → Environment) e Manual Deploy do commit 4060c8c (`POST /services/…/deploys` com `{"commitId":"4060c8c…"}`, ou painel → Manual Deploy → Deploy a specific commit). Auto-Deploy fica em No.
