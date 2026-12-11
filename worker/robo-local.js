@@ -15,9 +15,9 @@ import { appendFileSync, existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { ComprasnetAdapter } from './adaptadores/ComprasnetAdapter.js';
-import { capturarSala, INTERVALO_CAPTURA_MS } from './captura-sala.js';
+import { capturarSala, INTERVALO_CAPTURA_MS, modoCapturaLigado, deveCapturarFase, lerParaCaptura, salvarCapturaFase } from './captura-sala.js';
 import { LINK_DOWNLOAD, VERSAO_ROBO_LOCAL } from './robo-local-protocolo.js';
-import { criarLimitadorManual, esperaReentradaMs, pertoDaAbertura } from './lance-regras.js';
+import { criarLimitadorManual, esperaReentradaMs, pertoDaAbertura, normalizarFase } from './lance-regras.js';
 import { formatoCodigo } from './pareamento.js';
 
 const URL_BASE = (process.env.LICITAHUB_URL || 'https://usolicitahub.com.br').replace(/\/$/, '');
@@ -390,7 +390,7 @@ export async function trocarCodigoPorChave(codigo, chamar = fetch) {
 }
 
 async function principal() {
-  console.log(`=== LicitaHub Robô · Compras.gov.br · versão ${VERSAO_ROBO_LOCAL}${process.env.LANCE_MANUAL_V2 === "1" ? " · LANCE_MANUAL_V2 ligado" : ""}${process.env.LANCE_MANUAL_V3 === "1" ? " · LANCE_MANUAL_V3 ligado" : ""} ===\n`);
+  console.log(`=== LicitaHub Robô · Compras.gov.br · versão ${VERSAO_ROBO_LOCAL}${process.env.LANCE_MANUAL_V2 === "1" ? " · LANCE_MANUAL_V2 ligado" : ""}${process.env.LANCE_MANUAL_V3 === "1" ? " · LANCE_MANUAL_V3 ligado" : ""}${process.env.MODO_CAPTURA === "1" ? " · MODO_CAPTURA (só SOMBRA)" : ""} ===\n`);
   let chave = process.argv[2] || process.env.ROBO_LOCAL_CHAVE;
   if (!chave) chave = await perguntar('Digite o CÓDIGO de 6 letras da tela do LicitaHub (ou cole a chave) e aperte Enter: ');
   // Etapa G: código curto (2 min, 1 uso) -> a chave vem direto do servidor, sem área de transferência.
@@ -454,6 +454,7 @@ async function principal() {
 
   let naSala = false;
   let falhasSeguidas = 0;
+  const fasesCapturadas = new Set(); // modo captura: o que já foi salvo neste pregão
   const reentradas = [];
   let ativo = true;
   let avisouSemSessao = false;
@@ -513,6 +514,15 @@ async function principal() {
         ultimaCaptura = { em: Date.now(), fase: sala.fase ?? null, incompleta: !!sala.leituraIncompleta };
         const salvo = await naVez(() => capturarSala(pagina, { linhaItem: adaptador.sel.sala.linhaItem, item: info.lote, fase: sala.fase, pasta: PASTA_CAPTURAS, imagem: !lances && !!info.captura_imagem })).catch(() => null);
         if (salvo) dizer(`Captura da sala salva (sem dados pessoais): ${salvo}.html`);
+      }
+      // Modo captura (MODO_CAPTURA=1, só SOMBRA): página inteira sanitizada 1x por fase + mapa dos alvos.
+      if (!lances && modoCapturaLigado()) {
+        const lida = await naVez(() => lerParaCaptura(pagina)).catch(() => null);
+        const chaves = lida ? deveCapturarFase(fasesCapturadas, normalizarFase(sala.fase, sala.faseTexto), lida.texto) : [];
+        if (chaves.length) {
+          const base = salvarCapturaFase({ lida, chaves, pasta: PASTA_CAPTURAS, item: info.lote });
+          if (base) { chaves.forEach((k) => fasesCapturadas.add(k)); dizer(`📸 Captura de fase (${chaves.join(', ')}) salva sem dados pessoais: ${base}.html`); }
+        }
       }
       if (avisouSemSessao) { dizer('Sessão encontrada: seguindo na sala.'); avisouSemSessao = false; }
       await esperar(lances ? INTERVALO_LANCES_MS : INTERVALO_MS);

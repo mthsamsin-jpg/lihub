@@ -65,3 +65,84 @@ export async function capturarSala(pagina, { linhaItem, item, fase, pasta, image
   }
   return base;
 }
+
+// ---------------- Modo captura (pós-83/2026, MODO_CAPTURA=1 no PC, só em SOMBRA) ----------------
+// Para mapear o que ainda é PENDENTE ("apto SIM/NÃO", prazo da fechada, "LANCE ÚNICO REGISTRADO",
+// CPF/CNPJ logado): salva a PÁGINA INTEIRA sanitizada UMA vez por fase (e quando aparece o
+// "lance único"), mais um mapa de ONDE cada texto alvo aparece (caminho CSS + data-test), com o
+// texto mascarado. Nada sai do PC. Nenhum clique, nenhum lance.
+export const modoCapturaLigado = (env = process.env) => env.MODO_CAPTURA === '1';
+export const ALVOS_CAPTURA = Object.freeze({
+  apto: /\bapt[oa]\b/i,
+  lanceUnico: /lance\s+[uú]nico\s+registrado/i,
+  melhorEtapaAberta: /melhor\s+valor\s+da\s+etapa\s+aberta/i,
+  meuValor: /meu\s+valor/i,
+  prazo: /tempo\s+restante|prazo|encerra(?:-se)?\s+em/i,
+  documentoLogado: /\bCPF\b|\bCNPJ\b/,
+});
+
+/** Esta leitura pede captura? 1 por fase nova (pelo texto) e 1 quando aparece "lance único". */
+export function deveCapturarFase(vistas, faseNormal, textoPagina = '') {
+  const chaves = [];
+  if (faseNormal && !vistas.has(`fase:${faseNormal}`)) chaves.push(`fase:${faseNormal}`);
+  if (ALVOS_CAPTURA.lanceUnico.test(textoPagina) && !vistas.has('lanceUnico')) chaves.push('lanceUnico');
+  return chaves;
+}
+
+/**
+ * Página inteira sanitizada: além de sanitizarHtml, troca em TODO o documento os nomes que a
+ * própria página mostra como usuário logado (lidos do cabeçalho) por "FORNECEDOR TESTE".
+ */
+export function sanitizarPagina(html, nomesLogado = []) {
+  let h = String(html || '');
+  for (const n of nomesLogado.map((x) => String(x || '').trim()).filter((x) => x.length > 3)) {
+    const esc = n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    h = h.replace(new RegExp(esc, 'gi'), 'FORNECEDOR TESTE');
+    for (const parte of n.split(/\s+/).filter((x) => x.length > 2)) h = h.replace(new RegExp(`\\b${parte.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'gi'), 'TESTE');
+  }
+  return sanitizarHtml(h);
+}
+
+/** Roda NA PÁGINA: nomes do usuário logado + mapa de onde cada alvo aparece. */
+function lerPaginaParaCaptura(alvos) {
+  const nomes = [...document.querySelectorAll('[class*=ellipsis-text], .avatarUsuario[title], .bg-tag[title], [class*=usuario] [title]')]
+    .map((e) => (e.getAttribute('title') || e.textContent || '').trim()).filter((t) => t && !/\d{3}\.\d{3}/.test(t));
+  const caminho = (el) => {
+    const partes = [];
+    for (let e = el; e && e.nodeType === 1 && partes.length < 8; e = e.parentElement) {
+      const dt = e.getAttribute('data-test');
+      partes.unshift(dt ? `[data-test=${dt}]` : `${e.tagName.toLowerCase()}${e.classList.length ? `.${[...e.classList].filter((c) => !/^ng-|^p-element$/.test(c)).slice(0, 2).join('.')}` : ''}`);
+      if (dt) break;
+    }
+    return partes.join(' > ');
+  };
+  const mapa = {};
+  for (const [nome, fonte] of Object.entries(alvos)) {
+    const re = new RegExp(fonte[0], fonte[1]);
+    const achados = [];
+    const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let n = w.nextNode(); n && achados.length < 6; n = w.nextNode()) {
+      if (re.test(n.nodeValue) && n.parentElement) achados.push({ caminho: caminho(n.parentElement), texto: n.nodeValue.trim().slice(0, 120) });
+    }
+    mapa[nome] = achados;
+  }
+  return { html: document.documentElement.outerHTML, texto: document.body.innerText.slice(0, 20000), nomes: [...new Set(nomes)], mapa };
+}
+
+/** Lê a página (sem clicar em nada) e devolve o necessário para decidir e salvar. */
+export async function lerParaCaptura(pagina) {
+  const alvos = Object.fromEntries(Object.entries(ALVOS_CAPTURA).map(([k, re]) => [k, [re.source, re.flags]]));
+  return pagina.evaluate(lerPaginaParaCaptura, alvos);
+}
+
+/** Salva página sanitizada + mapa (texto mascarado). Devolve o caminho base. */
+export function salvarCapturaFase({ lida, chaves, pasta, item, agora = Date.now() }) {
+  mkdirSync(pasta, { recursive: true });
+  if (readdirSync(pasta).length >= MAX_CAPTURAS * 2) return null;
+  const base = join(pasta, `${nomeCaptura(agora, chaves.join('+').replace(/[:]/g, '-'), item)}-pagina`);
+  const html = sanitizarPagina(lida.html, lida.nomes);
+  const mapa = JSON.parse(sanitizarPagina(JSON.stringify(lida.mapa), lida.nomes));
+  writeFileSync(`${base}.html`, `<!doctype html><!-- Captura de fase sanitizada LicitaHub (${new Date(agora).toISOString()}) ${chaves.join(', ')} -->\n${html}`, 'utf8');
+  writeFileSync(`${base}.mapa.json`, JSON.stringify({ em: new Date(agora).toISOString(), chaves, mapa }, null, 2), 'utf8');
+  return base;
+}
