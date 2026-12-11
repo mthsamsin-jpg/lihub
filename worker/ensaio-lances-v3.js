@@ -2,16 +2,10 @@
 // (digita, clica, confere) numa sala SIMULADA montada com um DOM real capturado do Compras.gov.br
 // (UNESP 54/2026, sem dados pessoais), num Chrome sem rede: TODA requisição é bloqueada.
 // Nada sai do PC: 0 lances reais. Também mede o tempo de cada passo (antes V2 × depois V3).
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-import { dirname, join } from 'node:path';
 import { ComprasnetAdapter } from './adaptadores/ComprasnetAdapter.js';
 import { executarLance } from './robo-local.js';
 import { criarLimitadorManual, esperaReentradaMs } from './lance-regras.js';
-
-const AQUI = dirname(fileURLToPath(import.meta.url));
-const DOM = join(AQUI, 'mapeamentos', 'comprasnet', 'ao-vivo-unesp', 'dom-0014-080059.html');
-const br4 = (v) => `R$ ${Number(v).toFixed(4).replace('.', ',').replace(/\B(?=(\d{3})+,)/g, '.')}`;
+import { SALA_SIMULADA_HTML } from './sala-simulada-comprasnet.js'; // DOM real sanitizado (vai junto no exe)
 
 /** Sala simulada: o "portal" aceita, recusa, mostra toast, como em 83/2026. */
 export function scriptSimulador({ latenciaMs }) {
@@ -73,7 +67,7 @@ export async function ensaioLancesV3({ dizer = console.log, chromium, executable
   const browser = await chromium.launch({ headless: true, ...(executablePath ? { executablePath } : {}) });
   let requisicoesBloqueadas = 0;
   try {
-    const html = readFileSync(DOM, 'utf8').replace(/<script[\s\S]*?<\/script>/gi, '').replace(/<noscript[\s\S]*?<\/noscript>/gi, '');
+    const html = SALA_SIMULADA_HTML;
     const novaSala = async () => {
       const ctx = await browser.newContext();
       await ctx.route('**/*', (r) => { requisicoesBloqueadas += 1; return r.abort(); }); // nada sai deste PC

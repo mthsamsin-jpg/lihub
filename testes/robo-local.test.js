@@ -348,7 +348,7 @@ import { tmpdir } from 'node:os';
 import { join as juntar } from 'node:path';
 
 test('0.5 versão: lances exigem robô 1.4.0; o antigo só SOMBRA e a tela é avisada', () => {
-  assert.equal(VERSAO_PC, '1.5.1');
+  assert.equal(VERSAO_PC, '1.6.0');
   assert.throws(() => conferirVersaoLances('1.3.0'), (e) => e.status === 426 && /só pode ser usado em SOMBRA/.test(e.message));
   conferirVersaoLances('1.4.0');
   const a = new PonteLocalAdapter({ portal: 'comprasnet' });
