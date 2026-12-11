@@ -614,3 +614,6 @@ Princípio: o lance MANUAL é decisão da pessoa; o robô só confere a seguran�
   - PDF da proposta sem o diálogo de impressão (precisa de uma biblioteca de PDF no navegador; não foi feito);
   - T-2 min "a cada 5 s" (o piso de 5 s vale sempre; o horário do pregão ainda não chega ao loop);
   - canal push (websocket/SSE). O comando já chega por long-poll; o ganho medido veio do PC.
+- **Teste instável sob carga** (não escondido): `testes/ensaio-sombra.test.js` › "ensaio SOMBRA: lê, entra em DESCONHECIDO, decide e não envia nada" falhou 2 vezes em ~6 rodadas da suíte completa e passou sempre sozinho.
+  - Causa provável [INFERÊNCIA]: o roteiro avança a cada `passoMs: 60` e a ponte olha a leitura a cada `intervaloMs: 50`. Com ~560 testes em paralelo, o loop de eventos atrasa mais de 10 ms e uma leitura é pulada.
+  - Mudança: `passoMs` passou de 60 para 200 ms, só no teste. O código do robô não mudou.
