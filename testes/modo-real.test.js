@@ -288,3 +288,37 @@ test('0.5 DESCONHECIDO: leitura incompleta pausa o motor (sem lance) e retoma qu
   assert.deepEqual(a.enviados, [98.99]);
   await s.encerrar();
 });
+
+test('0.5 DESCONHECIDO desde o início, sala sem nenhum valor: a volta da leitura NUNCA dá lance no teto', async () => {
+  // Item não achado na 1ª leitura: sem melhor e sem o nosso. Se o motor decidisse antes de ler
+  // a praça, "ninguém deu lance" viraria lance no TETO (100).
+  const a = adaptadorFalso({ inicial: { fase: 'aberta', lances: [], mensagens: [], leituraIncompleta: true, motivoLeitura: 'item não achado' } });
+  const { s } = sessaoFalsa(a, 'lances');
+  await s.iniciar();
+  await esperar(20);
+  assert.deepEqual(a.enviados, []);
+  // Leitura completa chega com o lance da praça (lances primeiro, leitura_ok no fim, como o diferenciador faz).
+  a.emitir({ tipo: 'lance', valor: 95, autor: 'F2', porte: 'demais' });
+  a.emitir({ tipo: 'leitura_ok' });
+  await esperar(30);
+  assert.deepEqual(a.enviados, [94.99], 'cobre a praça; nunca o teto');
+  await s.encerrar();
+});
+
+test('0.5 DESCONHECIDO + PARAR TUDO: a volta da leitura não retoma o que o operador pausou', async () => {
+  const a = adaptadorFalso({ inicial: { fase: 'aberta', lances: [{ valor: 99, autor: 'F2', porte: 'demais', nosso: false }], mensagens: [] } });
+  const { s } = sessaoFalsa(a, 'lances');
+  await s.iniciar();
+  await esperar(20);
+  assert.deepEqual(a.enviados, [98.99]);
+  a.emitir({ tipo: 'desconhecido', motivo: 'x' });
+  await s.pausar();
+  a.emitir({ tipo: 'lance', valor: 98, autor: 'F2', porte: 'demais' });
+  a.emitir({ tipo: 'leitura_ok' });
+  await esperar(30);
+  assert.deepEqual(a.enviados, [98.99], 'continua pausado pelo operador');
+  await s.retomar();
+  await esperar(30);
+  assert.deepEqual(a.enviados, [98.99, 97.99], 'só retoma com o clique do operador');
+  await s.encerrar();
+});

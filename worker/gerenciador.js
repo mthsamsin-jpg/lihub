@@ -139,7 +139,7 @@ export function criarGerenciador({
     listar: (organizacoes) => [...ativas.values()].filter((s) => organizacoes.includes(s.sessao.organizacao_id)).map((s) => ({ ...s.sessao, robo_item_id: s.sessao.robo_item_id })),
 
     /** Conecta um item do robô a um pregão real. Quem chama já conferiu que o usuário é membro da organização. */
-    async iniciar({ usuario, item: linhaItem, pregao, lote = null, modo = 'monitorar', empresaId = null, origem = 'servidor', confirmarCada = true }) {
+    async iniciar({ usuario, item: linhaItem, pregao, lote = null, modo = 'monitorar', empresaId = null, origem = 'servidor', confirmarCada = true, capturaImagem = false }) {
       const local = origem === 'local';
       // Limite POR USUÁRIO (antes era o servidor inteiro com 3): várias salas de portais diferentes ao mesmo tempo.
       const doUsuario = [...ativas.values()].filter((s) => s.donoId === usuario?.id).length;
@@ -203,6 +203,7 @@ export function criarGerenciador({
       const notificar = criarNotificador({ email: usuario.email || null, alertaEmail: !!perfil?.alerta_email }, canais, { log });
       const base = { sessao_id: sessao.id, organizacao_id: item.organizacaoId, robo_item_id: item.id };
       sessao.confirmar_cada_lance = modo === 'lances' && confirmarCada; // só em memória
+      sessao.captura_imagem = !!capturaImagem && modo !== 'lances'; // só em memória; só SOMBRA, só esta sessão
       const s = new SessaoReal({
         sessao, item, adaptador, log, fornecedor,
         gravar: (ev) => falhaBanco(admin.from('auction_live_bids').insert({

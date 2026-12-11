@@ -332,3 +332,43 @@ test('0.5 PARAR TUDO: lance ainda não buscado pelo PC é cancelado e nunca entr
   await assert.rejects(lance, (e) => e.codigo === 'parado');
   assert.equal(await a.proximoComando(0), null);
 });
+
+test('0.5 diferenciador: leitura_ok vem DEPOIS dos lances da mesma leitura', () => {
+  const ev = [];
+  const d = criarDiferenciador((e) => ev.push(e.tipo));
+  d({ fase: 'aberta', lances: [], mensagens: [], leituraIncompleta: true });
+  d({ fase: 'aberta', lances: [{ autor: 'Concorrente', valor: 15.95, hora: null }], mensagens: [], leituraIncompleta: false });
+  assert.deepEqual(ev, ['desconhecido', 'fase', 'lance', 'leitura_ok']);
+});
+
+import { conferirVersaoLances, VERSAO_ROBO_LOCAL as VERSAO_PC } from '../worker/robo-local-protocolo.js';
+import { capturarSala } from '../worker/captura-sala.js';
+import { mkdtempSync, readdirSync as lerPasta, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join as juntar } from 'node:path';
+
+test('0.5 versão: lances exigem robô 1.4.0; o antigo só SOMBRA e a tela é avisada', () => {
+  assert.equal(VERSAO_PC, '1.4.0');
+  assert.throws(() => conferirVersaoLances('1.3.0'), (e) => e.status === 426 && /só pode ser usado em SOMBRA/.test(e.message));
+  conferirVersaoLances('1.4.0');
+  const a = new PonteLocalAdapter({ portal: 'comprasnet' });
+  a.registrarVersao('1.3.0');
+  assert.match(a.avisoPendente, /DESATUALIZADO \(versão 1\.3\.0\): só SOMBRA/);
+  const b = new PonteLocalAdapter({ portal: 'comprasnet' });
+  b.registrarVersao('1.4.0');
+  assert.equal(b.avisoPendente, null);
+});
+
+test('0.5 captura: imagem DESLIGADA por padrão; só com captura completa', async () => {
+  const pasta = mkdtempSync(juntar(tmpdir(), 'lh-cap-'));
+  let fotos = 0;
+  const linha = { innerText: async () => '31 Cinto', screenshot: async () => { fotos += 1; } };
+  const pagina = { evaluate: async () => ['<div class="cp-itens-disputa">31 R$ 15,95 · 123.456.789-09</div>'], locator: () => ({ count: async () => 1, nth: () => linha }) };
+  try {
+    await capturarSala(pagina, { linhaItem: '.cp-itens-disputa', item: '31', fase: 'aberta', pasta, agora: 1 });
+    assert.equal(fotos, 0, 'sem imagem por padrão');
+    assert.deepEqual(lerPasta(pasta).map((n) => n.slice(-5)), ['.html']);
+    await capturarSala(pagina, { linhaItem: '.cp-itens-disputa', item: '31', fase: 'aberta', pasta, agora: 2_000, imagem: true });
+    assert.equal(fotos, 1);
+  } finally { rmSync(pasta, { recursive: true, force: true }); }
+});

@@ -16,7 +16,7 @@ import { ErroCofre, mascararLogin, validarCertificado } from '../cofre.js';
 import { ErroModoReal } from '../../worker/gerenciador.js';
 import { LeituraLocal } from '../../worker/adaptadores/PonteLocalAdapter.js';
 import { idCompraComprasnet } from '../../worker/adaptadores/ComprasnetAdapter.js';
-import { conferirVersao, reivindicar } from '../../worker/robo-local-protocolo.js';
+import { conferirVersao, conferirVersaoLances, reivindicar } from '../../worker/robo-local-protocolo.js';
 
 const PORTAIS = ['comprasnet', 'licitacoes-e', 'bbmnet', 'bnc', 'pcp', 'bll', 'licitanet', 'licitar', 'licitamais', 'comprasbr', 'petronect', 'outros'];
 const MAX_PFX = 64 * 1024;
@@ -48,6 +48,8 @@ const PedidoSessao = z.object({
   confirmar_cada_lance: z.boolean().default(true),
   // 'local': a sala é lida pelo robô local no computador do usuário (Compras.gov.br).
   origem: z.enum(['servidor', 'local']).default('servidor'),
+  // Captura completa (inclui IMAGEM, que não é mascarada): só neste pregão, ligada pela pessoa.
+  captura_imagem: z.boolean().default(false),
 }).refine((p) => p.modo !== 'lances' || p.confirmo_lances_reais === true, {
   error: 'Para o robô dar lances de verdade, confirme que entende que os lances serão enviados ao portal.',
 });
@@ -193,7 +195,7 @@ export function ligarModoReal(app, { admin, cofre, gerenciador, navegadorDisponi
       exigirGerenciador();
       const p = await lerJson(c, PedidoSessao);
       const item = await itemDoMembro(c, p.robo_item_id);
-      const sessao = await gerenciador.iniciar({ usuario: c.get('usuario'), item, pregao: p.pregao, lote: p.lote, modo: p.modo, empresaId: p.empresa_id || null, origem: p.origem, confirmarCada: p.confirmar_cada_lance });
+      const sessao = await gerenciador.iniciar({ usuario: c.get('usuario'), item, pregao: p.pregao, lote: p.lote, modo: p.modo, empresaId: p.empresa_id || null, origem: p.origem, confirmarCada: p.confirmar_cada_lance, capturaImagem: p.captura_imagem });
       return c.json({ sessao }, 201);
     } catch (e) { return responderErro(c, e); }
   });
@@ -203,8 +205,12 @@ export function ligarModoReal(app, { admin, cofre, gerenciador, navegadorDisponi
   const comoErroModoReal = (fn) => { try { fn(); } catch (e) { throw new ErroModoReal(e.message, e.status || 400, e.codigo); } };
   const ponte = (c) => {
     exigirGerenciador();
-    comoErroModoReal(() => conferirVersao(c.req.header('x-robo-versao')));
+    const versao = c.req.header('x-robo-versao');
+    comoErroModoReal(() => conferirVersao(versao));
     const p = gerenciador.pontePorChave(c.req.header('x-robo-local'));
+    // Robô do PC < 1.4.0 (sem conferência de leitura): avisa a tela e só aceita SOMBRA.
+    p.adaptador.registrarVersao?.(versao);
+    if (p.sessao.modo === 'lances') comoErroModoReal(() => conferirVersaoLances(versao));
     comoErroModoReal(() => reivindicar(p.adaptador, c.req.header('x-robo-instancia'), { silencioMs: p.adaptador.silencioMs }));
     return p;
   };
@@ -213,6 +219,7 @@ export function ligarModoReal(app, { admin, cofre, gerenciador, navegadorDisponi
       const { sessao } = ponte(c);
       return c.json({
         sessao_id: sessao.id, portal: sessao.portal, pregao: sessao.pregao_ref, lote: sessao.lote_ref, modo: sessao.modo,
+        captura_imagem: !!sessao.captura_imagem, // só o PC usa; a captura nunca sai do PC
         id_compra: sessao.portal === 'comprasnet' ? idCompraComprasnet(sessao.pregao_ref) : null, // a extensão abre a sala por ele
       });
     } catch (e) { return responderErro(c, e); }

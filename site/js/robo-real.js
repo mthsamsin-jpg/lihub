@@ -344,10 +344,14 @@ window.LH = window.LH || {};
           </div>
           ${prevooHtml(prevoo(empresaSel))}
           <fieldset class="robo-conectar__modos">
-            <label class="campo--check"><input type="radio" name="modo" value="monitorar" checked><span><b>SOMBRA</b> (padrão): o robô lê a sala ao vivo, decide e registra no feed o lance que daria, mas <b>não envia nada</b>. Também guarda capturas da sala no seu PC (sem dados pessoais).</span></label>
+            <label class="campo--check"><input type="radio" name="modo" value="monitorar" checked><span><b>SOMBRA</b> (padrão): o robô lê a sala ao vivo, decide e registra no feed o lance que daria, mas <b>não envia nada</b>. Também guarda no seu PC o HTML da sala, sem dados pessoais (nunca enviado a lugar nenhum).</span></label>
             ${(() => { const motivo = travaLances(i, f, ensaio); return `<label class="campo--check${motivo ? ' campo--travado' : ''}"><input type="radio" name="modo" value="lances" ${motivo ? 'disabled' : ''}><span><b>Dar lances, com a sua confirmação</b>: antes de CADA lance abre uma janela com pregão, item, valor, piso (${moeda(i.piso)}) e teto (${moeda(i.teto)}). Só vai ao portal se você clicar em <b>Confirmar lance</b>.${motivo ? `<br><i class="texto-perigo">Bloqueado: ${esc(motivo)}</i>` : ''}</span></label>
               <label class="campo--check${motivo ? ' campo--travado' : ''}"><input type="radio" name="modo" value="automatico" ${motivo ? 'disabled' : ''}><span><b>Lances automáticos até o piso</b>: o robô cobre os concorrentes sozinho, sem janela de confirmação, e <b>nunca</b> passa abaixo do piso (${moeda(i.piso)}). Você pode parar a qualquer momento.${motivo ? `<br><i class="texto-perigo">Bloqueado: ${esc(motivo)}</i>` : ''}</span></label>`; })()}
           </fieldset>
+          ${i.plataforma === 'comprasnet' ? `<div class="robo-conectar__captura" data-captura>
+            <label class="campo--check"><input type="checkbox" name="capturaImagem"><span><b>Captura completa (inclui imagem): só neste pregão.</b> Além do HTML sanitizado, guarda no seu PC a imagem da linha do item. Só no modo SOMBRA.</span></label>
+            <label class="campo--check" data-captura-ok hidden><input type="checkbox" name="capturaImagemOk"><span>Entendo que a <b>imagem não é mascarada</b> (pode mostrar dados da tela) e que ela fica <b>só no meu computador</b>.</span></label>
+          </div>` : ''}
           <label class="campo--check robo-conectar__confirma" data-confirma hidden><input type="checkbox" name="confirmo"><span>Entendo que o robô vai <b>enviar lances reais</b> no portal, em nome da empresa, e que posso parar a qualquer momento.</span></label>
           <p class="texto-perigo" data-erro hidden></p>
         </form>`,
@@ -362,9 +366,12 @@ window.LH = window.LH || {};
             if (!f.empresa.value) { erro.textContent = 'Escolha a empresa que vai disputar (Cadastro de Fornecedor).'; erro.hidden = false; return; }
             if (!f.pregao.value.trim()) { erro.textContent = 'Informe o número do pregão.'; erro.hidden = false; return; }
             if (auto && !prevoo(f.empresa.value).armado) { erro.textContent = 'Lances automáticos bloqueados: o pré-voo está NÃO ARMADO (veja os itens em vermelho). Use SOMBRA ou lance com confirmação.'; erro.hidden = false; return; }
+            const capturaImagem = !!f.capturaImagem?.checked;
+            if (capturaImagem && modo !== 'monitorar') { erro.textContent = 'A captura completa só funciona no modo SOMBRA.'; erro.hidden = false; return; }
+            if (capturaImagem && !f.capturaImagemOk.checked) { erro.textContent = 'Confirme que entende que a imagem não é mascarada (ou desmarque a captura completa).'; erro.hidden = false; return; }
             if (modo === 'lances' && !f.confirmo.checked) { erro.textContent = 'Confirme que entende que cada lance confirmado vai ao portal de verdade.'; erro.hidden = false; return; }
             try { localStorage.setItem(`lh.robo.empresa.${i.id}`, f.empresa.value); } catch { /* sem storage */ }
-            escolhido = { empresa_id: f.empresa.value, pregao: f.pregao.value.trim(), lote: f.lote.value.trim() || undefined, modo, confirmo_lances_reais: modo === 'lances' ? true : undefined, confirmar_cada_lance: !auto };
+            escolhido = { empresa_id: f.empresa.value, pregao: f.pregao.value.trim(), lote: f.lote.value.trim() || undefined, modo, confirmo_lances_reais: modo === 'lances' ? true : undefined, confirmar_cada_lance: !auto, captura_imagem: capturaImagem || undefined };
             fechar();
           } },
         ],
@@ -372,6 +379,8 @@ window.LH = window.LH || {};
       const form = ultimoModal().querySelector('form');
       form.addEventListener('change', (ev) => {
         form.querySelector('[data-confirma]').hidden = !['lances', 'automatico'].includes(form.elements.modo.value);
+        const okCaptura = form.querySelector('[data-captura-ok]');
+        if (okCaptura) okCaptura.hidden = !form.elements.capturaImagem.checked;
         if (ev.target?.name === 'empresa') form.querySelector('[data-prevoo]').outerHTML = prevooHtml(prevoo(form.elements.empresa.value));
       });
       const fundo = form.closest('.modal-fundo');
@@ -580,7 +589,7 @@ window.LH = window.LH || {};
           titulo: 'Acompanhar pelo seu computador',
           html: `${r && !r.ok ? `<p class="texto-perigo">A extensão respondeu: ${LH.esc(r.erro || 'erro')}</p>` : ''}
             <ol class="robo-local__passos">
-              <li><a class="btn btn--primario" href="https://lstyjthunravkwdszbwi.supabase.co/storage/v1/object/public/downloads/LicitaHub-Robo-Windows.zip" download>Baixar o LicitaHub Robô (Windows)</a>, extraia o .zip e abra o <b>LicitaHub-Robo.exe</b> (baixar só na primeira vez).</li>
+              <li><a class="btn btn--primario" href="https://lstyjthunravkwdszbwi.supabase.co/storage/v1/object/public/downloads/LicitaHub-Robo-1.4.0.zip" download>Baixar o LicitaHub Robô (Windows)</a>, extraia o .zip e abra o <b>LicitaHub-Robo.exe</b> (baixar só na primeira vez).</li>
               <li>Quando ele pedir, <b>cole a chave</b> abaixo e aperte Enter.</li>
               <li>O robô abre o <b>Chrome do robô</b>. Nele, entre no gov.br: CPF e senha, QR code do app gov.br ou <b>Seu certificado digital</b>.</li>
               <li>Pronto: o robô entra na sala sozinho e o status aparece aqui.</li>

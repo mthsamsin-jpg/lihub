@@ -9,6 +9,7 @@ import { randomBytes } from 'node:crypto';
 import * as z from 'zod/v4';
 import { ErroAdaptador, PortalAdapter } from './base.js';
 import { criarDiferenciador } from './playwright.js';
+import { LINK_DOWNLOAD, VERSAO_MINIMA_LANCES, versaoAtende } from '../robo-local-protocolo.js';
 
 const FASES = ['aberta', 'prorrogacao', 'desempate', 'negociacao', 'habilitacao', 'encerrada'];
 const FASES_COM_LANCE = ['aberta', 'prorrogacao'];
@@ -99,6 +100,16 @@ export class PonteLocalAdapter extends PortalAdapter {
     if (aviso) this.avisoPendente = aviso;
     this.entregarAviso();
     for (const r of this.esperando.splice(0)) r();
+  }
+
+  /** Versão do robô do PC (cabeçalho): abaixo da 1.4.0 avisa a tela uma vez (só SOMBRA). */
+  registrarVersao(versao) {
+    if (this.versaoRobo === versao) return;
+    this.versaoRobo = versao || null;
+    if (!versaoAtende(versao, VERSAO_MINIMA_LANCES)) {
+      this.avisoPendente = `robô do seu PC DESATUALIZADO (versão ${versao || 'antiga'}): só SOMBRA. Para lances, baixe a ${VERSAO_MINIMA_LANCES}: ${LINK_DOWNLOAD}`;
+      this.entregarAviso();
+    }
   }
 
   /** Antes da sala (sem watchBids ainda), o aviso vai direto para a tela pela sessão. */

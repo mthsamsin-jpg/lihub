@@ -31,6 +31,7 @@ export class SalaReal {
     this.espera = null;
     this.aberta = true;
     this.latenciaMs = 0; // média móvel do tempo que o portal leva para aceitar um lance
+    this.coalescer = true; // o motor decide só depois de processar a leitura inteira (fase + lances)
   }
 
   empurrar(ev) {
@@ -121,7 +122,7 @@ export class SessaoReal {
     this.melhor = null;
     this.leituraOk = true; // vira false quando a leitura da sala falha (trava de lance)
     this.desconhecido = false; // DESCONHECIDO: leitura incompleta/ambígua; motor pausado, nenhum lance
-    this.disputaPendente = false; // motor criado mas só começa quando a leitura fechar
+    this.pausaOperador = false; // pausado pelo operador (PARAR TUDO): a volta da leitura não retoma
     this.lancesVistos = new Set(); // não repete no feed o que já apareceu antes de uma reconexão
     adaptador.aoCurar = (campo, de, para) => this.avisar('alerta', { texto: `O portal mudou a tela (${campo}). O robô achou o elemento por outro caminho: ${para}.` });
   }
@@ -180,8 +181,8 @@ export class SessaoReal {
       if (inicial?.leituraIncompleta) this.entrarDesconhecido(inicial.motivoLeitura, inicial.textoBruto);
       this.pararLeitura = adaptador.watchBids((ev) => this.aoEvento(ev));
       if (this.disputa && inicial?.intervaloMinimo) this.aplicarIntervalo(inicial.intervaloMinimo);
-      if (this.disputa && !this.desconhecido) this.disputa.iniciar().catch((e) => this.falhar(e));
-      else if (this.disputa) this.disputaPendente = true;
+      // Leitura inicial incompleta: o motor começa PAUSADO (lê a fila, não decide).
+      if (this.disputa) this.disputa.iniciar({ pausado: this.desconhecido }).catch((e) => this.falhar(e));
     } catch (e) {
       await this.falhar(e);
     }
@@ -194,7 +195,7 @@ export class SessaoReal {
   entrarDesconhecido(motivo, textoBruto = null) {
     if (this.desconhecido) return;
     this.desconhecido = true;
-    this.disputa?.pausar();
+    this.disputa?.pausar(); // não muda pausaOperador: esta pausa é do robô
     this.atualizarItem({ bid_status: 'paused' }).catch(() => {});
     void this.avisar('alerta', { texto: `DESCONHECIDO: leitura da sala incompleta (${motivo || 'sem detalhe'})${textoBruto ? ` · lido: ${textoBruto}` : ''}. Robô PAUSADO: nenhum lance até a sala ser lida por inteiro.` });
   }
@@ -204,8 +205,9 @@ export class SessaoReal {
     if (!this.desconhecido) return;
     this.desconhecido = false;
     void this.avisar('status', { texto: `Leitura da sala completa de novo${textoBruto ? ` (${textoBruto})` : ''}: o robô volta a decidir.` });
-    if (!this.disputa || this.encerrada) return;
-    if (this.disputaPendente) { this.disputaPendente = false; this.disputa.iniciar().catch((e) => this.falhar(e)); } else this.disputa.retomar().catch((e) => this.falhar(e));
+    if (!this.disputa || this.encerrada || this.pausaOperador) return;
+    // Pela fila: os lances desta mesma leitura entram antes da decisão.
+    this.sala?.empurrar({ tipo: 'retomar', valido: () => !this.desconhecido && !this.pausaOperador && !this.encerrada });
   }
 
   /** O portal exige um intervalo mínimo entre lances: o passo do robô nunca fica abaixo dele. */
@@ -357,12 +359,18 @@ export class SessaoReal {
   }
 
   pausar() {
+    this.pausaOperador = true;
     this.disputa?.pausar();
     // PARAR TUDO: comandos de lance ainda não entregues ao PC são cancelados na hora.
     this.adaptador.cancelarComandos?.('Robô pausado (PARAR TUDO): lance cancelado antes de sair.');
     return this.atualizarSessao({ status: 'pausado' });
   }
-  async retomar() { await this.atualizarSessao({ status: 'conectado' }); await this.disputa?.retomar(); }
+  async retomar() {
+    this.pausaOperador = false;
+    await this.atualizarSessao({ status: 'conectado' });
+    if (this.desconhecido) { await this.avisar('alerta', { texto: 'Retomado pelo operador, mas a leitura da sala está incompleta (DESCONHECIDO): o robô volta a decidir quando a sala for lida por inteiro.' }); return; }
+    await this.disputa?.retomar();
+  }
   /** Alerta preditivo: vai para o feed (tela) e, se a pessoa pediu, por e-mail. */
   tratarPrevisao({ alerta }) {
     if (!alerta || this.encerrada) return;

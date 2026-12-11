@@ -77,10 +77,11 @@ export function criarDiferenciador(callback) {
     if (sala.leituraIncompleta === true && incompleta !== true) {
       incompleta = true;
       callback({ tipo: 'desconhecido', motivo: sala.motivoLeitura || 'leitura incompleta', textoBruto: sala.textoBruto ?? null });
-    } else if (sala.leituraIncompleta === false && incompleta === true) {
-      incompleta = false;
-      callback({ tipo: 'leitura_ok', textoBruto: sala.textoBruto ?? null });
-    } else if (sala.leituraIncompleta === false) incompleta = false;
+    }
+    // A volta da leitura completa é avisada no FIM (depois de fase e lances desta leitura),
+    // para o motor retomar já com a praça atual.
+    const voltou = sala.leituraIncompleta === false && incompleta === true;
+    if (sala.leituraIncompleta === false) incompleta = false;
     if (sala.fase && sala.fase !== fase) {
       fase = sala.fase;
       fimEm = sala.fimEm ?? fimEm;
@@ -102,6 +103,7 @@ export function criarDiferenciador(callback) {
       if (!primeira) callback({ tipo: 'mensagem', ...m });
     }
     primeira = false;
+    if (voltou) callback({ tipo: 'leitura_ok', textoBruto: sala.textoBruto ?? null });
   };
 }
 

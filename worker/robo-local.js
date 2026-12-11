@@ -305,6 +305,16 @@ async function principal() {
   if (!chave) throw new Error('Sem a chave não dá para começar. Copie a chave no LicitaHub.');
   if (chave.startsWith('pr_')) return modoProposta(chave);
   if (chave === 'manter') return manterLogado();
+  if (chave === 'ensaio') {
+    // Ensaio de SOMBRA: sala simulada, sem rede, sem portal, sem Chrome.
+    const { ensaioSombra } = await import('./ensaio-sombra.js');
+    dizer('ENSAIO de SOMBRA (sala simulada, nada sai deste PC)...');
+    const r = await ensaioSombra({ dizer });
+    dizer(`Resultado: ${JSON.stringify(r)}`);
+    if (!r.passou) throw new Error('Ensaio de SOMBRA REPROVADO.');
+    dizer('Ensaio de SOMBRA APROVADO: leu, decidiu, registrou e não enviou nada.');
+    return;
+  }
   // Sem sessão conectada agora (503): espera alguém conectar o item na tela, em vez de fechar.
   let info;
   for (;;) {
@@ -375,7 +385,7 @@ async function principal() {
       // SOMBRA: guarda capturas sanitizadas da sala (fixture real da fase aberta).
       if (!lances && deveCapturar(ultimaCaptura, sala)) {
         ultimaCaptura = { em: Date.now(), fase: sala.fase ?? null, incompleta: !!sala.leituraIncompleta };
-        const salvo = await naVez(() => capturarSala(pagina, { linhaItem: adaptador.sel.sala.linhaItem, item: info.lote, fase: sala.fase, pasta: PASTA_CAPTURAS })).catch(() => null);
+        const salvo = await naVez(() => capturarSala(pagina, { linhaItem: adaptador.sel.sala.linhaItem, item: info.lote, fase: sala.fase, pasta: PASTA_CAPTURAS, imagem: !!info.captura_imagem })).catch(() => null);
         if (salvo) dizer(`Captura da sala salva (sem dados pessoais): ${salvo}.html`);
       }
       if (avisouSemSessao) { dizer('Sessão encontrada: seguindo na sala.'); avisouSemSessao = false; }

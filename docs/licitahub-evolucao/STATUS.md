@@ -32,7 +32,19 @@ Diagnóstico: [diagnostico-lances/RELATORIO.md](diagnostico-lances/RELATORIO.md)
 - **Capturas.** `worker/captura-sala.js`: em SOMBRA, o robô do PC salva em `%LOCALAPPDATA%\LicitaHub\capturas` o HTML sanitizado dos itens e a imagem do item alvo (1ª leitura, mudança de fase, leitura incompleta, a cada 60 s; máx. 400 arquivos). `capturas/` está no .gitignore.
 - **Robô do PC 1.4.0** (mínima continua 1.3.0). Para valer, é preciso gerar o exe novo e subir o zip.
 
-**Rollback:** `git revert` do commit da Etapa 0.5. Não houve migração de banco.
+**Ajustes de 11/12 (depois da revisão):**
+- **Imagem da captura desligada por padrão.** Só o HTML sanitizado é salvo. A opção "Captura completa (inclui imagem): só neste pregão" fica na janela Conectar, exige confirmação e funciona só em SOMBRA. As capturas nunca saem do PC.
+- **Robô do PC < 1.4.0:** a tela recebe o aviso "DESATUALIZADO: só SOMBRA", e sessão de lances com esse robô é recusada (426).
+- **Ensaio offline:** `LicitaHub-Robo.exe ensaio` (`worker/ensaio-sombra.js`) roda a sala simulada pelo caminho real em SOMBRA, sem rede e sem portal. O exe 1.4.0 foi aprovado: 0 comandos de lance, 3 decisões registradas e DESCONHECIDO na leitura incompleta.
+- **Correção achada no ensaio:** o motor decide só depois de processar a leitura inteira (`coalescer`). A volta de DESCONHECIDO retoma pela fila e nunca decide antes dos lances da mesma leitura; antes disso, o caso "item não achado" podia virar lance no teto. Uma pausa do operador (PARAR TUDO) não é desfeita pela volta da leitura.
+
+**Robô do PC no Storage (bucket `downloads`):**
+- `LicitaHub-Robo-1.4.0.zip`: atual. O link do site e do protocolo apontam para ele.
+- `LicitaHub-Robo-Windows.zip`: versão 1.3.x, **mantida para rollback** e não sobrescrita.
+- **Voltar para a 1.3.x:** trocar o link em `worker/robo-local-protocolo.js` (LINK_DOWNLOAD), `site/js/robo-real.js` e `site/js/modulos/propostas.js` de `LicitaHub-Robo-1.4.0.zip` para `LicitaHub-Robo-Windows.zip`. Com o robô 1.3.x, só SOMBRA.
+- Uploads novos são sempre versionados e sem `x-upsert`.
+
+**Rollback do código:** `git revert` dos commits da Etapa 0.5. Não houve migração de banco.
 
 ## Mapeamento do projeto
 

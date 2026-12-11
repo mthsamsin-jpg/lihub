@@ -685,7 +685,7 @@ LH.vistas = LH.vistas || {};
        * o que ficou nos campos e confirma digitando o número; 4) só então o robô salva.
        */
       const enviarComprasLocal = () => {
-        const DOWNLOAD = 'https://lstyjthunravkwdszbwi.supabase.co/storage/v1/object/public/downloads/LicitaHub-Robo-Windows.zip';
+        const DOWNLOAD = 'https://lstyjthunravkwdszbwi.supabase.co/storage/v1/object/public/downloads/LicitaHub-Robo-1.4.0.zip';
         const E = LH.dominio?.envioPortal;
         let relogio = null;
         const parar = () => { clearInterval(relogio); relogio = null; };

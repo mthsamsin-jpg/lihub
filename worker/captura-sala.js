@@ -1,5 +1,7 @@
 // Capturas sanitizadas da sala (Etapa 0.5): no modo SOMBRA o robô do PC guarda, na pasta
-// %LOCALAPPDATA%\LicitaHub\capturas, o HTML dos itens da disputa e a imagem do item alvo.
+// %LOCALAPPDATA%\LicitaHub\capturas, o HTML sanitizado dos itens da disputa (e a imagem do item
+// alvo SÓ com "captura completa" ligada pela pessoa no pregão). As capturas NUNCA saem do PC:
+// nada daqui é enviado ao servidor, ao Storage, ao GitHub nem à telemetria.
 // Serve para montar o fixture REAL da fase aberta do Compras.gov.br (lacuna da C2).
 //
 // Segurança: só o bloco dos itens (nunca a página inteira, cabeçalho ou cookies). Antes de
@@ -46,7 +48,7 @@ export function nomeCaptura(agora, fase, item) {
  * Captura o bloco dos itens (HTML sanitizado) e a imagem do item alvo.
  * @returns {Promise<string|null>} caminho base salvo, ou null se nada foi salvo
  */
-export async function capturarSala(pagina, { linhaItem, item, fase, pasta, agora = Date.now() }) {
+export async function capturarSala(pagina, { linhaItem, item, fase, pasta, imagem = false, agora = Date.now() }) {
   mkdirSync(pasta, { recursive: true });
   if (readdirSync(pasta).length >= MAX_CAPTURAS * 2) return null;
   const blocos = await pagina.evaluate((sel) => [...document.querySelectorAll(sel)].map((el) => el.outerHTML), linhaItem).catch(() => []);
@@ -54,7 +56,9 @@ export async function capturarSala(pagina, { linhaItem, item, fase, pasta, agora
   const base = join(pasta, nomeCaptura(agora, fase, item));
   const html = `<!doctype html><meta charset="utf-8"><!-- Captura sanitizada LicitaHub (${new Date(agora).toISOString()}), fase ${fase ?? '?'}, item ${item ?? '?'} -->\n${blocos.map(sanitizarHtml).join('\n')}`;
   writeFileSync(`${base}.html`, html, 'utf8');
-  // Imagem só da linha do item alvo (não da página: o cabeçalho mostra nome e CPF).
+  // Imagem: DESLIGADA por padrão (não dá para mascarar). Só com "captura completa" ligada
+  // pela pessoa neste pregão, e só da linha do item alvo (nunca da página inteira).
+  if (!imagem) return base;
   const linhas = pagina.locator(linhaItem);
   const n = await linhas.count().catch(() => 0);
   for (let i = 0; i < n; i += 1) {

@@ -261,10 +261,17 @@
       }
     }
 
-    async iniciar() {
+    /**
+     * @param {{ pausado?: boolean }} [op] pausado: começa a ler a sala SEM decidir (leitura
+     *   ainda incompleta); só decide depois de um evento { tipo: 'retomar' } na fila da sala.
+     */
+    async iniciar({ pausado = false } = {}) {
       if (this.status === STATUS.ATIVO) return;
-      this.mudarStatus(STATUS.ATIVO);
-      await this.serial();
+      if (pausado) this.mudarStatus(STATUS.PAUSADO);
+      else {
+        this.mudarStatus(STATUS.ATIVO);
+        await this.serial();
+      }
       if (this.rodando) return;
       this.rodando = true;
       try {
@@ -278,6 +285,11 @@
             break;
           }
           if (ev.tipo === 'mensagem') { this.eventos.aoMensagem?.(ev); continue; }
+          if (ev.tipo === 'retomar') {
+            // Retomada pela fila: só decide depois dos eventos que chegaram antes (praça atual).
+            if (this.status === STATUS.PAUSADO && (!ev.valido || ev.valido())) { this.mudarStatus(STATUS.ATIVO); await this.avaliarQuandoCompleto(); }
+            continue;
+          }
           if (ev.tipo === 'tempo') {
             // Cronômetro mudou (prorrogação, ajuste do pregoeiro): reprograma o sniper.
             this.fimEm = ev.fimEm ?? null;
@@ -289,7 +301,7 @@
             if (ev.fimEm != null) this.fimEm = ev.fimEm;
             if (!ehFaseDeLance(ev.fase)) this.desarmarSniper();
             this.eventos.aoFase?.(ev.fase, ev);
-            if (ehFaseDeLance(ev.fase)) await this.serial();
+            if (ehFaseDeLance(ev.fase)) await this.avaliarQuandoCompleto();
             continue;
           }
           if (ev.tipo === 'lance') {
@@ -301,13 +313,24 @@
             }
             this.registrarConcorrente(ev.autor, ev.valor, ev.porte);
             this.eventos.aoConcorrente?.(ev.valor, ev.autor, ev.porte);
-            await this.serial();
+            await this.avaliarQuandoCompleto();
           }
         }
       } finally {
         this.rodando = false;
         this.desarmarSniper();
       }
+    }
+
+    /**
+     * Decide só com a leitura inteira processada: se ainda há eventos da MESMA leitura na fila
+     * (ex.: "fase" seguida do lance novo), espera o último. Sem isso o motor decidia com a praça
+     * velha (ensaio de 11/12: "daria 15,75" com o melhor já em 15,50). Só na sala real
+     * (coalescer = true); o simulador e os roteiros de teste decidem a cada evento, como antes.
+     */
+    async avaliarQuandoCompleto() {
+      if (this.sala?.coalescer && this.sala.fila?.length) return;
+      await this.serial();
     }
 
     pausar() { this.desarmarSniper(); if (this.status === STATUS.ATIVO) this.mudarStatus(STATUS.PAUSADO); }

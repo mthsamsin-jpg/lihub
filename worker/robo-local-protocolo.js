@@ -8,7 +8,10 @@
 
 export const VERSAO_ROBO_LOCAL = '1.4.0';
 export const VERSAO_MINIMA = '1.3.0';
-export const LINK_DOWNLOAD = 'https://lstyjthunravkwdszbwi.supabase.co/storage/v1/object/public/downloads/LicitaHub-Robo-Windows.zip';
+// Lances (assistido/automático) exigem o robô que confere a leitura da sala (Etapa 0.5).
+export const VERSAO_MINIMA_LANCES = '1.4.0';
+// Zip versionado (o da 1.3.x, LicitaHub-Robo-Windows.zip, fica no Storage para rollback).
+export const LINK_DOWNLOAD = 'https://lstyjthunravkwdszbwi.supabase.co/storage/v1/object/public/downloads/LicitaHub-Robo-1.4.0.zip';
 
 const partes = (v) => String(v || '0').split('.').map((n) => Number(n) || 0);
 export function versaoAtende(v, minima = VERSAO_MINIMA) {
@@ -20,6 +23,13 @@ export function versaoAtende(v, minima = VERSAO_MINIMA) {
 export function conferirVersao(v) {
   if (!versaoAtende(v)) {
     throw Object.assign(new Error(`Este LicitaHub Robô está desatualizado (versão ${v || 'antiga'}). Baixe a versão nova em ${LINK_DOWNLOAD}`), { status: 426, codigo: 'robo_desatualizado' });
+  }
+}
+
+/** Sessão de lances com robô do PC antigo: recusa (426). SOMBRA continua aceita. */
+export function conferirVersaoLances(v) {
+  if (!versaoAtende(v, VERSAO_MINIMA_LANCES)) {
+    throw Object.assign(new Error(`Este LicitaHub Robô (versão ${v || 'antiga'}) é anterior à ${VERSAO_MINIMA_LANCES} e não confere a leitura da sala: só pode ser usado em SOMBRA. Para lances, baixe a versão nova em ${LINK_DOWNLOAD}`), { status: 426, codigo: 'robo_desatualizado' });
   }
 }
 
