@@ -20,6 +20,8 @@ import { conferirVersao, conferirVersaoLances, reivindicar } from '../../worker/
 import { automaticoLiberado } from '../../worker/leitura-confiavel.js';
 import { manualV3Servidor } from '../../worker/lance-regras.js';
 import { pareamentoLigado } from '../../worker/pareamento.js';
+import { streamSSE } from 'hono/streaming';
+const pushLigado = (env = process.env) => env.ROBO_PUSH === '1';
 
 const PORTAIS = ['comprasnet', 'licitacoes-e', 'bbmnet', 'bnc', 'pcp', 'bll', 'licitanet', 'licitar', 'licitamais', 'comprasbr', 'petronect', 'outros'];
 const MAX_PFX = 64 * 1024;
@@ -245,8 +247,9 @@ export function ligarModoReal(app, { admin, cofre, gerenciador, navegadorDisponi
   });
   app.get('/api/robo-local/sessao', (c) => {
     try {
-      const { sessao } = ponte(c);
+      const { sessao, adaptador } = ponte(c);
       return c.json({
+        disputa_em: adaptador.disputaEm ?? null, // 5a: o PC tenta a sala a cada 5 s a partir de T-2 min
         sessao_id: sessao.id, portal: sessao.portal, pregao: sessao.pregao_ref, lote: sessao.lote_ref, modo: sessao.modo,
         captura_imagem: !!sessao.captura_imagem, // só o PC usa; a captura nunca sai do PC
         id_compra: sessao.portal === 'comprasnet' ? idCompraComprasnet(sessao.pregao_ref) : null, // a extensão abre a sala por ele
@@ -267,6 +270,23 @@ export function ligarModoReal(app, { admin, cofre, gerenciador, navegadorDisponi
       const { adaptador } = ponte(c);
       const comando = await adaptador.proximoComando(Math.min(20_000, Math.max(0, Number(c.req.query('espera')) || 20_000)));
       return c.json({ comando });
+    } catch (e) { return responderErro(c, e); }
+  });
+  // 5b (ROBO_PUSH=1): os comandos de lance chegam por SSE numa conexão só (sem nova requisição por
+  // comando). Mesma fila e mesmas travas do long-poll (proximoComando). Sem a flag: 404 -> o PC usa o polling.
+  app.get('/api/robo-local/comandos/stream', async (c) => {
+    try {
+      if (!pushLigado()) return c.json({ erro: 'Canal push desligado.' }, 404);
+      const { adaptador } = ponte(c);
+      return streamSSE(c, async (stream) => {
+        let aberto = true;
+        stream.onAbort(() => { aberto = false; });
+        while (aberto) {
+          const comando = await adaptador.proximoComando(15_000);
+          if (!aberto) { if (comando) adaptador.resultadoComando({ id: comando.id, ok: false, erro: 'canal push fechou antes da entrega' }); break; }
+          await stream.writeSSE(comando ? { event: 'comando', data: JSON.stringify(comando) } : { event: 'ping', data: '{}' });
+        }
+      });
     } catch (e) { return responderErro(c, e); }
   });
   app.post('/api/robo-local/comando', async (c) => {

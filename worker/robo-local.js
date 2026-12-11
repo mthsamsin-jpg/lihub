@@ -17,7 +17,7 @@ import { createInterface } from 'node:readline';
 import { ComprasnetAdapter } from './adaptadores/ComprasnetAdapter.js';
 import { capturarSala, INTERVALO_CAPTURA_MS } from './captura-sala.js';
 import { LINK_DOWNLOAD, VERSAO_ROBO_LOCAL } from './robo-local-protocolo.js';
-import { criarLimitadorManual, esperaReentradaMs } from './lance-regras.js';
+import { criarLimitadorManual, esperaReentradaMs, pertoDaAbertura } from './lance-regras.js';
 import { formatoCodigo } from './pareamento.js';
 
 const URL_BASE = (process.env.LICITAHUB_URL || 'https://usolicitahub.com.br').replace(/\/$/, '');
@@ -353,6 +353,33 @@ export async function lanceEmergencia(args, { chromium: cr = null, perguntarFn =
   } finally { await nav.close().catch(() => {}); } // só desconecta; o Chrome do robô continua aberto
 }
 
+/**
+ * 5b: lê o canal SSE de comandos e chama tratar(comando) para cada um, em ordem.
+ * Devolve (ou lança) quando o canal cai; o chamador volta para o polling.
+ */
+export async function ouvirComandosPush(chave, tratar, vivo = () => true, chamar = fetch, base = URL_BASE) {
+  const r = await chamar(`${base}/api/robo-local/comandos/stream`, { headers: { 'x-robo-local': chave, 'x-robo-versao': VERSAO_ROBO_LOCAL, 'x-robo-instancia': INSTANCIA, accept: 'text/event-stream' } });
+  if (!r.ok || !r.body) return `indisponível (HTTP ${r.status})`;
+  const leitor = r.body.getReader();
+  const dec = new TextDecoder();
+  let buf = '';
+  try {
+  while (vivo()) {
+    const { value, done } = await Promise.race([leitor.read(), new Promise((_, f) => { setTimeout(() => f(new Error('sem sinal há 40 s')), 40_000); })]);
+    if (done) return 'servidor fechou o canal';
+    buf += dec.decode(value, { stream: true });
+    let i;
+    while ((i = buf.indexOf('\n\n')) >= 0) {
+      const bloco = buf.slice(0, i); buf = buf.slice(i + 2);
+      const evento = /^event: ?(.*)$/m.exec(bloco)?.[1];
+      const dados = /^data: ?(.*)$/m.exec(bloco)?.[1];
+      if (evento === 'comando' && dados) await tratar(JSON.parse(dados));
+    }
+  }
+  return 'parado';
+  } finally { await leitor.cancel().catch(() => {}); }
+}
+
 /** Etapa G: troca o código curto pela chave da sessão (a chave nunca aparece na tela). */
 export async function trocarCodigoPorChave(codigo, chamar = fetch) {
   const r = await chamar(`${URL_BASE}/api/robo-local/parear`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-robo-versao': VERSAO_ROBO_LOCAL }, body: JSON.stringify({ codigo: String(codigo).toUpperCase().replace(/[\s-]/g, '') }), signal: AbortSignal.timeout(30_000) });
@@ -433,8 +460,26 @@ async function principal() {
   let ultimaCaptura = null;
   const fencing = { maior: 0 }; // Etapa 5: maior token de comando já visto neste robô
   if (lances) {
+    const tratar = async (comando) => {
+        const recebido = Date.now();
+        const r = await naVez(() => executarLance(adaptador, comando, { naSala, recebido, fencing }));
+        const tempos = adaptador.ultimosTempos ? ` [tempos ms: ${Object.entries(adaptador.ultimosTempos).map(([k, v]) => `${k}=${v}`).join(' ')}; fila=${Date.now() - recebido - (adaptador.ultimosTempos.total || 0)}]` : '';
+        dizer((r.ok ? `Lance de R$ ${reaisTexto(comando.valor)} enviado.` : `Lance de R$ ${reaisTexto(comando.valor)} NÃO enviado: ${r.erro}`) + tempos);
+        registrar(`pregão ${info.pregao} item ${comando.item ?? '-'}: lance R$ ${reaisTexto(comando.valor)} ${r.ok ? 'ENVIADO' : `não enviado (${r.erro})`}`);
+        await api(chave, '/api/robo-local/comando', { id: comando.id, ok: r.ok, erro: r.erro || null }).catch(() => {});
+    };
     (async () => {
+      // 5b (LANCE_PUSH=1 no PC + ROBO_PUSH=1 no servidor): canal SSE; se cair ou estiver desligado,
+      // volta sozinho para o polling por 60 s e tenta o canal de novo.
+      const push = process.env.LANCE_PUSH === '1';
+      let pushDe = 0;
       while (ativo) {
+        if (push && Date.now() >= pushDe) {
+          const motivo = await ouvirComandosPush(chave, tratar, () => ativo).catch((e) => e.message);
+          if (!ativo) break;
+          dizer(`Canal push: ${motivo || 'fechou'}. Usando o polling por 60 s.`);
+          pushDe = Date.now() + 60_000;
+        }
         let comando = null;
         try {
           ({ comando } = await api(chave, '/api/robo-local/comando?espera=20000'));
@@ -443,13 +488,7 @@ async function principal() {
           await esperar(2_000);
           continue;
         }
-        if (!comando) continue;
-        const recebido = Date.now();
-        const r = await naVez(() => executarLance(adaptador, comando, { naSala, recebido, fencing }));
-        const tempos = adaptador.ultimosTempos ? ` [tempos ms: ${Object.entries(adaptador.ultimosTempos).map(([k, v]) => `${k}=${v}`).join(' ')}; fila=${Date.now() - recebido - (adaptador.ultimosTempos.total || 0)}]` : '';
-        dizer((r.ok ? `Lance de R$ ${reaisTexto(comando.valor)} enviado.` : `Lance de R$ ${reaisTexto(comando.valor)} NÃO enviado: ${r.erro}`) + tempos);
-        registrar(`pregão ${info.pregao} item ${comando.item ?? '-'}: lance R$ ${reaisTexto(comando.valor)} ${r.ok ? 'ENVIADO' : `não enviado (${r.erro})`}`);
-        await api(chave, '/api/robo-local/comando', { id: comando.id, ok: r.ok, erro: r.erro || null }).catch(() => {});
+        if (comando) await tratar(comando);
       }
     })();
   }
@@ -492,8 +531,9 @@ async function principal() {
       // LANCE_MANUAL_V3: volta em 5–10 s (jitter, máx. 10/min) em vez de 60 s (83/2026: ~60 s fora após um toast).
       const v3 = process.env.LANCE_MANUAL_V3 === '1';
       if (v3) { reentradas.push(Date.now()); falhasSeguidas += 1; }
-      const espera = e.codigo === 'login' ? 0 : v3 ? esperaReentradaMs(falhasSeguidas, { recentes: reentradas }) : ESPERA_SALA_MS;
-      dizer(`Aviso: ${e.message}${espera ? ` Tentando de novo em ${espera / 1000} s.` : ''}`);
+      const perto = v3 && pertoDaAbertura(info.disputa_em);
+      const espera = e.codigo === 'login' ? 0 : v3 ? esperaReentradaMs(falhasSeguidas, { recentes: reentradas, perto }) : ESPERA_SALA_MS;
+      dizer(perto ? `⏳ aguardando sala abrir (${e.message}) — nova tentativa em ${espera / 1000} s.` : `Aviso: ${e.message}${espera ? ` Tentando de novo em ${espera / 1000} s.` : ''}`);
       // Sala ainda fechada (antes do horário) ou fora do ar: avisa o LicitaHub a cada 15 s que o
       // robô segue vivo e esperando, para a sessão não cair por silêncio (queda de 08/12/2026).
       const sinal = () => api(chave, '/api/robo-local/leitura', paraLeitura(null, e.message, Date.now(), e.codigo === 'login' ? 'sem_login' : 'logado')).catch(() => {});
