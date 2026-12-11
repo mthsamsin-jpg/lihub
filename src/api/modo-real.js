@@ -19,6 +19,7 @@ import { idCompraComprasnet } from '../../worker/adaptadores/ComprasnetAdapter.j
 import { conferirVersao, conferirVersaoLances, reivindicar } from '../../worker/robo-local-protocolo.js';
 import { automaticoLiberado } from '../../worker/leitura-confiavel.js';
 import { manualV3Servidor } from '../../worker/lance-regras.js';
+import { pareamentoLigado } from '../../worker/pareamento.js';
 
 const PORTAIS = ['comprasnet', 'licitacoes-e', 'bbmnet', 'bnc', 'pcp', 'bll', 'licitanet', 'licitar', 'licitamais', 'comprasbr', 'petronect', 'outros'];
 const MAX_PFX = 64 * 1024;
@@ -88,6 +89,7 @@ export function ligarModoReal(app, { admin, cofre, gerenciador, navegadorDisponi
     cofre: !!cofre,
     navegador: await navegadorDisponivel(),
     lanceManualV3: manualV3Servidor(),
+    pareamento: pareamentoLigado(),
     ...(gerenciador ? gerenciador.situacao() : { ativas: 0, maxSessoes: 0, portais: {} }),
   }));
 
@@ -208,6 +210,16 @@ export function ligarModoReal(app, { admin, cofre, gerenciador, navegadorDisponi
     } catch (e) { return responderErro(c, e); }
   });
 
+  // Etapa G (ROBO_PAREAMENTO=1): código curto para o robô do PC, sem copiar a chave.
+  app.post('/api/robo/sessoes/:id/parear', async (c) => {
+    try {
+      if (!pareamentoLigado()) return c.json({ erro: 'Pareamento por código desligado.' }, 404);
+      exigirGerenciador();
+      const s = await sessaoDoMembro(c, c.req.param('id'));
+      return c.json(gerenciador.codigoPareamento(s.id));
+    } catch (e) { return responderErro(c, e); }
+  });
+
   // --- Robô local (autenticação própria: a chave da sessão, não o login do cliente) ---
   // Robô local: chave da sessão + versão mínima + UM programa por sessão (Parte 4).
   const comoErroModoReal = (fn) => { try { fn(); } catch (e) { throw new ErroModoReal(e.message, e.status || 400, e.codigo); } };
@@ -222,6 +234,15 @@ export function ligarModoReal(app, { admin, cofre, gerenciador, navegadorDisponi
     comoErroModoReal(() => reivindicar(p.adaptador, c.req.header('x-robo-instancia'), { silencioMs: p.adaptador.silencioMs }));
     return p;
   };
+  // Etapa G: o robô do PC troca o código (2 min, 1 uso) pela chave. Sem login: o código é a prova.
+  app.post('/api/robo-local/parear', async (c) => {
+    try {
+      if (!pareamentoLigado()) return c.json({ erro: 'Pareamento por código desligado.' }, 404);
+      exigirGerenciador();
+      const { codigo } = await lerJson(c, z.object({ codigo: z.string().min(6).max(12) }));
+      return c.json({ chave: gerenciador.trocarCodigo(codigo) });
+    } catch (e) { return responderErro(c, e); }
+  });
   app.get('/api/robo-local/sessao', (c) => {
     try {
       const { sessao } = ponte(c);

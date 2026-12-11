@@ -18,6 +18,7 @@ import { ComprasnetAdapter } from './adaptadores/ComprasnetAdapter.js';
 import { capturarSala, INTERVALO_CAPTURA_MS } from './captura-sala.js';
 import { LINK_DOWNLOAD, VERSAO_ROBO_LOCAL } from './robo-local-protocolo.js';
 import { criarLimitadorManual, esperaReentradaMs } from './lance-regras.js';
+import { formatoCodigo } from './pareamento.js';
 
 const URL_BASE = (process.env.LICITAHUB_URL || 'https://usolicitahub.com.br').replace(/\/$/, '');
 const PORTA = Number(process.env.CHROME_ROBO_PORTA || 9333);
@@ -352,10 +353,21 @@ export async function lanceEmergencia(args, { chromium: cr = null, perguntarFn =
   } finally { await nav.close().catch(() => {}); } // só desconecta; o Chrome do robô continua aberto
 }
 
+/** Etapa G: troca o código curto pela chave da sessão (a chave nunca aparece na tela). */
+export async function trocarCodigoPorChave(codigo, chamar = fetch) {
+  const r = await chamar(`${URL_BASE}/api/robo-local/parear`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-robo-versao': VERSAO_ROBO_LOCAL }, body: JSON.stringify({ codigo: String(codigo).toUpperCase().replace(/[\s-]/g, '') }), signal: AbortSignal.timeout(30_000) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || !j.chave) throw new Error(j.erro || `Código não aceito (HTTP ${r.status}). Gere outro na tela do LicitaHub.`);
+  dizer('Código aceito: robô pareado com a sessão.');
+  return j.chave;
+}
+
 async function principal() {
   console.log(`=== LicitaHub Robô · Compras.gov.br · versão ${VERSAO_ROBO_LOCAL}${process.env.LANCE_MANUAL_V2 === "1" ? " · LANCE_MANUAL_V2 ligado" : ""}${process.env.LANCE_MANUAL_V3 === "1" ? " · LANCE_MANUAL_V3 ligado" : ""} ===\n`);
   let chave = process.argv[2] || process.env.ROBO_LOCAL_CHAVE;
-  if (!chave) chave = await perguntar('Cole a chave do LicitaHub e aperte Enter: ');
+  if (!chave) chave = await perguntar('Digite o CÓDIGO de 6 letras da tela do LicitaHub (ou cole a chave) e aperte Enter: ');
+  // Etapa G: código curto (2 min, 1 uso) -> a chave vem direto do servidor, sem área de transferência.
+  if (formatoCodigo(chave)) chave = await trocarCodigoPorChave(chave);
   if (!chave) throw new Error('Sem a chave não dá para começar. Copie a chave no LicitaHub.');
   if (chave.startsWith('pr_')) return modoProposta(chave);
   if (chave === 'manter') return manterLogado();

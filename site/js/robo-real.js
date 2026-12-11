@@ -635,6 +635,9 @@ window.LH = window.LH || {};
       if (r?.ok) {
         LH.aviso(`Extensão LicitaHub Robô: abrindo a sala do pregão ${pedido.pregao} numa aba do Chrome. Se o gov.br pedir, entre nele.`, 'sucesso', 9000);
       } else {
+        // Etapa G (ROBO_PAREAMENTO no servidor): código curto no lugar de copiar/colar a chave.
+        const codigoPar = estadoCache?.pareamento ? await LH.nuvem.api(`/api/robo/sessoes/${sessao.id}/parear`, { metodo: 'POST' }).catch(() => null) : null;
+        if (estadoCache?.pareamento && extensao) LH.aviso('A extensão antiga "LicitaHub Robô" do Chrome está instalada e mostra "desatualizado": ela não é mais usada. Remova em chrome://extensions — o robô do PC (programa) faz tudo.', 'alerta', 12000);
         LH.modal({
           titulo: 'Acompanhar pelo seu computador',
           html: `${r && !r.ok ? `<p class="texto-perigo">A extensão respondeu: ${LH.esc(r.erro || 'erro')}</p>` : ''}
@@ -644,6 +647,7 @@ window.LH = window.LH || {};
               <li>O robô abre o <b>Chrome do robô</b>. Nele, entre no gov.br: CPF e senha, QR code do app gov.br ou <b>Seu certificado digital</b>.</li>
               <li>Pronto: o robô entra na sala sozinho e o status aparece aqui.</li>
             </ol>
+            ${codigoPar ? `<p><b>Código para o robô:</b> <span style="font-size:1.6em;letter-spacing:.2em;font-weight:700">${LH.esc(codigoPar.codigo)}</span> <span class="fraco">(vale 2 min, uma vez: digite no robô; não precisa copiar a chave)</span></p>` : ''}
             <p><b>Sua chave:</b></p>
             <pre class="robo-local__comando" style="white-space:pre-wrap;word-break:break-all;user-select:all">${LH.esc(sessao.chave_local)}</pre>
             <p class="fraco">Deixe o computador ligado e a janela do robô aberta durante a disputa. A chave só vale para esta sessão. ${pedido.modo === 'lances' ? 'Os lances são decididos aqui no LicitaHub (piso e teto conferidos também no seu PC) e saem pelo Chrome do robô.' : 'Só envia leituras da sala (nenhum lance).'}</p>

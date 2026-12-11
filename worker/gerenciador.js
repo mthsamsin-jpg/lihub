@@ -11,6 +11,7 @@ import { PonteLocalAdapter } from './adaptadores/PonteLocalAdapter.js';
 // Portais acompanhados pelo ROBÔ LOCAL (o login do gov.br barra o servidor com captcha).
 export const PORTAIS_ROBO_LOCAL = Object.freeze(['comprasnet']);
 import { canaisDoAmbiente, criarNotificador } from './notificacoes.js';
+import { criarPareamento } from './pareamento.js';
 import { cautelaInicial, classificarFalhaLogin, conferirFornecedor, podeConectar, snapshotFornecedor } from './fases.js';
 
 export class ErroModoReal extends Error {
@@ -105,6 +106,7 @@ export function criarGerenciador({
 }) {
   const ativas = new Map(); // sessao_id -> SessaoReal
   const locais = new Map(); // sessao_id -> { chave, adaptador }: ponte com o robô local
+  const pareamento = criarPareamento(); // Etapa G: códigos curtos (2 min, 1 uso)
   // Chave do robô local que SOBREVIVE a reconexões E a reinícios do servidor: o segredo é calculado
   // (HMAC de usuário + item com a chave do servidor), não sorteado. Uma sessão nova do mesmo item tem
   // o mesmo segredo, então o programa já aberto segue sozinho (quedas de 08/12/2026, Ceará 568/2026).
@@ -277,7 +279,7 @@ export function criarGerenciador({
       const chaveLocal = local ? `${sessao.id}.${segredo}` : null;
       if (local) locais.set(sessao.id, { chave: chaveLocal, adaptador, segredo });
       const fim = s.encerrar.bind(s);
-      s.encerrar = async (...args) => { try { await fim(...args); } finally { ativas.delete(sessao.id); locais.delete(sessao.id); } };
+      s.encerrar = async (...args) => { try { await fim(...args); } finally { ativas.delete(sessao.id); locais.delete(sessao.id); pareamento.revogarSessao(sessao.id); } };
       s.iniciar(); // segue em segundo plano; o andamento chega pela tabela robo_sessoes
       return local ? { ...sessao, chave_local: chaveLocal } : sessao;
     },
@@ -319,6 +321,20 @@ export function criarGerenciador({
     },
 
     marcarSituacao,
+
+    /** Etapa G: código curto (2 min, 1 uso) para o robô do PC buscar a chave desta sessão. */
+    codigoPareamento(sessaoId) {
+      if (!locais.get(sessaoId) || !ativas.get(sessaoId)) throw new ErroModoReal('Esta sessão não está aberta para o robô do PC.', 404, 'sem_sessao');
+      return pareamento.gerar(sessaoId);
+    },
+    /** Robô do PC: troca o código pela chave (só sessão viva). */
+    trocarCodigo(codigo) {
+      const r = pareamento.trocar(codigo);
+      if (r?.erro === 'limite') throw new ErroModoReal('Muitas tentativas de código. Espere 1 minuto.', 429, 'limite');
+      const chave = r && ativas.get(r.sessaoId) ? locais.get(r.sessaoId)?.chave : null;
+      if (!chave) throw new ErroModoReal('Código inválido ou vencido (vale 2 min, uma vez). Gere outro na tela do LicitaHub.', 401, 'codigo');
+      return chave;
+    },
 
     /** Robô local: a chave vale para qual sessão? Devolve { sessao, adaptador } ou lança 401. */
     pontePorChave(chave) {
