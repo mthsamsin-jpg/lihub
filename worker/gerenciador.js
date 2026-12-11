@@ -3,6 +3,7 @@
 // portal e liga tudo. As escritas usam o cliente admin (service role): as
 // tabelas do modo real não aceitam escrita vinda do navegador.
 import { criarAdaptador, situacaoDosPortais } from './adaptadores/index.js';
+import { criarTelemetria, modoTelemetria } from './telemetria.js';
 import { SessaoReal } from './sessao.js';
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { PonteLocalAdapter } from './adaptadores/PonteLocalAdapter.js';
@@ -204,8 +205,17 @@ export function criarGerenciador({
       const base = { sessao_id: sessao.id, organizacao_id: item.organizacaoId, robo_item_id: item.id };
       sessao.confirmar_cada_lance = modo === 'lances' && confirmarCada; // só em memória
       sessao.captura_imagem = !!capturaImagem && modo !== 'lances'; // só em memória; só SOMBRA, só esta sessão
+      // Telemetria (Etapa 1): robo_eventos, sanitizada; ROBO_TELEMETRIA=0 desliga.
+      const telemetria = criarTelemetria({
+        ligada: process.env.ROBO_TELEMETRIA !== '0', log,
+        inserir: (linhas) => falhaBanco(admin.from('robo_eventos').insert(linhas), 'Falha ao gravar a telemetria'),
+        base: {
+          organizacao_id: item.organizacaoId, sessao_id: sessao.id, robo_item_id: item.id, portal: item.plataforma,
+          pregao: pregao, item: lote, modo: modoTelemetria(sessao), flags: { origem, telemetria: true },
+        },
+      });
       const s = new SessaoReal({
-        sessao, item, adaptador, log, fornecedor,
+        sessao, item, adaptador, log, fornecedor, telemetria,
         gravar: (ev) => falhaBanco(admin.from('auction_live_bids').insert({
           ...base, tipo: ev.tipo, autor: ev.autor ?? null, porte: ev.porte ?? null, valor: ev.valor ?? null, fase: ev.fase ?? null, texto: ev.texto ?? null,
         }), 'Falha ao gravar o evento'),

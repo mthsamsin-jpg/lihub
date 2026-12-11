@@ -788,6 +788,22 @@ window.LH = window.LH || {};
       if (error) throw erroBanco(error, 'Não consegui ler o histórico do robô');
       return (data || []).map((r) => ({ id: `db-${r.id}`, licitacaoId: r.disputa_ref || '', dataHora: r.criado_em, origem: r.origem, acao: r.acao, antes: r.antes, depois: r.depois }));
     },
+    /** Linha do tempo (Etapa 1): sessões reais recentes da organização (30 dias). */
+    async roboSessoesRecentes() {
+      const desde = new Date(Date.now() - 30 * 86400_000).toISOString();
+      const { data, error } = await db().from('robo_sessoes').select('id, robo_item_id, portal, pregao_ref, lote_ref, modo, status, erro, iniciado_em, encerrado_em')
+        .eq('organizacao_id', ctx().organizacao.id).gte('iniciado_em', desde).order('iniciado_em', { ascending: false }).limit(200);
+      if (error) throw erroBanco(error, 'Não consegui ler as sessões do robô');
+      return data || [];
+    },
+    /** Linha do tempo (Etapa 1): telemetria estruturada de uma sessão (robo_eventos, só leitura). */
+    async roboTelemetria(sessaoId) {
+      const { data, error } = await db().from('robo_eventos').select('id, ts, modo, estado_antes, estado_depois, fase_sala, texto_bruto_lido, valor_lido, confianca, regra_aplicada, decisao, motivo, valor_calculado, resposta_portal_bruta, categoria_recusa, latencia_ms, tentativa_n, versao_robo')
+        .eq('sessao_id', sessaoId).order('id', { ascending: true }).limit(5000);
+      if (error?.code === '42P01' || error?.code === 'PGRST205') return null; // tabela ainda não criada
+      if (error) throw erroBanco(error, 'Não consegui ler a linha do tempo do robô');
+      return data || [];
+    },
     /** Auditoria do modo real: eventos gravados pelo worker (lances, fases, mensagens, decisões). */
     async roboEventos(roboItemId) {
       const { data, error } = await db().from('auction_live_bids').select('tipo, autor, porte, valor, fase, texto, criado_em')

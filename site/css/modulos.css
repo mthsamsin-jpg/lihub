@@ -1686,3 +1686,8 @@ li.item--termo { box-shadow: inset 3px 0 0 #facc15; border-radius: 8px; }
 .robo-prevoo__ok span { color: var(--sucesso); }
 .robo-prevoo__falta span { color: var(--perigo); }
 .robo-prevoo__ao-conectar span { color: var(--alerta); }
+
+/* Linha do tempo da disputa (Etapa 1) */
+.robo-linha-tempo { font-size: .85rem; }
+.robo-linha-tempo td { vertical-align: top; }
+.robo-linha-tempo__metricas { margin: 8px 0; line-height: 1.6; }

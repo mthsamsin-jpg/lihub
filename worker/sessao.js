@@ -22,6 +22,9 @@
 import { Disputa, centavos } from '../src/robo/motor.js';
 import { MonitorPreditivo } from '../src/robo/analise.js';
 import { ErroAdaptador } from './adaptadores/base.js';
+import { TELEMETRIA_NULA } from './telemetria.js';
+
+const BLOQUEIOS = ['trava', 'leitura_falhando', 'reconciliando', 'parado', 'somente_monitorar'];
 
 /** Ponte entre o adaptador (que empurra eventos) e o motor (que puxa com proximoEvento). */
 export class SalaReal {
@@ -47,7 +50,16 @@ export class SalaReal {
 
   /** Um lance por vez na sala: o lance manual do operador e o do robô nunca saem juntos. */
   enviarLance(valor) {
-    const vez = (this.filaEnvio || Promise.resolve()).catch(() => {}).then(() => this.enviarAgora(valor));
+    const vez = (this.filaEnvio || Promise.resolve()).catch(() => {}).then(async () => {
+      const inicio = Date.now();
+      try {
+        await this.enviarAgora(valor);
+        this.aoTentativa?.({ valor, ok: true, latenciaMs: Date.now() - inicio });
+      } catch (e) {
+        this.aoTentativa?.({ valor, ok: false, erro: e, latenciaMs: Date.now() - inicio });
+        throw e;
+      }
+    });
     this.filaEnvio = vez;
     return vez;
   }
@@ -106,8 +118,10 @@ export class SessaoReal {
   constructor({
     sessao, item, adaptador, gravar, atualizarSessao, atualizarItem, log = console, maxReconexoes = 5, esperaBaseMs = 1000, esperar,
     historico = [], notificar = null, salvarFechamento = null, salvarPerfis = null, agora = () => Date.now(),
-    fornecedor = null,
+    fornecedor = null, telemetria = TELEMETRIA_NULA,
   }) {
+    this.telemetria = telemetria;
+    this.estado = 'CONECTANDO';
     Object.assign(this, { sessao, item, adaptador, gravar, atualizarSessao, atualizarItem, log, maxReconexoes, esperaBaseMs, notificar, salvarFechamento, salvarPerfis, fornecedor });
     this.preditivo = new MonitorPreditivo({
       teto: item.teto, piso: pisoComMargem(item), custo: item.custo ?? null, decremento: item.decremento ?? 0.01, historico, agora,
@@ -127,6 +141,20 @@ export class SessaoReal {
     adaptador.aoCurar = (campo, de, para) => this.avisar('alerta', { texto: `O portal mudou a tela (${campo}). O robô achou o elemento por outro caminho: ${para}.` });
   }
 
+  /** Telemetria (Etapa 1): uma linha por decisão/transição. Nunca lança. */
+  t(ev) {
+    try {
+      this.telemetria.registrar({ fase_sala: this.disputa?.fase ?? null, estado_antes: this.estado, estado_depois: this.estado, versao_robo: this.adaptador?.versaoRobo ?? undefined, ...ev });
+    } catch { /* telemetria nunca derruba o robô */ }
+  }
+
+  /** Troca de estado registrada (antes -> depois). */
+  mudarEstado(novo, ev = {}) {
+    const antes = this.estado;
+    this.estado = novo;
+    this.t({ ...ev, estado_antes: antes, estado_depois: novo });
+  }
+
   async avisar(tipo, campos) {
     try { await this.gravar({ tipo, ...campos }); } catch (e) { this.log.erro?.(`Falha ao gravar evento: ${e.message}`); }
   }
@@ -144,6 +172,7 @@ export class SessaoReal {
       empate_inevitavel: `Uma ME/EPP está na faixa de ${5}% e o piso (${moeda(ctx.piso)}) não deixa sair dela: aguardando o desempate.`,
     };
     const texto = textos[motivo] || `Aguardando (${motivo}).`;
+    this.t({ decisao: 'segurar', motivo: `${motivo}: ${texto}`, valor_lido: ctx.melhorConcorrente ?? null });
     return this.avisar('decisao', { texto });
   }
 
@@ -167,10 +196,12 @@ export class SessaoReal {
       }
       const inicial = await adaptador.lerSala();
       await this.atualizarSessao({ status: 'conectado' });
+      this.mudarEstado('OBSERVANDO', { decisao: 'conectar', fase_sala: inicial?.fase ?? null, texto_bruto_lido: inicial?.textoBruto ?? null, confianca: inicial?.leituraIncompleta ? 'nula' : 'alta' });
       await this.avisar('status', { texto: `Conectado à sala do pregão ${sessao.pregao_ref}${sessao.lote_ref ? `, lote ${sessao.lote_ref}` : ''}. Modo: ${sessao.modo !== 'lances' ? 'só monitorando' : sessao.confirmar_cada_lance ? 'lance só com o seu clique em Confirmar lance' : 'robô dando lances'}.` });
 
       const sombra = sessao.modo !== 'lances';
       this.sala = new SalaReal({ adaptador, piso: item.piso, teto: item.teto, modo: sessao.modo, sombra, leituraOk: () => this.leituraOk && !this.reconectando && !this.desconhecido });
+      this.sala.aoTentativa = (r) => this.registrarTentativa(r);
       if (sessao.modo === 'lances' && !sessao.confirmar_cada_lance) this.criarDisputa(inicial); // confirmação por lance: só lanceManual
       else if (sombra) {
         // SOMBRA: o motor decide de verdade (mesmas regras), mas a sala recusa todo envio.
@@ -196,6 +227,7 @@ export class SessaoReal {
     if (this.desconhecido) return;
     this.desconhecido = true;
     this.disputa?.pausar(); // não muda pausaOperador: esta pausa é do robô
+    this.mudarEstado('DESCONHECIDO', { decisao: 'pausar', motivo: motivo || 'leitura incompleta', texto_bruto_lido: textoBruto, confianca: 'nula' });
     this.atualizarItem({ bid_status: 'paused' }).catch(() => {});
     void this.avisar('alerta', { texto: `DESCONHECIDO: leitura da sala incompleta (${motivo || 'sem detalhe'})${textoBruto ? ` · lido: ${textoBruto}` : ''}. Robô PAUSADO: nenhum lance até a sala ser lida por inteiro.` });
   }
@@ -204,10 +236,25 @@ export class SessaoReal {
   sairDesconhecido(textoBruto = null) {
     if (!this.desconhecido) return;
     this.desconhecido = false;
+    this.mudarEstado(this.pausaOperador ? 'PAUSADO_SEGURANCA' : 'OBSERVANDO', { decisao: 'retomar', motivo: 'leitura completa', texto_bruto_lido: textoBruto, confianca: 'alta' });
     void this.avisar('status', { texto: `Leitura da sala completa de novo${textoBruto ? ` (${textoBruto})` : ''}: o robô volta a decidir.` });
     if (!this.disputa || this.encerrada || this.pausaOperador) return;
     // Pela fila: os lances desta mesma leitura entram antes da decisão.
     this.sala?.empurrar({ tipo: 'retomar', valido: () => !this.desconhecido && !this.pausaOperador && !this.encerrada });
+  }
+
+  /** Cada tentativa de lance (enviada, só registrada em SOMBRA, bloqueada ou recusada). */
+  registrarTentativa({ valor, ok, erro, latenciaMs }) {
+    this.tentativas = (this.tentativas || 0) + 1;
+    const codigo = erro?.codigo ?? null;
+    const decisao = ok ? 'enviado' : codigo === 'sombra' ? 'sombra' : BLOQUEIOS.includes(codigo) ? 'bloqueado' : 'recusado';
+    this.t({
+      decisao, valor_calculado: valor, latencia_ms: latenciaMs, tentativa_n: this.tentativas,
+      valor_lido: this.disputa?.melhorConcorrente ?? null,
+      motivo: ok ? 'lance aceito pelo portal' : decisao === 'sombra' ? 'SOMBRA: lance que o robô daria (não enviado)' : null,
+      categoria_recusa: ok ? null : codigo, resposta_portal_bruta: ok ? null : erro?.message ?? String(erro),
+      regra_aplicada: this.disputa ? `passo R$ ${Number(this.disputa.decremento).toFixed(2)}; piso R$ ${Number(this.item.piso).toFixed(2)}; teto R$ ${Number(this.item.teto).toFixed(2)}` : null,
+    });
   }
 
   /** O portal exige um intervalo mínimo entre lances: o passo do robô nunca fica abaixo dele. */
@@ -216,6 +263,7 @@ export class SessaoReal {
     if (!this.disputa || !(v > 0) || v <= Number(this.disputa.decremento || 0) + 1e-9) return;
     const antes = this.disputa.decremento;
     this.disputa.decremento = v;
+    this.t({ decisao: 'regra', regra_aplicada: `intervalo mínimo do portal R$ ${v.toFixed(2)} (passo era R$ ${Number(antes).toFixed(2)})`, motivo: 'intervalo mínimo lido na sala' });
     void this.avisar('status', { texto: `O portal exige intervalo mínimo de R$ ${v.toFixed(2).replace('.', ',')} entre lances: o robô passou a baixar de R$ ${v.toFixed(2).replace('.', ',')} (estava R$ ${Number(antes).toFixed(2).replace('.', ',')}).` });
   }
 
@@ -256,6 +304,7 @@ export class SessaoReal {
       },
       aoStatus: (status) => { if (this.sessao.modo === 'lances') this.atualizarItem({ bid_status: status }).catch(() => {}); },
       aoAlerta: (texto) => {
+        this.mudarEstado('NO_PISO', { decisao: 'bloquear_piso', motivo: texto, valor_lido: this.disputa?.melhorConcorrente ?? null });
         if (this.sessao.modo === 'lances') this.atualizarItem({ bid_status: 'stopped_at_floor' }).catch(() => {});
         this.avisar('alerta', { texto: `Preço mínimo atingido. ${texto}` });
       },
@@ -286,6 +335,7 @@ export class SessaoReal {
     if (ev.tipo === 'intervalo') { this.aplicarIntervalo(ev.valor); return; }
     if (ev.tipo === 'tempo') { if (this.disputa) this.sala?.empurrar(ev); return; }
     if (ev.tipo === 'fase') {
+      this.t({ decisao: 'fase', fase_sala: ev.fase, motivo: `fase da sala: ${ev.fase}` });
       this.atualizarItem({ fase: ev.fase }).catch(() => {});
       this.avisar('fase', { fase: ev.fase, texto: null });
       if (ev.fase === 'encerrada') { this.sala?.empurrar(ev); this.encerrar('Sessão encerrada pelo portal.'); return; }
@@ -295,6 +345,7 @@ export class SessaoReal {
       if (this.lancesVistos.has(k)) return; // já registrado (foto inicial ou antes da reconexão)
       this.lancesVistos.add(k);
       if (!ev.nosso) this.tratarPrevisao(this.preditivo.concorrente(ev.autor, ev.valor, ev.porte));
+      this.t({ decisao: 'leitura', valor_lido: ev.valor, confianca: 'alta', motivo: ev.nosso ? 'nosso valor lido na sala' : `lance da praça (${ev.autor || 'concorrente'})` });
       if (!ev.nosso && (this.melhor == null || ev.valor < this.melhor)) {
         this.melhor = ev.valor;
         this.atualizarItem({ melhor_lance: ev.valor }).catch(() => {});
@@ -322,6 +373,7 @@ export class SessaoReal {
     this.pararLeitura?.();
     this.pararLeitura = null;
     await this.atualizarSessao({ status: 'reconectando' }).catch(() => {});
+    this.mudarEstado('DESCONHECIDO', { decisao: 'reconectar', motivo: `conexão perdida: ${motivo}`, confianca: 'nula' });
     await this.avisar('alerta', { texto: `Conexão com o portal perdida: ${motivo} Reconectando...` });
     let ultimoErro = null;
     for (let t = 1; t <= this.maxReconexoes && !this.encerrada; t += 1) {
@@ -345,6 +397,7 @@ export class SessaoReal {
         this.reconectando = false;
         await this.atualizarSessao({ status: 'conectado' }).catch(() => {});
         await this.avisar('status', { texto: `Reconectado à sala (tentativa ${t}).` });
+        this.mudarEstado('OBSERVANDO', { decisao: 'reconectado', motivo: `tentativa ${t}`, tentativa_n: t });
         if (estavaAtiva && !this.encerrada) await this.disputa.retomar();
         return;
       } catch (e) {
@@ -360,6 +413,7 @@ export class SessaoReal {
 
   pausar() {
     this.pausaOperador = true;
+    this.mudarEstado('PAUSADO_SEGURANCA', { decisao: 'pausar', motivo: 'pausa do operador (PARAR TUDO ou Pausar)' });
     this.disputa?.pausar();
     // PARAR TUDO: comandos de lance ainda não entregues ao PC são cancelados na hora.
     this.adaptador.cancelarComandos?.('Robô pausado (PARAR TUDO): lance cancelado antes de sair.');
@@ -367,6 +421,7 @@ export class SessaoReal {
   }
   async retomar() {
     this.pausaOperador = false;
+    this.mudarEstado(this.desconhecido ? 'DESCONHECIDO' : 'OBSERVANDO', { decisao: 'retomar', motivo: 'retomado pelo operador' });
     await this.atualizarSessao({ status: 'conectado' });
     if (this.desconhecido) { await this.avisar('alerta', { texto: 'Retomado pelo operador, mas a leitura da sala está incompleta (DESCONHECIDO): o robô volta a decidir quando a sala for lida por inteiro.' }); return; }
     await this.disputa?.retomar();
@@ -430,6 +485,7 @@ export class SessaoReal {
   async encerrar(texto = 'Robô desconectado da sala.', erro = null) {
     if (this.encerrada) return;
     this.encerrada = true;
+    this.mudarEstado('ENCERRADO', { decisao: 'encerrar', motivo: erro || texto || 'encerrada' });
     const parouNoPiso = this.disputa?.status === 'stopped_at_floor';
     // Só grava no histórico disputa que terminou de verdade (não queda nem erro).
     const terminou = !erro && (texto === 'Sessão encerrada pelo portal.');
@@ -442,5 +498,6 @@ export class SessaoReal {
     if (this.sessao.modo === 'lances') await this.avisar('status', { texto: `Robô parado às ${new Date().toLocaleTimeString('pt-BR', { timeZone: 'America/Sao_Paulo' })}: nenhum lance é enviado a partir daqui.` });
     await this.atualizarSessao(erro ? { status: 'erro', erro: erro.slice(0, 1000), encerrado_em: new Date().toISOString() } : { status: 'encerrada', encerrado_em: new Date().toISOString() }).catch(() => {});
     await this.atualizarItem({ bid_status: parouNoPiso ? 'stopped_at_floor' : 'idle' }).catch(() => {});
+    await this.telemetria.fechar().catch(() => {});
   }
 }

@@ -9,6 +9,7 @@
 // query string em links, e CPF/CNPJ/e-mail/telefone/números longos mascarados.
 import { mkdirSync, writeFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { mascararTexto } from './sanitizar.js';
 
 export const MAX_CAPTURAS = 200; // por pasta: não enche o disco numa disputa longa
 export const INTERVALO_CAPTURA_MS = 60_000;
@@ -25,15 +26,8 @@ export function sanitizarHtml(html) {
   return mascararTexto(h);
 }
 
-/** Máscara de dados pessoais em texto livre. */
-export function mascararTexto(t) {
-  return String(t || '')
-    .replace(/\b\d{2}\.?\d{3}\.?\d{3}\/?\d{4}-?\d{2}\b/g, '**.***.***/****-**') // CNPJ
-    .replace(/\b\d{3}\.?\d{3}\.?\d{3}-?\d{2}\b/g, '***.***.***-**') // CPF
-    .replace(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g, '***@***') // e-mail
-    .replace(/\(?\b\d{2}\)?\s?9?\d{4}-?\d{4}\b/g, '(**) ****-****') // telefone
-    .replace(/\b\d{11,}\b/g, (m) => '*'.repeat(m.length)); // números longos (ids, protocolos)
-}
+// Máscara de dados pessoais: a MESMA da telemetria (worker/sanitizar.js).
+export { mascararTexto };
 
 /** Nome do arquivo: data-hora, fase e item (sem nada da pessoa). */
 export function nomeCaptura(agora, fase, item) {

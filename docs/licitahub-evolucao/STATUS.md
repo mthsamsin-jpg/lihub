@@ -21,7 +21,8 @@ Diagnóstico: [diagnostico-lances/RELATORIO.md](diagnostico-lances/RELATORIO.md)
 | Etapa | Situação |
 |---|---|
 | 0.5 Pacote mínimo seguro | **Concluída** (11/12/2026) · 423 testes (eram 411) |
-| 1–10 | pendentes |
+| 1. Telemetria e linha do tempo | **Concluída** (11/12/2026) · 436 testes |
+| 2–10 | pendentes |
 
 **Etapa 0.5. O que mudou:**
 - **SOMBRA de verdade.** O modo "monitorar" virou SOMBRA e continua o padrão na tela. O motor decide e grava "SOMBRA: o robô daria lance de R$ X" (evento `decisao`), mas `SalaReal` recusa todo envio (código `sombra`). O item não vira `running`.
@@ -45,6 +46,31 @@ Diagnóstico: [diagnostico-lances/RELATORIO.md](diagnostico-lances/RELATORIO.md)
 - Uploads novos são sempre versionados e sem `x-upsert`.
 
 **Rollback do código:** `git revert` dos commits da Etapa 0.5. Não houve migração de banco.
+
+**Etapa 1. Telemetria (`robo_eventos`) e linha do tempo:**
+- **Banco:** migração `supabase/atualizar-robo-telemetria.sql` aplicada em 11/12/2026, às 02:40, com nenhuma sessão ativa e nenhum pregão nas 2 h seguintes. Rollback em `atualizar-robo-telemetria-rollback.sql`. O plano gratuito do Supabase não tem branch de teste.
+- **Conferido no banco:**
+  - RLS ativa;
+  - `anon` sem nenhuma permissão (REST devolve 401 para leitura e escrita);
+  - `authenticated` só com SELECT, pela política `eh_membro(organizacao_id)`, a mesma de 26 políticas, inclusive `auction_live_bids`, `robo_itens` e `robo_sessoes`;
+  - escrita só pelo servidor.
+- **Retenção:** pg_cron, job `robo_eventos_retencao_90d`, todo dia às 07:00 UTC (04:00 de Brasília). Apaga só `robo_eventos` com mais de 90 dias.
+- **Gravação:**
+  - `worker/telemetria.js` grava em lote de 1 s, em segundo plano, e nunca derruba o robô;
+  - kill switch: `ROBO_TELEMETRIA=0`;
+  - pontos registrados em `worker/sessao.js`: conectar, leitura, segurar, SOMBRA, enviado, recusado, bloqueado, regra (intervalo mínimo), DESCONHECIDO, retomar, pausa do operador, piso, reconexão, fase e encerrar;
+  - estados: OBSERVANDO, DESCONHECIDO, PAUSADO_SEGURANCA, NO_PISO, ENCERRADO.
+- **Dados pessoais:**
+  - `worker/sanitizar.js` é a mesma sanitização das capturas: CPF, CNPJ, e-mail, telefone, números longos, tokens (Bearer, JWT, segredos longos), senha= e nome depois de rótulos como "Nome:", "Usuário:", "Razão social:" e "Pregoeiro:";
+  - ela é aplicada a todo texto antes de gravar (`texto_bruto_lido`, `resposta_portal_bruta`, `motivo`, `regra_aplicada`);
+  - teste: `testes/telemetria.test.js`;
+  - conferido no banco real com uma linha de teste (CPF e nome chegaram mascarados).
+- **Tela:**
+  - botão de relógio no Robô abre a "Linha do tempo da disputa", feita em `site/js/modulos/robo-linha-tempo.js` e `site/js/dominio/linha-tempo.js`;
+  - filtro por sessão (pregão · item) e por texto;
+  - métricas: taxa de leitura válida, latência mediana, recusas por categoria e tempo em DESCONHECIDO.
+- **Linha de teste que ficou no banco:** id 1, pregão "TESTE-TELEMETRIA", `flags.teste=true`. Não está ligada a sessão nenhuma e sai pela retenção.
+- **Rollback:** `ROBO_TELEMETRIA=0` (para de gravar na hora) ou `git revert`, mais o SQL de rollback.
 
 ## Mapeamento do projeto
 

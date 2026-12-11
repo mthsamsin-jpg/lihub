@@ -140,6 +140,7 @@ LH.vistas = LH.vistas || {};
                 <button class="robo-emergencia" type="button" data-emergencia aria-keyshortcuts="Control+Shift+P" title="Parada de emergência: pausa TODOS os robôs (Ctrl+Shift+P)">${icone('escudo')} Parar tudo</button>
                 <button class="btn btn--pequeno" type="button" data-sessoes-abertas title="Sessões reais abertas, com o botão Encerrar">Sessões abertas</button>
                 <button class="btn btn--pequeno" type="button" data-guia-extensao title="Passo a passo para instalar a extensão do Compras.gov.br">Instalar extensão (Compras.gov.br)</button>
+                <button class="robo-quadro" type="button" data-linha-tempo aria-label="Linha do tempo da disputa" title="Linha do tempo da disputa (o que o robô leu, decidiu e enviou)">${icone('relogio')}</button>
                 <button class="robo-quadro" type="button" data-resultados aria-label="Resultados: ganhos, margem e histórico" title="Resultados: ganhos, margem e histórico">${icone('grafico')}</button>
                 <button class="robo-quadro robo-som" type="button" data-som aria-pressed="true" aria-label="Som dos alertas: ligado" title="Som dos alertas: ligado">${icone('som')}</button>
                 <button class="robo-quadro" type="button" data-cofre aria-label="Credenciais dos portais" title="Credenciais dos portais">${icone('cadeado')}</button>
@@ -819,6 +820,7 @@ LH.vistas = LH.vistas || {};
       };
       botaoSom?.addEventListener('click', () => { triagem?.som.alternar(); });
       raiz.querySelector('[data-resultados]')?.addEventListener('click', () => LH.roboResultados?.abrir());
+      raiz.querySelector('[data-linha-tempo]')?.addEventListener('click', () => LH.roboLinhaTempo?.abrir());
 
       // --- Parada de emergência (Parte 10): pausa tudo na hora; "parar e desconectar" opcional ---
       const emergencia = async () => {
