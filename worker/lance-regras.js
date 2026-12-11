@@ -124,3 +124,16 @@ export function alertaDeFase(anterior, atual, { piso = null, melhor = null } = {
 
 /** ✔ texto do portal confirmando o lance da fechada. */
 export const lanceUnicoRegistrado = (texto) => /lance\s+[uú]nico\s+registrado/i.test(String(texto || ''));
+
+/**
+ * Etapa C: espera para voltar à sala depois de sair (LANCE_MANUAL_V3). 5–10 s com jitter,
+ * dobrando a base a cada falha seguida até 10 s; nunca mais que 10 tentativas por minuto.
+ * Perto do início (T-2 min, perto=true): 5 s fixos.
+ */
+export function esperaReentradaMs(tentativa, { perto = false, rand = Math.random, recentes = [], agora = Date.now() } = {}) {
+  const noMinuto = recentes.filter((t) => agora - t < 60_000);
+  if (noMinuto.length >= 10) return Math.max(5_000, 60_000 - (agora - noMinuto[0]));
+  if (perto) return 5_000;
+  const base = Math.min(10_000, 5_000 * 2 ** Math.max(0, tentativa - 1));
+  return Math.round(Math.min(10_000, Math.max(5_000, base - 2_500 * rand())));
+}

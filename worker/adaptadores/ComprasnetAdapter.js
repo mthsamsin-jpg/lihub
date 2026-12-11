@@ -331,6 +331,25 @@ export class ComprasnetAdapter extends AdaptadorPorSeletores {
     const p = this.pagina;
     const botao = p.locator(m.abrir).first();
     if (!(await botao.isVisible().catch(() => false))) return this.ultimasMensagens || [];
+    // LANCE_MANUAL_V3 (Etapa C): toast do portal por cima (10:08 de 83/2026) não pode tirar o robô
+    // da sala. Espera o toast sumir (até 6 s); se não sumir, pula as mensagens neste ciclo.
+    if (manualV3PC()) {
+      if (!(await this.esperarSemToast())) return this.ultimasMensagens || [];
+      try { return await this.lerMensagensAgora(botao, m); } catch { return this.ultimasMensagens || []; }
+    }
+    return this.lerMensagensAgora(botao, m);
+  }
+
+  /** true quando não há toast visível (ou ele sumiu em até maxMs). Nunca clica no toast. */
+  async esperarSemToast(maxMs = 6_000) {
+    const q = this.sel.sala.toast || '[data-test=toast-msgs] .p-toast-message';
+    const t = this.pagina.locator(q).first();
+    if (!(await t.isVisible().catch(() => false))) return true;
+    return t.waitFor({ state: 'hidden', timeout: maxMs }).then(() => true).catch(() => false);
+  }
+
+  async lerMensagensAgora(botao, m) {
+    const p = this.pagina;
     try {
       await botao.click({ timeout: 3_000 });
       await p.locator(m.card).first().waitFor({ state: 'visible', timeout: 4_000 }).catch(() => {});
@@ -454,6 +473,7 @@ export class ComprasnetAdapter extends AdaptadorPorSeletores {
     const l = this.sel.lance;
     const p = this.pagina;
     const item = String(this.itemAlvo ?? '');
+    if (manualV3Ativo(opcoes) && !(await this.esperarSemToast())) throw new ErroAdaptador('Lance não enviado: uma mensagem do portal (toast) continua por cima da sala.', 'lance');
     const avisoAntes = await this.textoDoAviso();
     if (avisoAntes) throw new ErroAdaptador(`Há uma janela do portal aberta ("${avisoAntes.slice(0, 120)}"). Lance não enviado.`, 'lance');
     await this.conferirAntesDoClique(valor, opcoes);

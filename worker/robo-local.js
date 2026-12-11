@@ -17,7 +17,7 @@ import { createInterface } from 'node:readline';
 import { ComprasnetAdapter } from './adaptadores/ComprasnetAdapter.js';
 import { capturarSala, INTERVALO_CAPTURA_MS } from './captura-sala.js';
 import { LINK_DOWNLOAD, VERSAO_ROBO_LOCAL } from './robo-local-protocolo.js';
-import { criarLimitadorManual } from './lance-regras.js';
+import { criarLimitadorManual, esperaReentradaMs } from './lance-regras.js';
 
 const URL_BASE = (process.env.LICITAHUB_URL || 'https://usolicitahub.com.br').replace(/\/$/, '');
 const PORTA = Number(process.env.CHROME_ROBO_PORTA || 9333);
@@ -370,6 +370,8 @@ async function principal() {
   const naVez = (fn) => { const r = vez.then(fn, fn); vez = r.catch(() => {}); return r; };
 
   let naSala = false;
+  let falhasSeguidas = 0;
+  const reentradas = [];
   let ativo = true;
   let avisouSemSessao = false;
   let ultimaCaptura = null;
@@ -403,6 +405,7 @@ async function principal() {
         adaptador.pagina = pagina;
         await adaptador.joinAuctionRoom({ pregao: info.pregao, lote: info.lote });
         naSala = true;
+        falhasSeguidas = 0;
         dizer('Na sala. Mandando leituras ao LicitaHub... (deixe esta janela e o Chrome do robô abertos)');
       }
       if (/acesso-nao-autorizado|sso\.acesso\.gov\.br/.test(pagina.url())) throw Object.assign(new Error('A sessão do gov.br expirou: entre de novo no Chrome do robô.'), { codigo: 'login' });
@@ -429,7 +432,10 @@ async function principal() {
         await esperar(3_000); continue;
       }
       naSala = false;
-      const espera = e.codigo === 'login' ? 0 : ESPERA_SALA_MS;
+      // LANCE_MANUAL_V3: volta em 5–10 s (jitter, máx. 10/min) em vez de 60 s (83/2026: ~60 s fora após um toast).
+      const v3 = process.env.LANCE_MANUAL_V3 === '1';
+      if (v3) { reentradas.push(Date.now()); falhasSeguidas += 1; }
+      const espera = e.codigo === 'login' ? 0 : v3 ? esperaReentradaMs(falhasSeguidas, { recentes: reentradas }) : ESPERA_SALA_MS;
       dizer(`Aviso: ${e.message}${espera ? ` Tentando de novo em ${espera / 1000} s.` : ''}`);
       // Sala ainda fechada (antes do horário) ou fora do ar: avisa o LicitaHub a cada 15 s que o
       // robô segue vivo e esperando, para a sessão não cair por silêncio (queda de 08/12/2026).
