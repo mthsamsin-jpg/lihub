@@ -113,3 +113,13 @@ test('A (PC): conferirManualV3 relê 2x — intermediário ok, fase mudando bloq
   await assert.rejects(fn.call({ ...leituras(fe, fe), fechadoDado: true }, 3100, lim), /1 lance/);
   await assert.rejects(fn.call(leituras(null, null), 3400, lim), /não foi achado/);
 });
+
+test('E: emergência oficial — argumentos conferidos e sala ausente não clica nada', async () => {
+  const { lanceEmergencia } = await import('../worker/robo-local.js');
+  await assert.rejects(lanceEmergencia(['abc', '1', '3400', '3100', '3500']), /Uso: emergencia/);
+  const fakeCr = { connectOverCDP: async () => ({ contexts: () => [{ pages: () => [{ url: () => 'https://x/outra' }] }], close: async () => {} }) };
+  const antes = process.env.LANCE_MANUAL_V3;
+  try {
+    await assert.rejects(lanceEmergencia(['25449205000832026', '1', '3400', '3100', '3500'], { chromium: fakeCr, perguntarFn: async () => 'SIM' }), /não está aberta/);
+  } finally { if (antes === undefined) delete process.env.LANCE_MANUAL_V3; else process.env.LANCE_MANUAL_V3 = antes; }
+});

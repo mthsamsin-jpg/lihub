@@ -18,6 +18,7 @@ import { LeituraLocal } from '../../worker/adaptadores/PonteLocalAdapter.js';
 import { idCompraComprasnet } from '../../worker/adaptadores/ComprasnetAdapter.js';
 import { conferirVersao, conferirVersaoLances, reivindicar } from '../../worker/robo-local-protocolo.js';
 import { automaticoLiberado } from '../../worker/leitura-confiavel.js';
+import { manualV3Servidor } from '../../worker/lance-regras.js';
 
 const PORTAIS = ['comprasnet', 'licitacoes-e', 'bbmnet', 'bnc', 'pcp', 'bll', 'licitanet', 'licitar', 'licitamais', 'comprasbr', 'petronect', 'outros'];
 const MAX_PFX = 64 * 1024;
@@ -86,6 +87,7 @@ export function ligarModoReal(app, { admin, cofre, gerenciador, navegadorDisponi
   app.get('/api/robo/real/estado', async (c) => c.json({
     cofre: !!cofre,
     navegador: await navegadorDisponivel(),
+    lanceManualV3: manualV3Servidor(),
     ...(gerenciador ? gerenciador.situacao() : { ativas: 0, maxSessoes: 0, portais: {} }),
   }));
 

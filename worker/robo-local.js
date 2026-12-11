@@ -317,6 +317,41 @@ async function manterLogado() {
   }
 }
 
+/**
+ * Lance de EMERGÊNCIA (oficial, pós-83/2026): 1 lance, no Chrome do robô já logado e NA SALA,
+ * pelo MESMO caminho do lance manual V3 (regra única, dupla leitura, toast, resultado relido).
+ * Uso: LicitaHub-Robo.exe emergencia <compra> <item> <valor> <piso> <teto> [--seco]
+ * Pede "SIM" digitado antes do clique (a menos de --seco, que confere tudo e não clica).
+ * Sem retentativa, sem loop. Registro local em robo-local.log (sem dados pessoais).
+ */
+export async function lanceEmergencia(args, { chromium: cr = null, perguntarFn = perguntar } = {}) {
+  const [compra, item, valorTxt, pisoTxt, tetoTxt] = args;
+  const seco = args.includes('--seco');
+  const valor = Number(String(valorTxt).replace(',', '.'));
+  const piso = Number(String(pisoTxt).replace(',', '.')); const teto = Number(String(tetoTxt).replace(',', '.'));
+  if (!/^\d{6,20}$/.test(String(compra || '')) || !item || !(valor > 0) || !(piso > 0) || !(teto > 0)) throw new Error('Uso: emergencia <compra> <item> <valor> <piso> <teto> [--seco]');
+  process.env.LANCE_MANUAL_V3 = '1';
+  const chromium = cr || (await import('playwright-core')).chromium;
+  const nav = await chromium.connectOverCDP(`http://127.0.0.1:${PORTA}`);
+  const pagina = nav.contexts().flatMap((x) => x.pages()).find((pg) => pg.url().includes(`disputa?compra=${compra}`));
+  if (!pagina) { await nav.close().catch(() => {}); throw new Error(`A sala da compra ${compra} não está aberta no Chrome do robô.`); }
+  const ad = new ComprasnetAdapter({ credencial: null, log: { info: dizer, aviso: dizer } });
+  Object.assign(ad, { pagina, itemAlvo: String(item) });
+  const passo = Number(String((await pagina.locator('text=/Intervalo m[ií]nimo entre lances/').first().innerText().catch(() => '')).match(/\d+,\d+/)?.[0] || '0,01').replace(',', '.')) || 0.01;
+  try {
+    const r0 = await ad.conferirManualV3(valor, { piso, teto, passo });
+    dizer(`Conferido: ${r0.motivo}`);
+    if (seco) { dizer('(seco) tudo conferido: NADA clicado.'); return { ok: true, seco: true }; }
+    const sim = await perguntarFn(`Enviar lance de R$ ${reaisTexto(valor)} no item ${item}? Digite SIM: `);
+    if (sim !== 'SIM') { dizer('Cancelado: nada enviado.'); return { ok: false, cancelado: true }; }
+    const r = await executarLance(ad, { valor, piso, teto, item: String(item), validoPorMs: 15_000, manual: true, passo }, { naSala: true, recebido: Date.now(), limitadorManual: criarLimitadorManual() });
+    const tempos = ad.ultimosTempos ? ` [ms: ${Object.entries(ad.ultimosTempos).map(([k, v]) => `${k}=${v}`).join(' ')}]` : '';
+    dizer((r.ok ? `✅ ACEITO: R$ ${reaisTexto(valor)} consta na sala.` : `❌ NÃO enviado/aceito: ${r.erro}`) + tempos);
+    registrar(`EMERGÊNCIA compra ${compra} item ${item}: R$ ${reaisTexto(valor)} ${r.ok ? 'ACEITO' : `não (${r.erro})`}${tempos}`);
+    return r;
+  } finally { await nav.close().catch(() => {}); } // só desconecta; o Chrome do robô continua aberto
+}
+
 async function principal() {
   console.log(`=== LicitaHub Robô · Compras.gov.br · versão ${VERSAO_ROBO_LOCAL}${process.env.LANCE_MANUAL_V2 === "1" ? " · LANCE_MANUAL_V2 ligado" : ""}${process.env.LANCE_MANUAL_V3 === "1" ? " · LANCE_MANUAL_V3 ligado" : ""} ===\n`);
   let chave = process.argv[2] || process.env.ROBO_LOCAL_CHAVE;
@@ -324,6 +359,7 @@ async function principal() {
   if (!chave) throw new Error('Sem a chave não dá para começar. Copie a chave no LicitaHub.');
   if (chave.startsWith('pr_')) return modoProposta(chave);
   if (chave === 'manter') return manterLogado();
+  if (chave === 'emergencia') return lanceEmergencia(process.argv.slice(3));
   if (chave === 'ensaio') {
     // Ensaio de SOMBRA: sala simulada, sem rede, sem portal, sem Chrome.
     const { ensaioSombra } = await import('./ensaio-sombra.js');

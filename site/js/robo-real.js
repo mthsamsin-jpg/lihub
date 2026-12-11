@@ -445,6 +445,7 @@ window.LH = window.LH || {};
           if (!this.reenviando && this.sessao?.modo === 'lances' && this.confirmarCada !== false) this.proporLance(melhor);
         }
       } else if (ev.tipo === 'fase' && ev.fase) {
+        this.fase = ev.fase;
         this.h.mudar(id, { fase: ev.fase, fimEm: null });
       } else if (ev.tipo === 'mensagem') {
         falar(ev.autor || 'Pregoeiro', ev.texto || '', 'robo-chat__msg--oficial', { itemId: id });
@@ -465,6 +466,8 @@ window.LH = window.LH || {};
       const i = this.item; const dec = Number(i.decremento) || 0.01;
       if (this.nossoLance != null && this.nossoLance <= melhor) return; // já estamos na frente
       const sugerido = Math.round(Math.min(melhor - dec, Number(i.teto)) * 100) / 100;
+      // ROBO_LANCE_MANUAL_V3 no servidor: janela com valor editável e a regra única (intermediário vale).
+      if (estadoCache?.lanceManualV3 && window.LH_REGRAS) { await this.lanceComConfirmacaoV3(melhor, dec); return; }
       if (!(sugerido >= Number(i.piso))) { this.h.falar('Sistema', `Cobrir ${moeda(melhor)} exigiria ${moeda(sugerido)}, abaixo do piso de ${moeda(i.piso)}: nenhum lance proposto.`, 'robo-chat__msg--alerta', { itemId: i.id }); return; }
       this.propondo = true;
       try {
@@ -473,6 +476,53 @@ window.LH = window.LH || {};
         if (!ok) { this.h.falar('Sistema', `Lance de ${moeda(sugerido)} cancelado por você: nada enviado.`, 'robo-chat__msg--sistema', { itemId: i.id }); return; }
         await LH.nuvem.api(`/api/robo/sessoes/${this.sessao.id}/lance`, { metodo: 'POST', corpo: { valor: sugerido, confirmo_lance_real: true }, limiteMs: 60_000 });
         this.h.falar('Sistema', `Lance de ${moeda(sugerido)} confirmado por você e enviado ao portal.`, 'robo-chat__msg--sistema', { itemId: i.id });
+      } catch (e) {
+        this.h.falar('Sistema', `Lance não enviado: ${e.message}`, 'robo-chat__msg--alerta', { itemId: i.id });
+      } finally { this.propondo = false; }
+    }
+
+    /**
+     * V3: a pessoa decide o valor; a tela mostra, com a MESMA regra do servidor e do PC, se ele
+     * "cobre o melhor" ou é "intermediário", a sugestão, piso e teto. Fechada: 2ª confirmação.
+     */
+    async lanceComConfirmacaoV3(melhor, dec) {
+      const i = this.item; const R = window.LH_REGRAS;
+      const chave = `${melhor}|${this.nossoLance}|${this.fase}`;
+      if (this.propondo || this.ultimaProposta === chave) return; // não repete a janela para a mesma praça
+      this.ultimaProposta = chave;
+      const fase = R.normalizarFase(this.fase || 'aberta');
+      const piso = Number(i.piso); const teto = Number(i.teto);
+      const cobrir = Math.round((melhor - dec) * 100) / 100;
+      const inicial = fase === 'fechada' ? piso : (cobrir >= piso ? Math.min(cobrir, teto) : (this.nossoLance != null ? Math.max(piso, Math.round((this.nossoLance - dec) * 100) / 100) : piso));
+      const avaliar = (v) => R.validarLanceManual({ fase, valor: v, meuUltimo: this.nossoLance ?? null, melhor, piso, teto, regras: { intervalo: dec, lanceFechadoDado: !!this.fechadoDado } });
+      this.propondo = true;
+      try {
+        const valor = await new Promise((resolver) => {
+          const fechar = LH.modal({
+            titulo: fase === 'fechada' ? '🔒 Lance ÚNICO da etapa fechada' : 'Lance com confirmação',
+            html: `<p>${LH.esc(`${this.sessao.pregao_ref || i.pregaoRef || '—'}${this.sessao.lote_ref ? ` · item ${this.sessao.lote_ref}` : ''} · melhor ${moeda(melhor)} · meu último ${moeda(this.nossoLance)} · piso ${moeda(piso)} · teto ${moeda(teto)}`)}</p>
+              <label>Valor do lance (R$) <input type="number" step="0.01" min="${piso}" max="${teto}" value="${inicial.toFixed(2)}" data-lance-v3></label>
+              <p data-lance-v3-info></p>`,
+            acoes: [
+              { rotulo: 'Cancelar', classe: 'btn--fantasma', acao: (f) => { f(); resolver(null); } },
+              { rotulo: 'Confirmar lance', classe: 'btn--perigo', acao: (f, fundo) => { const v = Number(fundo.querySelector('[data-lance-v3]').value); if (!avaliar(v).ok) return; f(); resolver(v); } },
+            ],
+          });
+          const campo = document.querySelector('[data-lance-v3]'); const info = document.querySelector('[data-lance-v3-info]');
+          const mostrar = () => {
+            const r = avaliar(Number(campo.value));
+            const rotulo = r.ok ? (r.classe === 'cobre_melhor' ? '✅ cobre o melhor' : r.classe === 'fechado' ? '🔒 lance único (não dá para mudar depois)' : '↘ intermediário (não cobre o melhor; o portal aceita)') : '⛔ não pode';
+            info.textContent = `${rotulo}: ${r.motivo}${r.sugestao != null ? ` Sugestão: ${moeda(r.sugestao)}.` : ''}`;
+          };
+          campo?.addEventListener('input', mostrar); mostrar();
+        });
+        if (valor == null) { this.h.falar('Sistema', 'Lance cancelado por você: nada enviado.', 'robo-chat__msg--sistema', { itemId: i.id }); return; }
+        if (fase === 'fechada' && !(await LH.confirmar('Confirmar de novo: lance ÚNICO', `Etapa fechada: só 1 lance, sigiloso. Enviar ${moeda(valor)}?`, 'Enviar lance único', true))) return;
+        this.h.falar('Sistema', `Enviando ${moeda(valor)} ao portal...`, 'robo-chat__msg--sistema', { itemId: i.id });
+        const t0 = Date.now();
+        await LH.nuvem.api(`/api/robo/sessoes/${this.sessao.id}/lance`, { metodo: 'POST', corpo: { valor, confirmo_lance_real: true }, limiteMs: 60_000 });
+        if (fase === 'fechada') this.fechadoDado = true;
+        this.h.falar('Sistema', `✔ Lance de ${moeda(valor)} ACEITO pelo portal (${((Date.now() - t0) / 1000).toFixed(1)} s).`, 'robo-chat__msg--sistema', { itemId: i.id });
       } catch (e) {
         this.h.falar('Sistema', `Lance não enviado: ${e.message}`, 'robo-chat__msg--alerta', { itemId: i.id });
       } finally { this.propondo = false; }

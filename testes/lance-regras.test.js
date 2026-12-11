@@ -92,3 +92,9 @@ test('propriedade: sugestão nunca fica abaixo do piso nem acima do teto', () =>
       return r.sugestao == null || (r.sugestao >= piso && r.sugestao <= piso + 50_000 + 1e-9) || r.motivo.includes('piso');
     }));
 });
+
+test('a tela usa a MESMA regra: site/js/dominio/lance-regras.js é cópia exata de worker/lance-regras.js', async () => {
+  const { readFileSync } = await import('node:fs');
+  const ler = (p) => readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+  assert.equal(ler('../site/js/dominio/lance-regras.js'), ler('../worker/lance-regras.js'), 'rode: cp worker/lance-regras.js site/js/dominio/lance-regras.js');
+});
