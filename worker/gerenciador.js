@@ -76,6 +76,26 @@ export async function emergenciaNasSessoes(sessoes, organizacoes, acao = 'pausar
   return { afetadas: alvo.length - falhas.length, falhas };
 }
 
+// Etapa 6 (flag ROBO_LEASE_V2, padrão DESLIGADA): lease da sessão no banco. Cada servidor renova
+// robo_sessoes.atualizado_em das sessões que toca; sessão "ativa" com lease vencido = órfã (o processo
+// morreu). Dois servidores ao mesmo tempo (deploy do Render sobrepõe instâncias) não tomam a sessão
+// um do outro, e o mesmo item não conecta em dois servidores.
+export const leaseV2Ligado = () => process.env.ROBO_LEASE_V2 === '1';
+export const LEASE_MS = 60_000;
+export const RENOVAR_LEASE_MS = 15_000;
+export const STATUS_ATIVOS = ['iniciando', 'conectado', 'reconectando', 'pausado'];
+/** Lease vencido? (sem data = vencido) */
+export function leaseVencido(atualizadoEm, agora = Date.now(), leaseMs = LEASE_MS) {
+  const t = Date.parse(atualizadoEm || '');
+  return !Number.isFinite(t) || agora - t > leaseMs;
+}
+/** Texto da órfã: lances NUNCA retomam sozinhos depois de um reinício. */
+export function motivoOrfa(modo) {
+  return modo === 'lances'
+    ? 'O servidor reiniciou durante a sessão de LANCES. Por segurança o robô NÃO retoma lances sozinho: confira a sala e reconecte.'
+    : 'O servidor reiniciou durante a sessão. Reconecte o robô para continuar (o robô do PC segue aberto e reconecta sozinho).';
+}
+
 export function criarGerenciador({
   admin, cofre, carregarPlaywright = () => import('playwright'), fabricaAdaptador = criarAdaptador,
   maxSessoes = 10, maxSessoesServidor = 60, permitirNaoValidado = false, headless = true, executavel = null, log = console, canais = canaisDoAmbiente(),
@@ -149,6 +169,13 @@ export function criarGerenciador({
       if (ativas.size >= maxSessoesServidor) throw new ErroModoReal(`O servidor está no limite de ${maxSessoesServidor} sessões reais. Tente em instantes.`, 429, 'limite_servidor');
       for (const s of ativas.values()) {
         if (s.sessao.robo_item_id === linhaItem.id) throw new ErroModoReal('Este item já está conectado a uma sala.', 409, 'ja_conectado');
+      }
+      if (leaseV2Ligado()) {
+        // Sessão única ENTRE servidores: outra sessão ativa do item com lease vivo = outro servidor a toca.
+        const { data: vivas } = await admin.from('robo_sessoes').select('id, atualizado_em').eq('robo_item_id', linhaItem.id).in('status', STATUS_ATIVOS);
+        if ((vivas || []).some((v) => !ativas.has(v.id) && !leaseVencido(v.atualizado_em))) {
+          throw new ErroModoReal('Este item já está conectado a uma sala em outro servidor (deploy em andamento?). Aguarde 1 minuto e tente de novo.', 409, 'ja_conectado_outro');
+        }
       }
       const item = itemDoBanco(linhaItem);
       if (item.plataforma === 'pncp') throw new ErroModoReal('O PNCP só publica as compras: conecte o item ao portal onde a disputa acontece.', 400, 'portal');
@@ -359,15 +386,33 @@ export function criarGerenciador({
      * sessões ainda "ativas" no banco são fantasmas. Marca-as como erro, libera o item e avisa.
      * Pressupõe um único servidor por banco (o deploy atual). Devolve quantas reconciliou.
      */
-    async reconciliarAoIniciar() {
-      const ativosNoBanco = ['iniciando', 'conectado', 'reconectando', 'pausado'];
-      const { data: orfas, error } = await admin.from('robo_sessoes').select('id, robo_item_id').in('status', ativosNoBanco);
+    /** Etapa 6: renova o lease das sessões deste servidor (chamar a cada RENOVAR_LEASE_MS). */
+    async renovarLeases({ agora = Date.now() } = {}) {
+      if (!leaseV2Ligado() || !ativas.size) return 0;
+      const ids = [...ativas.keys()];
+      const { error } = await admin.from('robo_sessoes').update({ atualizado_em: new Date(agora).toISOString() }).in('id', ids).in('status', STATUS_ATIVOS);
+      if (error) { log.erro?.(`Robô (lease): ${error.message}`); return 0; }
+      return ids.length;
+    },
+
+    async reconciliarAoIniciar({ agora: relogio = Date.now() } = {}) {
+      const lease = leaseV2Ligado();
+      const { data: linhas, error } = await admin.from('robo_sessoes').select(lease ? 'id, robo_item_id, modo, atualizado_em' : 'id, robo_item_id').in('status', STATUS_ATIVOS);
       if (error) { log.erro?.(`Robô (reconciliar no boot): ${error.message}`); return 0; }
+      // Etapa 6: com lease, só é órfã a sessão que NÃO é deste servidor e cujo lease venceu.
+      const orfas = lease ? (linhas || []).filter((o) => !ativas.has(o.id) && leaseVencido(o.atualizado_em, relogio)) : linhas;
       if (!orfas?.length) return 0;
-      const agora = new Date().toISOString();
-      await admin.from('robo_sessoes')
-        .update({ status: 'erro', erro: 'O servidor reiniciou durante a sessão. Reconecte o robô para continuar.', encerrado_em: agora })
-        .in('id', orfas.map((o) => o.id));
+      const agora = new Date(relogio).toISOString();
+      if (lease) {
+        for (const modo of ['lances', 'monitorar']) {
+          const ids = orfas.filter((o) => (o.modo === 'lances') === (modo === 'lances')).map((o) => o.id);
+          if (ids.length) await admin.from('robo_sessoes').update({ status: 'erro', erro: motivoOrfa(modo), encerrado_em: agora }).in('id', ids);
+        }
+      } else {
+        await admin.from('robo_sessoes')
+          .update({ status: 'erro', erro: 'O servidor reiniciou durante a sessão. Reconecte o robô para continuar.', encerrado_em: agora })
+          .in('id', orfas.map((o) => o.id));
+      }
       // Libera os itens dessas sessões (sem apagar o sinal de "parou no piso").
       const itens = [...new Set(orfas.map((o) => o.robo_item_id).filter(Boolean))];
       if (itens.length) {

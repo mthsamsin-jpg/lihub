@@ -552,3 +552,8 @@ Um teste externo na plataforma (sem credencial no cofre, sem lance) apontou 5 pr
 - Novo motivo de DESCONHECIDO durante a pausa (watchdog → layout/faixa) gera o alerta específico.
 - Ensaio de LANCES no simulador (`LicitaHub-Robo.exe ensaio`), exe 1.5.0 local (NÃO publicado; link segue 1.4.0).
 - Pendente: migração supabase/atualizar-robo-faixa-limite.sql (aguarda OK). Art. 28/desempate e manual: registrados, sem mudar comportamento.
+
+## Robô · Etapa 6: sessão única, lease e retomada (11/12/2026)
+- Flag ROBO_LEASE_V2 (padrão off). Lease = robo_sessoes.atualizado_em renovado a cada 15 s; vencido após 60 s. Sem migração.
+- Sessão única entre servidores: item com sessão ativa e lease vivo em outro servidor → 409 `ja_conectado_outro` (protege a sobreposição do deploy do Render).
+- Reinício: só vira órfã a sessão com lease vencido (varredura no boot e a cada 60 s). Órfã de LANCES nunca retoma sozinha (mensagem explícita); SOMBRA pede reconexão — o robô do PC segue aberto e reconecta (segredo HMAC por usuário+item).

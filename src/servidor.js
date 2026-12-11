@@ -134,6 +134,10 @@ if (gerenciadorReal) {
   gerenciadorReal.reconciliarAoIniciar()
     .then((n) => { if (n) log.aviso(`Robô: ${n} sessão(ões) interrompida(s) por reinício foram reconciliadas.`); })
     .catch((e) => log.erro(`Robô (reconciliar no boot): ${e.message}`));
+  // Etapa 6 (ROBO_LEASE_V2=1): renova o lease das sessões deste servidor e varre órfãs de lease vencido
+  // (sessões de um servidor que morreu). Sem a flag, os timers não fazem nada.
+  setInterval(() => { gerenciadorReal.renovarLeases().catch(() => {}); }, 15_000).unref?.();
+  setInterval(() => { if (process.env.ROBO_LEASE_V2 === '1') gerenciadorReal.reconciliarAoIniciar().catch(() => {}); }, 60_000).unref?.();
 }
 
 // Janela do Robô Turbo 2.0: a cada minuto, fecha as sessões reais de quem saiu da janela
