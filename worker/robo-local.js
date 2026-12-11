@@ -338,6 +338,14 @@ async function principal() {
     dizer(`Resultado: ${JSON.stringify(r2)}`);
     if (!r2.passou) throw new Error('Ensaio de LANCES REPROVADO.');
     dizer('Ensaio de LANCES APROVADO: decidiu, a dupla leitura barrou a divergência, watchdog/layout/faixa alertaram e 0 lances foram enviados ao portal.');
+    // Pós-83/2026: lance manual V3 com o adaptador REAL numa sala simulada (Chrome sem rede).
+    const { ensaioLancesV3 } = await import('./ensaio-lances-v3.js');
+    const { chromium } = await import('playwright-core');
+    dizer('\nENSAIO do LANCE MANUAL V3 (intermediário, cobre-melhor, aleatório, overlay, intervalo, piso, fechada 1x, reentrada; Chrome SEM rede)...');
+    const r3 = await ensaioLancesV3({ dizer, chromium, executablePath: acharChrome() || undefined });
+    if (r3.medida) dizer(`Tempo do lance no simulador: antes ${(r3.medida.antesV2.ms / 1000).toFixed(1)} s × depois ${(r3.medida.depoisV3.ms / 1000).toFixed(1)} s.`);
+    if (!r3.passou) throw new Error('Ensaio do LANCE MANUAL V3 REPROVADO.');
+    dizer(`Ensaio do LANCE MANUAL V3 APROVADO: ${r3.resultados.length}/${r3.resultados.length} cenários, 0 lances reais (${r3.requisicoesBloqueadas} requisições bloqueadas).`);
     return;
   }
   // Sem sessão conectada agora (503): espera alguém conectar o item na tela, em vez de fechar.
@@ -390,7 +398,8 @@ async function principal() {
         if (!comando) continue;
         const recebido = Date.now();
         const r = await naVez(() => executarLance(adaptador, comando, { naSala, recebido, fencing }));
-        dizer(r.ok ? `Lance de R$ ${reaisTexto(comando.valor)} enviado.` : `Lance de R$ ${reaisTexto(comando.valor)} NÃO enviado: ${r.erro}`);
+        const tempos = adaptador.ultimosTempos ? ` [tempos ms: ${Object.entries(adaptador.ultimosTempos).map(([k, v]) => `${k}=${v}`).join(' ')}; fila=${Date.now() - recebido - (adaptador.ultimosTempos.total || 0)}]` : '';
+        dizer((r.ok ? `Lance de R$ ${reaisTexto(comando.valor)} enviado.` : `Lance de R$ ${reaisTexto(comando.valor)} NÃO enviado: ${r.erro}`) + tempos);
         registrar(`pregão ${info.pregao} item ${comando.item ?? '-'}: lance R$ ${reaisTexto(comando.valor)} ${r.ok ? 'ENVIADO' : `não enviado (${r.erro})`}`);
         await api(chave, '/api/robo-local/comando', { id: comando.id, ok: r.ok, erro: r.erro || null }).catch(() => {});
       }

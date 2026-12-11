@@ -476,7 +476,9 @@ export class ComprasnetAdapter extends AdaptadorPorSeletores {
     if (manualV3Ativo(opcoes) && !(await this.esperarSemToast())) throw new ErroAdaptador('Lance não enviado: uma mensagem do portal (toast) continua por cima da sala.', 'lance');
     const avisoAntes = await this.textoDoAviso();
     if (avisoAntes) throw new ErroAdaptador(`Há uma janela do portal aberta ("${avisoAntes.slice(0, 120)}"). Lance não enviado.`, 'lance');
+    const marca = this.cronometro(manualV3Ativo(opcoes));
     await this.conferirAntesDoClique(valor, opcoes);
+    marca('conferencia');
     const linhas = p.locator(s.linhaItem).filter({ has: p.locator(s.itemTitulo, { hasText: new RegExp(`^\\s*${item}\\b`) }) });
     if ((await linhas.count()) !== 1) throw new ErroAdaptador(`Não achei o item ${item || '?'} em disputa na sala. Lance não enviado.`, 'lance');
     const campo = linhas.first().locator(l.campo);
@@ -490,11 +492,17 @@ export class ComprasnetAdapter extends AdaptadorPorSeletores {
       await campo.fill('').catch(() => {});
       throw new ErroAdaptador(`O campo de lance ficou com ${ficou ?? 'nada'} em vez de ${texto}: lance não enviado.`, 'lance');
     }
+    marca('digitacao');
     await linhas.first().locator(l.enviar).click();
+    marca('clique');
     if (l.confirmacao) {
       // Se o portal pedir confirmação, só confirma quando a janela mostra o MESMO valor.
       const janela = p.locator(l.confirmacao).first();
-      const abriu = await janela.waitFor({ state: 'visible', timeout: 3_000 }).then(() => true).catch(() => false);
+      // V3 (Etapa D): não espera 3 s fixos por uma janela que o portal não mostrou em 83/2026:
+      // para no 1º sinal (janela, toast de sucesso/erro).
+      const abriu = manualV3Ativo(opcoes)
+        ? await this.primeiroSinal([l.confirmacao, l.sucesso, l.erro], 3_000).then((i) => i === 0)
+        : await janela.waitFor({ state: 'visible', timeout: 3_000 }).then(() => true).catch(() => false);
       if (abriu) {
         const t = (await janela.innerText().catch(() => '')).replace(/\s+/g, ' ');
         const valores = (t.match(/\d{1,3}(?:\.\d{3})*,\d{2,4}|\d+,\d{2,4}/g) || []).map(lerReais);
@@ -518,7 +526,8 @@ export class ComprasnetAdapter extends AdaptadorPorSeletores {
       }
     }
     if (manualV3Ativo(opcoes)) {
-      await this.resultadoManualV2(valor, texto);
+      marca('confirmacao');
+      await this.resultadoManualV2(valor, texto, 150).finally(() => marca('resultado'));
       if (this.ultimaConferenciaV2?.classe === 'fechado') this.fechadoDado = true;
       return;
     }
@@ -537,7 +546,26 @@ export class ComprasnetAdapter extends AdaptadorPorSeletores {
    * LANCE_MANUAL_V2: depois do clique, ACEITO (o valor consta como nosso na sala relida),
    * RECUSADO (mensagem de erro do portal) ou INCERTO (confira no portal). Nunca reenvia.
    */
-  async resultadoManualV2(valor, texto) {
+  /** Etapa D: tempos de cada passo do lance (ms), guardados em this.ultimosTempos. */
+  cronometro(ligado) {
+    const t0 = Date.now(); let antes = t0;
+    this.ultimosTempos = ligado ? {} : null;
+    return (passo) => { if (!this.ultimosTempos) return; const t = Date.now(); this.ultimosTempos[passo] = t - antes; this.ultimosTempos.total = t - t0; antes = t; };
+  }
+
+  /** Índice do 1º seletor que ficou visível (ou -1 no prazo). Consulta a cada 100 ms. */
+  async primeiroSinal(seletores, maxMs) {
+    const fim = Date.now() + maxMs;
+    while (Date.now() < fim) {
+      for (let i = 0; i < seletores.length; i++) {
+        if (seletores[i] && await this.pagina.locator(seletores[i]).first().isVisible().catch(() => false)) return i;
+      }
+      await new Promise((r) => { setTimeout(r, 100); });
+    }
+    return -1;
+  }
+
+  async resultadoManualV2(valor, texto, passoMs = 500) {
     const p = this.pagina;
     const l = this.sel.lance;
     const c = (v) => Math.round(Number(v) * 100);
@@ -550,7 +578,7 @@ export class ComprasnetAdapter extends AdaptadorPorSeletores {
       }
       const lido = await this.lerItemAlvo().catch(() => null);
       if (lido?.nosso != null && c(lido.nosso) === c(valor)) return { resultado: 'ACEITO' };
-      await p.waitForTimeout(500);
+      await p.waitForTimeout(passoMs);
     }
     throw new ErroAdaptador(`INCERTO: o lance de ${texto} não apareceu na sala em 10 s. Confira no portal antes de qualquer novo lance (o robô não reenvia).`, 'lance');
   }
