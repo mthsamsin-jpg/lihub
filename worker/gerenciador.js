@@ -66,13 +66,14 @@ export const porteDoItem = (porte) => ({ MEI: 'me', ME: 'me', EPP: 'epp' })[Stri
 export async function emergenciaNasSessoes(sessoes, organizacoes, acao = 'pausar') {
   const orgs = new Set([...organizacoes].map(String));
   const alvo = [...sessoes].filter((s) => orgs.has(String(s.sessao?.organizacao_id)));
-  const falhas = [];
-  for (const s of alvo) {
+  // Etapa 8 (PARAR TUDO < 1 s): todas as sessões ao MESMO tempo. pausar() trava o motor e cancela os
+  // comandos na fila de forma síncrona; só a gravação no banco é esperada (em paralelo, não em fila).
+  const resultados = await Promise.allSettled(alvo.map((s) => {
     try {
-      if (acao === 'parar') await s.encerrar('Parada de emergência acionada pelo operador.');
-      else await s.pausar();
-    } catch (e) { falhas.push({ sessao: s.sessao.id, erro: e.message }); }
-  }
+      return Promise.resolve(acao === 'parar' ? s.encerrar('Parada de emergência acionada pelo operador.') : s.pausar());
+    } catch (e) { return Promise.reject(e); }
+  }));
+  const falhas = resultados.map((r, i) => (r.status === 'rejected' ? { sessao: alvo[i].sessao.id, erro: r.reason?.message || String(r.reason) } : null)).filter(Boolean);
   return { afetadas: alvo.length - falhas.length, falhas };
 }
 

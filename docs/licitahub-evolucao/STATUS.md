@@ -562,3 +562,8 @@ Um teste externo na plataforma (sem credencial no cofre, sem lance) apontou 5 pr
 - `site/js/dominio/agenda-pregao.js` (puro): marcos T-60, T-30 (ENSAIO: `LicitaHub-Robo.exe ensaio` + SOMBRA), T-15, T-5; cada marco avisado uma vez por item (faixa no topo da tela do robô + notificação do navegador se já permitida; não pede permissão).
 - Pré-voo ganhou linhas: agenda (data da disputa), regras do edital, ensaio T-30 e PARAR TUDO. Linhas novas são 'aviso' (amarelo) e NÃO mudam o ARMADO.
 - Limitação: aviso só com a tela aberta (sem e-mail/servidor nesta etapa).
+
+## Robô · Etapa 8: modos e PARAR TUDO < 1 s (11/12/2026)
+- PARAR TUDO agora trava TODAS as sessões ao mesmo tempo (antes: uma por vez, esperando o banco de cada). Medido em teste: 30 sessões com banco de 300 ms → < 1 s no total, todas travadas em < 50 ms; falha de uma não segura as outras; comando na fila é cancelado e não chega ao PC.
+- Modos inalterados: SOMBRA (monitorar, nunca cria comando — ensaio), ASSISTIDO (lances + confirmar cada lance, só lanceManual), AUTOMÁTICO (motor; bloqueado no Compras.gov enquanto a fase aberta é PENDENTE_CAPTURA; fase fechada nunca automática).
+- Limite conhecido: comando JÁ entregue ao PC (janela de milissegundos até o clique) não é recolhido; o PC recusa se vencido (8 s) ou com token antigo.
