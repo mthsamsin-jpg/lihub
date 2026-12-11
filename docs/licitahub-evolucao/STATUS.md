@@ -617,3 +617,17 @@ Princípio: o lance MANUAL é decisão da pessoa; o robô só confere a seguran�
 - **Teste instável sob carga** (não escondido): `testes/ensaio-sombra.test.js` › "ensaio SOMBRA: lê, entra em DESCONHECIDO, decide e não envia nada" falhou 2 vezes em ~6 rodadas da suíte completa e passou sempre sozinho.
   - Causa provável [INFERÊNCIA]: o roteiro avança a cada `passoMs: 60` e a ponte olha a leitura a cada `intervaloMs: 50`. Com ~560 testes em paralelo, o loop de eventos atrasa mais de 10 ms e uma leitura é pulada.
   - Mudança: `passoMs` passou de 60 para 200 ms, só no teste. O código do robô não mudou.
+
+## Deploy pós-83 (11/12/2026, 14:5x UTC) e itens 5a–5c / 6
+- **Deploy 1:** OK.
+  - Sessão 60336203 encerrada pela API da plataforma; a chave saiu da memória do servidor (lista vazia).
+  - deploy-seguro: 0 sessões e nenhum pregão em 2 h. Push af5345c, Manual Deploy dep-dce0v7egekts73bvjvtg **live** às 14:59:40 UTC.
+  - Env (uma por vez): ROBO_LANCE_MANUAL_V3=0 e ROBO_PAREAMENTO=0. Nomes: 41 → 43, só as 2 novas.
+  - /saude ok; logs sem erro; robô 1.5.0/1.5.1/1.6.0 aceitos (rota responde "nenhuma sessão"); ensaio do exe 1.5.1 APROVADO.
+  - Reverter: Manual Deploy de 779703d e remover as 2 variáveis.
+- **Commits locais (ainda não publicados = 2º deploy):**
+  - 5a f3ac76a: T-2 min a cada 5 s, ⏳ (PC: LANCE_MANUAL_V3).
+  - 5b 40abe47: SSE de comandos (servidor ROBO_PUSH, PC LANCE_PUSH), com volta automática ao polling. Entrega no servidor local: polling ~8 ms × push ~5 ms.
+  - 5c bf24c06: PDF direto (servidor PROPOSTA_PDF_DIRETO; Chromium sem JS e sem rede) e documento de pessoa física com nome/CPF. Exemplo fictício: `scripts/pdf-exemplo-pf.js`.
+  - Passo 6: modo captura (PC: MODO_CAPTURA=1, só SOMBRA). Página inteira sanitizada 1x por fase + `.mapa.json` dos alvos pendentes.
+- **exe 1.6.1** (local, não publicado) sha256 869873d1a5f64004…: ensaios SOMBRA, LANCES e V3 8/8 APROVADOS, 0 lances reais.
