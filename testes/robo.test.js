@@ -18,7 +18,9 @@ test('decidir: TRAVA do piso', () => {
   // cobrir exigiria 89,99 e o piso (90) empata com a praça: para
   assert.deepEqual(decidir({ ...base, melhorConcorrente: 90, nossoLance: 91 }), { acao: 'parar', motivo: 'piso' });
   // cobrir por 0,05 daria 89,96: o piso (90) ainda cobre 90,01 -> lance exatamente no piso
-  assert.deepEqual(decidir({ ...base, decremento: 0.05, melhorConcorrente: 90.01, nossoLance: 92 }), { acao: 'lance', valor: 90 });
+  // 11/12: 90,00 contra 90,01 com decremento 0,05 ficaria a menos de 1 decremento: o portal recusa -> para no piso.
+  assert.deepEqual(decidir({ ...base, decremento: 0.05, melhorConcorrente: 90.01, nossoLance: 92 }), { acao: 'parar', motivo: 'piso' });
+  assert.deepEqual(decidir({ ...base, decremento: 0.05, melhorConcorrente: 90.05, nossoLance: 92 }), { acao: 'lance', valor: 90 });
   // já estamos no piso e o concorrente desceu abaixo: para
   assert.deepEqual(decidir({ ...base, melhorConcorrente: 89.5, nossoLance: 90 }), { acao: 'parar', motivo: 'piso' });
   // milhares de praças aleatórias: nenhum lance abaixo do piso nem acima do teto

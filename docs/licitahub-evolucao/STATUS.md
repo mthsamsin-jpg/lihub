@@ -516,3 +516,8 @@ Um teste externo na plataforma (sem credencial no cofre, sem lance) apontou 5 pr
 - Não mexido: leitura, executor, lease. fast-check ^4.11 só em devDependencies.
 - Rollback: deixar a flag desligada (padrão) ou `git revert`.
 - Testes: 460/460.
+
+## Robô · correção pontual do motor ANTIGO (11/12/2026, antes da Etapa 3)
+- Evidência (`testes/travas-motor-antigo.test.js`): (A) fuga acima do teto — a trava da SalaReal barrava ANTES do portal, mas com erro não recuperável (a sessão cairia); o gatilho do banco só confere DEPOIS do envio, ao gravar nosso_lance. (B) 90,00 contra 90,01 com decremento 0,05 — passava na SalaReal e no banco e iria ao portal (que recusa).
+- Correção mínima em `site/js/robo-motor.js` (sem refatorar): fuga só até o teto; cobrir no piso só com p <= melhor − decremento; fuga pelo menos 1 decremento abaixo do nosso lance (mesmo defeito de intervalo, no caminho da fuga — achado pelo fast-check). Contraexemplos viraram testes fixos.
+- Com isso, nas 20.000 praças da equivalência os dois motores decidem igual. O motor antigo segue sendo o padrão.

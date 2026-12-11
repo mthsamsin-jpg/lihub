@@ -81,10 +81,8 @@ test('equivalência: cenários dos testes atuais — iguais ou com correção ju
   }
   // Com a fase explícita, só podem sobrar as duas correções conhecidas (C2 e intervalo).
   const comFase = diferencas.filter((x) => x.caso.fase != null);
-  assert.deepEqual(comFase.map((x) => x.porque.split(':')[0]).sort(), ['C2', 'C2', 'intervalo mínimo', 'teto']);
-  const piso = comFase.find((x) => x.porque.startsWith('intervalo'));
-  assert.deepEqual(piso.velho, { acao: 'lance', valor: 90 }, 'antigo: 90,00 contra 90,01 com decremento 0,05');
-  assert.equal(piso.novo.acao, 'parar');
+  // 11/12: teto na fuga e intervalo no piso foram corrigidos no motor antigo; sobra só C2.
+  assert.deepEqual(comFase.map((x) => x.porque.split(':')[0]).sort(), ['C2', 'C2']);
 });
 
 test('equivalência: 20.000 praças aleatórias (seed fixa) — toda diferença justificada', () => {
@@ -113,6 +111,7 @@ test('equivalência: 20.000 praças aleatórias (seed fixa) — toda diferença 
     return true;
   }), { seed: 20261211, numRuns: 20000 });
   // Só as correções de intervalo e teto aparecem aqui (todas as entradas são numéricas e com fase).
-  assert.ok(Object.keys(contagem).every((k) => k.startsWith('intervalo') || k.startsWith('teto')), JSON.stringify(contagem));
+  // Com o motor antigo corrigido em 11/12, as 20.000 praças numéricas dão a MESMA decisão.
+  assert.deepEqual(contagem, {});
   console.log('# diferenças justificadas (20.000 praças):', JSON.stringify(contagem));
 });

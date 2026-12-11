@@ -27,7 +27,7 @@ test('flag: padrão desligado (servidor) — só compara em SOMBRA', () => {
 test('flag desligada: decide o motor antigo (mesmos lances de sempre)', async () => {
   const { sala, enviados } = roteiro(lances);
   await new Disputa({ sala, piso: 90, teto: 100, decremento: 0.05 }).iniciar();
-  assert.deepEqual(enviados, [100, 94.95, 90], 'antigo cobre 90,01 com 90,00 (a menos de 1 decremento)');
+  assert.deepEqual(enviados, [100, 94.95], 'antigo corrigido (11/12): não cobre 90,01 com 90,00');
 });
 
 test('flag ligada (automático): V2 decide e para no piso quando o intervalo não cabe', async () => {
@@ -47,11 +47,14 @@ test('flag ligada em SOMBRA: nunca chama a sala, só registra o que daria', asyn
 });
 
 test('comparar motores: avisa a divergência e mantém a decisão antiga', async () => {
-  const { sala, enviados } = roteiro(lances);
+  // Fase nula: o antigo presume "aberta"; o V2 aguarda (fase_desconhecida).
+  const { sala, enviados } = roteiro([{ tipo: 'lance', autor: 'F2', valor: 95 }]);
   const div = [];
-  await new Disputa({ sala, piso: 90, teto: 100, decremento: 0.05, compararMotores: true, aoDivergencia: (x) => div.push(x) }).iniciar();
-  assert.deepEqual(enviados, [100, 94.95, 90], 'comparar não muda nada');
-  assert.equal(div.length >= 1, true);
-  assert.deepEqual(div[0].velho, { acao: 'lance', valor: 90 });
-  assert.equal(div[0].novo.acao, 'parar');
+  const d = new Disputa({ sala, piso: 90, teto: 100, decremento: 0.05, compararMotores: true, aoDivergencia: (x) => div.push(x) });
+  d.fase = null;
+  await d.iniciar();
+  assert.deepEqual(enviados, [100, 94.95], 'comparar não muda nada');
+  assert.ok(div.length >= 1);
+  assert.equal(div[0].velho.acao, 'lance');
+  assert.equal(div[0].novo.motivo, 'fase_desconhecida');
 });

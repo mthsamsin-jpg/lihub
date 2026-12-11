@@ -74,8 +74,10 @@
     if (n != null && (m == null || n < m) && fugirEmpate && !ehMeEpp(nossoPorte)) {
       const me = centavos(melhorMeEpp);
       if (me != null && me * 100 <= n * (100 + MARGEM_LC123)) {
-        const fora = Math.ceil((me * 100) / (100 + MARGEM_LC123)) - 1; // fora * 1,05 < me
-        if (fora >= p && fora < n) return { acao: 'lance', valor: reais(fora), motivo: 'fuga_empate' };
+        // fora * 1,05 < me; e (11/12) pelo menos 1 decremento abaixo do nosso lance (intervalo mínimo).
+        const fora = Math.min(Math.ceil((me * 100) / (100 + MARGEM_LC123)) - 1, n - d);
+        // 11/12: nunca acima do teto (o nosso lance pode estar acima dele se o teto baixou).
+        if (fora >= p && fora < n && fora <= t) return { acao: 'lance', valor: reais(fora), motivo: 'fuga_empate' };
         return { acao: 'aguardar', motivo: 'empate_inevitavel' };
       }
     }
@@ -87,7 +89,8 @@
     let alvo = Math.min(m - passo, t);
     // Não dá para cobrir sem passar do piso: tenta o próprio piso (se ainda cobre), senão para.
     if (alvo < p) {
-      if (p < m && (n == null || p < n)) alvo = p;
+      // 11/12: no piso só se ainda cobre por pelo menos 1 decremento (senão o portal recusa).
+      if (p <= m - d && (n == null || p < n)) alvo = p;
       else return { acao: 'parar', motivo: 'piso' };
     }
     if (alvo < p) return { acao: 'parar', motivo: 'piso' }; // segunda conferência (nunca abaixo do piso)
