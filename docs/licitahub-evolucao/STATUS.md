@@ -13,7 +13,7 @@
 | 7. Biblioteca de catálogos | **Concluída** (01/12/2026) |
 | 8. Cadastro de proposta + Excel | **Concluída** (01/12/2026) |
 | 9. Envio ao portal | **Concluída em simulação** (01/12/2026); real bloqueado até mapear |
-| 10. Robô de lance | **Concluída** (01/12/2026) · Fase 2 encerrada |
+| 10. Robô de lance | **Concluída** (01/12/2026) · Fase 2 encerrada · diagnóstico de lances em [diagnostico-lances/RELATORIO.md](diagnostico-lances/RELATORIO.md) (11/12/2026) |
 
 ## Mapeamento do projeto
 
