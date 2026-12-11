@@ -89,7 +89,8 @@ export async function executarLance(adaptador, comando, { naSala, recebido, agor
   if (v < centavos(comando.piso) || v > centavos(comando.teto)) return { ok: false, erro: `trava: ${reaisTexto(comando.valor)} fora do piso/teto` };
   if (comando.item != null && adaptador.itemAlvo != null && String(comando.item) !== String(adaptador.itemAlvo)) return { ok: false, erro: `item ${comando.item} não é o desta sessão` };
   try {
-    await adaptador.placeBid(comando.valor);
+    // Etapa 4: a dupla leitura só roda se o servidor pedir (flag ROBO_LEITURA_V2).
+    await adaptador.placeBid(comando.valor, comando.duplaLeitura ? { duplaLeitura: true, esperadoMelhor: comando.esperadoMelhor ?? null } : {});
     return { ok: true };
   } catch (e) {
     return { ok: false, erro: String(e.message || e).slice(0, 300) };
@@ -383,9 +384,10 @@ async function principal() {
       const sala = await naVez(() => adaptador.lerSala());
       await api(chave, '/api/robo-local/leitura', paraLeitura(sala, null, Date.now(), 'na_sala'));
       // SOMBRA: guarda capturas sanitizadas da sala (fixture real da fase aberta).
-      if (!lances && deveCapturar(ultimaCaptura, sala)) {
+      // Também com lances quando nenhum seletor casou (layout mudou): captura sanitizada, só no PC.
+      if ((!lances || /nenhum item lido na tela/i.test(sala.motivoLeitura || '')) && deveCapturar(ultimaCaptura, sala)) {
         ultimaCaptura = { em: Date.now(), fase: sala.fase ?? null, incompleta: !!sala.leituraIncompleta };
-        const salvo = await naVez(() => capturarSala(pagina, { linhaItem: adaptador.sel.sala.linhaItem, item: info.lote, fase: sala.fase, pasta: PASTA_CAPTURAS, imagem: !!info.captura_imagem })).catch(() => null);
+        const salvo = await naVez(() => capturarSala(pagina, { linhaItem: adaptador.sel.sala.linhaItem, item: info.lote, fase: sala.fase, pasta: PASTA_CAPTURAS, imagem: !lances && !!info.captura_imagem })).catch(() => null);
         if (salvo) dizer(`Captura da sala salva (sem dados pessoais): ${salvo}.html`);
       }
       if (avisouSemSessao) { dizer('Sessão encontrada: seguindo na sala.'); avisouSemSessao = false; }

@@ -35,6 +35,10 @@ export const flagsMotor = (modo) => ({
   // Etapa 3: recusa classificada + retentativa C4 (só com o motor V2). Padrão: desligada.
   retentativaV2: env('ROBO_RETENTATIVA_V2') === '1',
 });
+// Etapa 4: leitura confiável (validação, watchdog, dupla leitura no PC, alerta de layout). Padrão: desligada.
+export const leituraV2Ligada = () => env('ROBO_LEITURA_V2') === '1';
+/** "Nenhum item lido" com a sala aberta = nenhum seletor casou: provável mudança de layout do portal. */
+export const pareceLayoutMudou = (motivo) => /nenhum item lido na tela/i.test(String(motivo || ''));
 
 const BLOQUEIOS = ['trava', 'leitura_falhando', 'reconciliando', 'parado', 'somente_monitorar'];
 
@@ -133,6 +137,8 @@ export class SessaoReal {
     fornecedor = null, telemetria = TELEMETRIA_NULA,
   }) {
     this.telemetria = telemetria;
+    // Etapa 4: observações da leitura (só com ROBO_LEITURA_V2) vão para a telemetria.
+    if (adaptador && 'aoObservacao' in adaptador) adaptador.aoObservacao = (o) => this.t({ decisao: 'leitura', ...o });
     this.estado = 'CONECTANDO';
     Object.assign(this, { sessao, item, adaptador, gravar, atualizarSessao, atualizarItem, log, maxReconexoes, esperaBaseMs, notificar, salvarFechamento, salvarPerfis, fornecedor });
     this.preditivo = new MonitorPreditivo({
@@ -240,6 +246,10 @@ export class SessaoReal {
     this.desconhecido = true;
     this.disputa?.pausar(); // não muda pausaOperador: esta pausa é do robô
     this.mudarEstado('DESCONHECIDO', { decisao: 'pausar', motivo: motivo || 'leitura incompleta', texto_bruto_lido: textoBruto, confianca: 'nula' });
+    if (leituraV2Ligada() && pareceLayoutMudou(motivo)) {
+      this.t({ decisao: 'layout_mudou', motivo: 'nenhum seletor de item casou na sala aberta', texto_bruto_lido: textoBruto });
+      void this.avisar('alerta', { texto: 'ATENÇÃO: o layout do portal pode ter mudado (nenhum item reconhecido na sala). O robô está parado em DESCONHECIDO. A captura sanitizada fica só no seu PC.' });
+    }
     this.atualizarItem({ bid_status: 'paused' }).catch(() => {});
     void this.avisar('alerta', { texto: `DESCONHECIDO: leitura da sala incompleta (${motivo || 'sem detalhe'})${textoBruto ? ` · lido: ${textoBruto}` : ''}. Robô PAUSADO: nenhum lance até a sala ser lida por inteiro.` });
   }

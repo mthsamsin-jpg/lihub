@@ -4,7 +4,7 @@
 // tabelas do modo real não aceitam escrita vinda do navegador.
 import { criarAdaptador, situacaoDosPortais } from './adaptadores/index.js';
 import { criarTelemetria, modoTelemetria } from './telemetria.js';
-import { SessaoReal } from './sessao.js';
+import { SessaoReal, leituraV2Ligada } from './sessao.js';
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { PonteLocalAdapter } from './adaptadores/PonteLocalAdapter.js';
 
@@ -194,7 +194,7 @@ export function criarGerenciador({
         pregao_ref: pregao, lote_ref: lote, modo, empresa_id: empresa.id, empresa_snapshot: fornecedor,
       }).select('*').single(), 'Falha ao criar a sessão');
 
-      const adaptador = local ? new PonteLocalAdapter({ portal: item.plataforma, log, lances: modo === 'lances', limites: { piso: item.piso, teto: item.teto } }) : vigiarLogin(fabricaAdaptador(item.plataforma, { credencial, carregarPlaywright, permitirNaoValidado, headless, executavel, log, cnpjEsperado: fornecedor.cnpj, razaoSocial: fornecedor.razao_social }), usuario.id, item.plataforma);
+      const adaptador = local ? new PonteLocalAdapter({ portal: item.plataforma, log, lances: modo === 'lances', limites: { piso: item.piso, teto: item.teto }, leituraV2: leituraV2Ligada() }) : vigiarLogin(fabricaAdaptador(item.plataforma, { credencial, carregarPlaywright, permitirNaoValidado, headless, executavel, log, cnpjEsperado: fornecedor.cnpj, razaoSocial: fornecedor.razao_social }), usuario.id, item.plataforma);
       // Camada preditiva: histórico de fechamentos parecidos com o item.
       const { data: linhasHist } = await admin.from('robo_historico').select('descricao, desagio_pct')
         .eq('organizacao_id', item.organizacaoId).order('encerrado_em', { ascending: false }).limit(500);

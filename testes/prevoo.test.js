@@ -11,8 +11,8 @@ const item = { teto: 16, piso: 13, pisoConfirmado: true, licitacaoId: 10, plataf
 const enviada = [{ numero: 'PROP-1', status: 'Enviada', licitacao_id: 10 }];
 const estado = (r, id) => r.linhas.find((l) => l.id === id).estado;
 
-test('pré-voo: tudo certo com empresa (CNPJ) = ARMADO', () => {
-  const r = avaliar({ item, propostas: enviada, empresa: 'emp-1' });
+test('pré-voo: tudo certo com empresa (CNPJ) = ARMADO (portal com leitura confirmada)', () => {
+  const r = avaliar({ item: { ...item, plataforma: 'bll' }, propostas: enviada, empresa: 'emp-1' });
   assert.equal(r.armado, true);
   assert.equal(estado(r, 'proposta'), 'ok');
   assert.equal(estado(r, 'conta'), 'ao_conectar');
@@ -29,4 +29,10 @@ test('pré-voo: cada falta deixa NÃO ARMADO', () => {
   const pf = avaliar({ item, propostas: enviada, empresa: 'pf' });
   assert.equal(pf.armado, false);
   assert.match(pf.linhas.find((l) => l.id === 'conta').texto, /CPF/);
+});
+
+test('pré-voo: Compras.gov com fase aberta PENDENTE_CAPTURA = NÃO ARMADO (Etapa 4)', () => {
+  const r = avaliar({ item: { ...item, plataforma: 'comprasnet' }, propostas: enviada, empresa: 'emp-1' });
+  assert.equal(r.armado, false);
+  assert.equal(estado(r, 'leitura'), 'falta');
 });

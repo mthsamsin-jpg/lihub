@@ -17,6 +17,8 @@
    * @param {string} [p.empresa]  'pf' (pessoa física) ou id da empresa escolhida
    * @returns {{ armado: boolean, linhas: Array<{id:string, estado:string, texto:string}> }}
    */
+  const LEITURA_PENDENTE = { comprasnet: ['aberta'] };
+
   function avaliar({ item, propostas = null, empresa = '' } = {}) {
     const linhas = [];
     const i = item || {};
@@ -40,10 +42,13 @@
     if (!empresa) linhas.push({ id: 'conta', estado: 'falta', texto: 'Escolha em nome de quem o robô entra.' });
     else if (empresa === 'pf') linhas.push({ id: 'conta', estado: 'falta', texto: 'Pessoa física: o robô ainda não consegue conferir na tela do portal que o CPF logado é o seu. Use SOMBRA ou lance com confirmação.' });
     else linhas.push({ id: 'conta', estado: 'ao_conectar', texto: 'CNPJ da empresa conferido na tela do portal ao conectar (divergente = sessão encerrada sem lances).' });
+    // Etapa 4: leitura da fase aberta PENDENTE_CAPTURA (espelho de worker/leitura-confiavel.js).
+    const pend = LEITURA_PENDENTE[i.plataforma || 'comprasnet'];
+    if (pend) linhas.push({ id: 'leitura', estado: 'falta', texto: `Leitura da fase ${pend.join(', ')} PENDENTE_CAPTURA neste portal: automático bloqueado até a captura real. Use SOMBRA ou lance com confirmação.` });
     return { armado: !linhas.some((l) => l.estado === 'falta'), linhas };
   }
 
   function fmt(v) { return Number(v).toFixed(2).replace('.', ','); }
 
-  dominio.prevoo = { avaliar, PROPOSTA_OK };
+  dominio.prevoo = { avaliar, PROPOSTA_OK, LEITURA_PENDENTE };
 })(typeof window !== 'undefined' ? window : globalThis);

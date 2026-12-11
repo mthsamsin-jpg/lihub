@@ -17,6 +17,7 @@ import { ErroModoReal } from '../../worker/gerenciador.js';
 import { LeituraLocal } from '../../worker/adaptadores/PonteLocalAdapter.js';
 import { idCompraComprasnet } from '../../worker/adaptadores/ComprasnetAdapter.js';
 import { conferirVersao, conferirVersaoLances, reivindicar } from '../../worker/robo-local-protocolo.js';
+import { automaticoLiberado } from '../../worker/leitura-confiavel.js';
 
 const PORTAIS = ['comprasnet', 'licitacoes-e', 'bbmnet', 'bnc', 'pcp', 'bll', 'licitanet', 'licitar', 'licitamais', 'comprasbr', 'petronect', 'outros'];
 const MAX_PFX = 64 * 1024;
@@ -195,6 +196,11 @@ export function ligarModoReal(app, { admin, cofre, gerenciador, navegadorDisponi
       exigirGerenciador();
       const p = await lerJson(c, PedidoSessao);
       const item = await itemDoMembro(c, p.robo_item_id);
+      // Etapa 4: AUTOMATICO só com a leitura de todas as fases de lance confirmada (captura real).
+      if (p.modo === 'lances' && !p.confirmar_cada_lance) {
+        const lib = automaticoLiberado(item.plataforma || 'comprasnet');
+        if (!lib.ok) return c.json({ erro: `Automático bloqueado: ${lib.motivo}. Use SOMBRA ou lance com confirmação.` }, 409);
+      }
       const sessao = await gerenciador.iniciar({ usuario: c.get('usuario'), item, pregao: p.pregao, lote: p.lote, modo: p.modo, empresaId: p.empresa_id || null, origem: p.origem, confirmarCada: p.confirmar_cada_lance, capturaImagem: p.captura_imagem });
       return c.json({ sessao }, 201);
     } catch (e) { return responderErro(c, e); }

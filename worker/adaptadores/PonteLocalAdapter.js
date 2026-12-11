@@ -9,7 +9,8 @@ import { randomBytes } from 'node:crypto';
 import * as z from 'zod/v4';
 import { ErroAdaptador, PortalAdapter } from './base.js';
 import { criarDiferenciador } from './playwright.js';
-import { LINK_DOWNLOAD, VERSAO_MINIMA_LANCES, versaoAtende } from '../robo-local-protocolo.js';
+import { LINK_DOWNLOAD, VERSAO_MINIMA_LANCES, VERSAO_MINIMA_DUPLA_LEITURA, versaoAtende } from '../robo-local-protocolo.js';
+import { validarObservacao, criarWatchdog, WATCHDOG_MS, FASES_ATIVAS, CADEIA_SELETORES } from '../leitura-confiavel.js';
 
 const FASES = ['aberta', 'prorrogacao', 'desempate', 'negociacao', 'habilitacao', 'encerrada'];
 const FASES_COM_LANCE = ['aberta', 'prorrogacao'];
@@ -62,9 +63,15 @@ export class PonteLocalAdapter extends PortalAdapter {
    * @param {number} [deps.silencioMs]       sem leitura por este tempo = queda
    * @param {number} [deps.intervaloMs]      a cada quanto o servidor olha a última leitura
    */
-  constructor({ portal, log, esperaConexaoMs = 15 * 60_000, silencioMs = 45_000, intervaloMs = 1_000, lances = false, limites = null, validadeMs = 8_000, respostaMs = 12_000 }) {
+  constructor({ portal, log, esperaConexaoMs = 15 * 60_000, silencioMs = 45_000, intervaloMs = 1_000, lances = false, limites = null, validadeMs = 8_000, respostaMs = 12_000, leituraV2 = false, proposta = null, watchdogMs = null, agora = () => Date.now() }) {
     super({ portal, credencial: null, log });
     Object.assign(this, { esperaConexaoMs, silencioMs, intervaloMs, lances, limites, validadeMs, respostaMs });
+    // Etapa 4 (flag, padrão desligada): validação da leitura, watchdog e dupla leitura no PC.
+    this.leituraV2 = !!leituraV2;
+    this.proposta = proposta;
+    this.watchdog = criarWatchdog({ limiteMs: watchdogMs ?? (lances ? WATCHDOG_MS.lances : WATCHDOG_MS.sombra), agora });
+    this.ultimaValida = null; // { melhor, fase } da última leitura válida (coerência)
+    this.aoObservacao = null; // sessão: grava a observação na telemetria
     this.ultima = null; // { sala, em }
     this.esperando = [];
     this.avisoPendente = null;
@@ -95,11 +102,34 @@ export class PonteLocalAdapter extends PortalAdapter {
       resto.leituraIncompleta = emLance;
       resto.motivoLeitura = emLance ? 'o robô do seu PC é de uma versão que não confere a leitura da sala: baixe a versão nova' : null;
     }
+    if (this.leituraV2) this.validarV2(resto, lances, agora);
     this.ultima = { em: agora, sala: { ...resto, lances, fimEm: restanteMs == null ? null : agora + restanteMs } };
     this.reconciliar(agora);
     if (aviso) this.avisoPendente = aviso;
     this.entregarAviso();
     for (const r of this.esperando.splice(0)) r();
+  }
+
+  /**
+   * Etapa 4: confere a leitura (formato BR, > 0, coerência, faixa plausível). Leitura sem
+   * confiança alta vira INCOMPLETA (-> DESCONHECIDO, nenhum lance). Registra a observação.
+   */
+  validarV2(resto, lances, agora) {
+    const melhorLance = lances.length ? Math.min(...lances.map((l) => l.valor)) : null;
+    const textoMelhor = /melhor="([^"]*)"/.exec(resto.textoBruto || '')?.[1] ?? null;
+    const sel = CADEIA_SELETORES[this.portal]?.[resto.fase]?.seletores?.melhor ?? (FASES_ATIVAS.includes(resto.fase) ? null : '-');
+    const v = resto.leituraIncompleta
+      ? { confianca: 'nula', motivo: resto.motivoLeitura || 'leitura incompleta', valor: null }
+      : validarObservacao({ textoMelhor, melhor: melhorLance, fase: resto.fase ?? null, seletor: sel, em: agora },
+        { portal: this.portal, ultimoMelhor: this.ultimaValida?.melhor ?? null, ultimaFase: this.ultimaValida?.fase ?? null, proposta: this.proposta, teto: this.limites?.teto ?? null });
+    if (v.confianca !== 'alta' && !v.pendenteCaptura) {
+      resto.leituraIncompleta = true;
+      resto.motivoLeitura = `leitura não confiável: ${v.motivo}`;
+    } else {
+      this.watchdog.valida(agora); // (inclui fase PENDENTE_CAPTURA com valor válido: o automático segue bloqueado à parte)
+      if (FASES_ATIVAS.includes(resto.fase)) this.ultimaValida = { melhor: v.valor, fase: resto.fase };
+    }
+    this.aoObservacao?.({ texto_bruto_lido: resto.textoBruto ?? null, seletor_usado: sel, fase_sala: resto.fase ?? null, confianca: v.confianca, motivo: v.motivo, valor_lido: v.valor, ts: new Date(agora).toISOString() });
   }
 
   /** Versão do robô do PC (cabeçalho): abaixo da 1.4.0 avisa a tela uma vez (só SOMBRA). */
@@ -152,7 +182,16 @@ export class PonteLocalAdapter extends PortalAdapter {
         callback({ tipo: 'queda', motivo: 'O robô local parou de mandar leituras (computador, internet ou Chrome do robô).' });
         return;
       }
+      // Etapa 4: fase ativa sem leitura válida há mais de X -> leitura incompleta (DESCONHECIDO).
+      if (this.leituraV2 && !this.watchdogDisparou && this.watchdog.estourou(this.ultima.sala?.fase)) {
+        this.watchdogDisparou = true;
+        const s = Math.round(this.watchdog.silencioMs() / 1000);
+        this.ultima = { ...this.ultima, sala: { ...this.ultima.sala, leituraIncompleta: true, motivoLeitura: `watchdog: nenhuma leitura válida há ${s} s em fase de lances` } };
+        novidade(this.ultima.sala);
+        return;
+      }
       if (this.ultima.em !== visto) {
+        if (!this.ultima.sala?.leituraIncompleta) this.watchdogDisparou = false;
         visto = this.ultima.em;
         const iv = this.ultima.sala?.intervaloMinimo;
         if (iv && iv !== this.intervaloVisto) { this.intervaloVisto = iv; callback({ tipo: 'intervalo', valor: iv }); }
@@ -173,8 +212,13 @@ export class PonteLocalAdapter extends PortalAdapter {
     if (this.ultima.sala?.leituraIncompleta) {
       throw Object.assign(new ErroAdaptador(`Leitura da sala incompleta (${this.ultima.sala.motivoLeitura || 'sem detalhe'}): lance não enviado.`, 'leitura_falhando'), { recuperavel: true });
     }
+    if (this.leituraV2 && !versaoAtende(this.versaoRobo, VERSAO_MINIMA_DUPLA_LEITURA)) {
+      throw Object.assign(new ErroAdaptador(`Leitura V2 ligada: o robô do seu PC (versão ${this.versaoRobo || 'antiga'}) não faz a dupla leitura antes do clique. Lance não enviado (precisa da ${VERSAO_MINIMA_DUPLA_LEITURA}).`, 'leitura_falhando'), { recuperavel: true });
+    }
     const id = randomBytes(9).toString('base64url');
-    const comando = { id, tipo: 'lance', valor: Number(valor), item: this.ultima.sala?.item ?? null, piso: this.limites?.piso ?? null, teto: this.limites?.teto ?? null, expiraEm: agora + this.validadeMs };
+    const melhorAgora = (this.ultima.sala?.lances || []).length ? Math.min(...this.ultima.sala.lances.map((l) => l.valor)) : null;
+    const comando = { id, tipo: 'lance', valor: Number(valor), item: this.ultima.sala?.item ?? null, piso: this.limites?.piso ?? null, teto: this.limites?.teto ?? null, expiraEm: agora + this.validadeMs,
+      ...(this.leituraV2 ? { duplaLeitura: true, esperadoMelhor: melhorAgora } : {}) };
     return new Promise((resolver, rejeitar) => {
       const relogio = setTimeout(() => {
         this.pendentes.delete(id);
@@ -228,6 +272,8 @@ export class PonteLocalAdapter extends PortalAdapter {
     clearTimeout(p.relogio);
     this.pendentes.delete(id);
     if (ok) p.resolver();
+    // Dupla leitura do PC divergiu: não é recusa do portal, é bloqueio nosso (relê e decide de novo).
+    else if (/^LEITURA_DIVERGENTE:/.test(String(erro))) p.rejeitar(Object.assign(new ErroAdaptador(`Dupla leitura no PC: ${String(erro).replace(/^LEITURA_DIVERGENTE:\s*/, '')}. Lance não enviado.`, 'leitura_falhando'), { recuperavel: true }));
     else p.rejeitar(Object.assign(new ErroAdaptador(`O Compras.gov.br não aceitou o lance: ${erro || 'sem detalhe'}`, 'lance'), { recuperavel: true }));
     return true;
   }

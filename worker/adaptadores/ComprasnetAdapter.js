@@ -18,6 +18,7 @@
 import { ErroAdaptador } from './base.js';
 import { AdaptadorPorSeletores, criarDiferenciador, lerCronometro, lerFase, lerReais, reaisParaCampo } from './playwright.js';
 import { SELETORES } from './seletores.js';
+import { compararLeituras } from '../leitura-confiavel.js';
 
 const CNET = 'https://cnetmobile.estaleiro.serpro.gov.br/comprasnet-web';
 
@@ -330,7 +331,19 @@ export class ComprasnetAdapter extends AdaptadorPorSeletores {
    * Lance (BLOQUEADO enquanto comprasnet.validado = false). Passos: acha o item certo,
    * digita o valor, confere o que ficou no campo, clica "Enviar lance" e espera o retorno.
    */
-  async placeBid(valor) {
+  /** Etapa 4: lê SÓ o item alvo (mesma leitura de lerSala, sem mensagens). */
+  async lerItemAlvo() {
+    const linhas = await this.pagina.evaluate(lerItensNaPagina, { ...Object.fromEntries(Object.entries(this.sel.sala).filter(([, v]) => typeof v !== 'function')), campoLance: this.sel.lance.campo });
+    const alvo = lerItensComprasnet(linhas, this.sel.sala.fases).find((i) => String(i.item) === String(this.itemAlvo ?? ''));
+    return alvo ? { fase: alvo.fase, melhor: alvo.melhorLance, nosso: alvo.nossoLance } : null;
+  }
+
+  /**
+   * @param {number} valor
+   * @param {{ duplaLeitura?: boolean, esperadoMelhor?: number|null }} [opcoes] Etapa 4 (flag no servidor):
+   *   lê o item 2x logo antes do clique; divergência (ou praça diferente da decisão) = não envia.
+   */
+  async placeBid(valor, opcoes = {}) {
     if (!this.sel.validado) throw new ErroAdaptador('Lance bloqueado no Compras.gov.br: falta a autorização do responsável e a conferência do primeiro lance real (seletores.js -> comprasnet.validado).', 'seletores_pendentes');
     const s = this.sel.sala;
     const l = this.sel.lance;
@@ -338,6 +351,14 @@ export class ComprasnetAdapter extends AdaptadorPorSeletores {
     const item = String(this.itemAlvo ?? '');
     const avisoAntes = await this.textoDoAviso();
     if (avisoAntes) throw new ErroAdaptador(`Há uma janela do portal aberta ("${avisoAntes.slice(0, 120)}"). Lance não enviado.`, 'lance');
+    if (opcoes.duplaLeitura) {
+      const t0 = Date.now();
+      const a1 = await this.lerItemAlvo();
+      const a2 = await this.lerItemAlvo();
+      this.ultimaDuplaMs = Date.now() - t0;
+      const r = compararLeituras(a1, a2, opcoes.esperadoMelhor === null ? undefined : opcoes.esperadoMelhor);
+      if (!r.ok) throw new ErroAdaptador(`LEITURA_DIVERGENTE: ${r.motivo}`, 'lance');
+    }
     const linhas = p.locator(s.linhaItem).filter({ has: p.locator(s.itemTitulo, { hasText: new RegExp(`^\\s*${item}\\b`) }) });
     if ((await linhas.count()) !== 1) throw new ErroAdaptador(`Não achei o item ${item || '?'} em disputa na sala. Lance não enviado.`, 'lance');
     const campo = linhas.first().locator(l.campo);

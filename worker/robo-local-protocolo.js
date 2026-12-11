@@ -10,6 +10,8 @@ export const VERSAO_ROBO_LOCAL = '1.4.0';
 export const VERSAO_MINIMA = '1.3.0';
 // Lances (assistido/automático) exigem o robô que confere a leitura da sala (Etapa 0.5).
 export const VERSAO_MINIMA_LANCES = '1.4.0';
+// Etapa 4 (flag ROBO_LEITURA_V2): dupla leitura no PC antes do clique. Exe 1.5.0 ainda NÃO publicado.
+export const VERSAO_MINIMA_DUPLA_LEITURA = '1.5.0';
 // Zip versionado (o da 1.3.x, LicitaHub-Robo-Windows.zip, fica no Storage para rollback).
 export const LINK_DOWNLOAD = 'https://lstyjthunravkwdszbwi.supabase.co/storage/v1/object/public/downloads/LicitaHub-Robo-1.4.0.zip';
 
