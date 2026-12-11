@@ -17,6 +17,7 @@ import { createInterface } from 'node:readline';
 import { ComprasnetAdapter } from './adaptadores/ComprasnetAdapter.js';
 import { capturarSala, INTERVALO_CAPTURA_MS } from './captura-sala.js';
 import { LINK_DOWNLOAD, VERSAO_ROBO_LOCAL } from './robo-local-protocolo.js';
+import { criarLimitadorManual } from './lance-regras.js';
 
 const URL_BASE = (process.env.LICITAHUB_URL || 'https://usolicitahub.com.br').replace(/\/$/, '');
 const PORTA = Number(process.env.CHROME_ROBO_PORTA || 9333);
@@ -74,13 +75,14 @@ export function paraLeitura(sala, aviso = null, agoraMs = Date.now(), conexao = 
   };
 }
 
+const LIMITADOR_MANUAL = criarLimitadorManual();
 const reaisTexto = (v) => Number(v).toFixed(2).replace('.', ',');
 
 /**
  * Executa um lance mandado pelo LicitaHub, com a 4ª trava (aqui no PC): comando dentro da
  * validade, robô na sala, valor entre o piso e o teto. Qualquer dúvida: NÃO envia.
  */
-export async function executarLance(adaptador, comando, { naSala, recebido, agora = Date.now, fencing = null } = {}) {
+export async function executarLance(adaptador, comando, { naSala, recebido, agora = Date.now, fencing = null, limitadorManual = LIMITADOR_MANUAL } = {}) {
   const centavos = (v) => Math.round(Number(v) * 100);
   // Etapa 5 (comando com token): fencing — comando de uma ponte mais antiga que a última vista é recusado.
   if (comando.token != null && fencing) {
@@ -90,7 +92,10 @@ export async function executarLance(adaptador, comando, { naSala, recebido, agor
   if (!naSala) return { ok: false, erro: 'o robô ainda não está na sala' };
   // LANCE_MANUAL_V2 (opção local): lance manual confirmado vale 15 s no PC (o servidor ainda corta em 8 s).
   const manualV2 = process.env.LANCE_MANUAL_V2 === '1';
-  const validade = manualV2 ? Math.max(Number(comando.validoPorMs) || 0, 15_000) : comando.validoPorMs;
+  // LANCE_MANUAL_V3 (opção local): comando marcado manual pelo servidor = regra única + 20/min + 15 s.
+  const manualV3 = !!comando.manual && process.env.LANCE_MANUAL_V3 === '1';
+  if (manualV3 && limitadorManual && !limitadorManual.tentar(agora())) return { ok: false, erro: 'limite de 20 lances manuais por minuto atingido' };
+  const validade = manualV2 || manualV3 ? Math.max(Number(comando.validoPorMs) || 0, 15_000) : comando.validoPorMs;
   if (!(validade > 0) || agora() - recebido > validade) return { ok: false, erro: 'comando vencido (chegou atrasado)' };
   const v = centavos(comando.valor);
   if (!(v > 0) || comando.piso == null || comando.teto == null) return { ok: false, erro: 'comando sem valor, piso ou teto' };
@@ -100,7 +105,8 @@ export async function executarLance(adaptador, comando, { naSala, recebido, agor
     // Etapa 4: a dupla leitura só roda se o servidor pedir (flag ROBO_LEITURA_V2).
     const opcoes = {
       ...(comando.duplaLeitura ? { duplaLeitura: true, esperadoMelhor: comando.esperadoMelhor ?? null } : {}),
-      ...(comando.token != null || manualV2 ? { piso: comando.piso, teto: comando.teto, passo: comando.passo ?? null } : {}),
+      ...(manualV3 ? { manual: true } : {}),
+      ...(comando.token != null || manualV2 || manualV3 ? { piso: comando.piso, teto: comando.teto, passo: comando.passo ?? null } : {}),
     };
     await adaptador.placeBid(comando.valor, opcoes);
     return { ok: true };
@@ -312,7 +318,7 @@ async function manterLogado() {
 }
 
 async function principal() {
-  console.log(`=== LicitaHub Robô · Compras.gov.br · versão ${VERSAO_ROBO_LOCAL}${process.env.LANCE_MANUAL_V2 === "1" ? " · LANCE_MANUAL_V2 ligado" : ""} ===\n`);
+  console.log(`=== LicitaHub Robô · Compras.gov.br · versão ${VERSAO_ROBO_LOCAL}${process.env.LANCE_MANUAL_V2 === "1" ? " · LANCE_MANUAL_V2 ligado" : ""}${process.env.LANCE_MANUAL_V3 === "1" ? " · LANCE_MANUAL_V3 ligado" : ""} ===\n`);
   let chave = process.argv[2] || process.env.ROBO_LOCAL_CHAVE;
   if (!chave) chave = await perguntar('Cole a chave do LicitaHub e aperte Enter: ');
   if (!chave) throw new Error('Sem a chave não dá para começar. Copie a chave no LicitaHub.');

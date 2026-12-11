@@ -24,6 +24,7 @@ import { MonitorPreditivo } from '../src/robo/analise.js';
 import { ErroAdaptador } from './adaptadores/base.js';
 import { TELEMETRIA_NULA } from './telemetria.js';
 import { classificarRecusa, regrasDoItem } from '../src/robo/regras.js';
+import { manualV3Servidor, LIMITE_MANUAL_POR_MIN } from './lance-regras.js';
 
 // Etapa 2: motor V2 só com ROBO_MOTOR_V2=1 (padrão: desligado, decide o motor antigo).
 // Em SOMBRA, os dois motores rodam juntos e a divergência vai para a telemetria
@@ -107,15 +108,19 @@ export class SalaReal {
       const ok = (manual ? ESTADOS_ENVIO.manual : ESTADOS_ENVIO.automatico).includes(estado);
       if (!ok) throw Object.assign(new ErroAdaptador(`Executor: item em ${estado}, lance ${manual ? 'manual' : 'automático'} não permitido agora.`, 'estado'), { recuperavel: true });
       const agora = this.agoraFn();
-      this.enviosRecentes = this.enviosRecentes.filter((t) => agora - t < 60_000);
-      if (this.enviosRecentes.length >= this.maxLancesMinuto) {
-        throw Object.assign(new ErroAdaptador(`Executor: limite de ${this.maxLancesMinuto} lances por minuto neste item atingido. Lance não enviado.`, 'limite_minuto'), { recuperavel: true });
+      // V3: o lance manual tem limite próprio (20/min), separado do automático.
+      const v3 = manual && manualV3Servidor();
+      const lista = v3 ? 'enviosManuais' : 'enviosRecentes';
+      const max = v3 ? LIMITE_MANUAL_POR_MIN : this.maxLancesMinuto;
+      this[lista] = (this[lista] || []).filter((t) => agora - t < 60_000);
+      if (this[lista].length >= max) {
+        throw Object.assign(new ErroAdaptador(`Executor: limite de ${max} lances ${v3 ? 'manuais ' : ''}por minuto neste item atingido. Lance não enviado.`, 'limite_minuto'), { recuperavel: true });
       }
-      this.enviosRecentes.push(agora);
+      this[lista].push(agora);
     }
     const inicio = Date.now();
     try {
-      await this.adaptador.placeBid(valor);
+      await this.adaptador.placeBid(valor, undefined, { manual });
     } catch (e) {
       // O portal recusou ESTE lance (praça mudou, intervalo mínimo...) ou o botão mudou
       // de lugar: a sessão continua e decide de novo no próximo evento.

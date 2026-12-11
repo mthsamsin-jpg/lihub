@@ -11,15 +11,27 @@ import { ErroAdaptador, PortalAdapter } from './base.js';
 import { criarDiferenciador } from './playwright.js';
 import { LINK_DOWNLOAD, VERSAO_MINIMA_LANCES, VERSAO_MINIMA_DUPLA_LEITURA, versaoAtende } from '../robo-local-protocolo.js';
 import { validarObservacao, criarWatchdog, WATCHDOG_MS, FASES_ATIVAS, CADEIA_SELETORES } from '../leitura-confiavel.js';
+import { validarLanceManual, manualV3Servidor, normalizarFase, VALIDADE_MANUAL_MS } from '../lance-regras.js';
 
 const FASES = ['aberta', 'prorrogacao', 'desempate', 'negociacao', 'habilitacao', 'encerrada'];
+// ROBO_LANCE_MANUAL_V3: o robô do PC também manda estas (83/2026: "fechada" derrubava a leitura).
+const FASES_V3 = [...FASES, 'fechada', 'aberta_aleatorio', 'aguardando', 'desconhecida'];
+/**
+ * Fase da leitura. Sem a flag: só FASES (comportamento antigo, fase nova = leitura recusada).
+ * Com ROBO_LANCE_MANUAL_V3=1: fase nova/desconhecida NUNCA recusa a leitura: vira null
+ * (o receber trata como DESCONHECIDO pelo texto) e as conhecidas seguem.
+ */
+const FaseLeitura = z.string().max(40).nullable().default(null).superRefine((f, ctx) => {
+  if (f == null || FASES.includes(f) || manualV3Servidor()) return;
+  ctx.addIssue({ code: 'custom', message: `Invalid option: expected one of ${FASES.map((x) => `"${x}"`).join('|')}` });
+}).transform((f) => (f == null || FASES.includes(f) || FASES_V3.includes(f) ? f : null));
 const FASES_COM_LANCE = ['aberta', 'prorrogacao'];
 // Depois de um lance sem resposta, só vale leitura que chegou pelo menos isto depois do prazo.
 const FOLGA_RECONCILIAR_MS = 2_000;
 
 /** Leitura que o robô local manda (já no formato de lerSala, sem o que não é usado). */
 export const LeituraLocal = z.object({
-  fase: z.enum(FASES).nullable().default(null),
+  fase: FaseLeitura,
   faseTexto: z.string().max(120).nullable().default(null),
   restanteMs: z.number().int().min(0).max(48 * 3600 * 1000).nullable().default(null),
   lances: z.array(z.object({
@@ -105,6 +117,12 @@ export class PonteLocalAdapter extends PortalAdapter {
     const lances = resto.lances.map((l) => ({ ...l, autor: l.nosso ? 'nos' : l.autor, hora: null }));
     // 11/12: "Etapa fechada" = lance final fechado. O robô 1.4.0 a manda como 'prorrogacao': o texto decide.
     if (/etapa fechada|lance final/i.test(resto.faseTexto || '')) resto.fase = 'fechada';
+    // V3: aleatório segue como fase aberta para o motor (o texto fica em faseTexto); aguardando e
+    // desconhecida não são fase de lance (null -> pelo texto, DESCONHECIDO se houver lances).
+    if (manualV3Servidor()) {
+      if (resto.fase === 'aberta_aleatorio') resto.fase = 'aberta';
+      else if (resto.fase === 'aguardando' || resto.fase === 'desconhecida') resto.fase = null;
+    }
     // Fase com texto que o robô não reconhece: nunca é tratada como fase de lance (DESCONHECIDO).
     if (resto.fase == null && String(resto.faseTexto || '').trim() && !resto.leituraIncompleta && (resto.lances || []).length) {
       resto.leituraIncompleta = true;
@@ -168,6 +186,28 @@ export class PonteLocalAdapter extends PortalAdapter {
     if (limite != null && c(valor) > c(limite) - c(passo)) {
       throw Object.assign(new ErroAdaptador(`Executor: R$ ${reais(valor)} não respeita a última leitura (melhor/nosso R$ ${reais(limite)}, passo R$ ${reais(passo)}). Lance não enviado.`, 'regra'), { recuperavel: true });
     }
+  }
+
+  /**
+   * ROBO_LANCE_MANUAL_V3: lance MANUAL confirmado pela pessoa. Regra única (lance-regras.js):
+   * piso/teto; nas fases abertas basta ficar 1 intervalo abaixo do NOSSO último (intermediário
+   * vale); na fechada, 1 lance só. Não exige cobrir o melhor: quem decide é a pessoa.
+   */
+  conferirManualV3(valor) {
+    const sala = this.ultima?.sala || {};
+    const outros = (sala.lances || []).filter((l) => !l.nosso).map((l) => l.valor);
+    const fase = normalizarFase(sala.fase, sala.faseTexto);
+    const r = validarLanceManual({
+      fase, valor, meuUltimo: this.nossoAtual(), melhor: outros.length ? Math.min(...outros) : null,
+      piso: this.limites?.piso ?? null, teto: this.limites?.teto ?? null,
+      regras: { intervalo: this.passoDaRegra(), lanceFechadoDado: fase === 'fechada' && !!this.lanceFechadoDado },
+    });
+    this.ultimaRegraManual = r;
+    if (!r.ok) {
+      const sug = r.sugestao != null ? ` Sugestão: R$ ${reais(r.sugestao)}.` : '';
+      throw Object.assign(new ErroAdaptador(`Lance não enviado: ${r.motivo}${sug}`, 'regra'), { recuperavel: true, sugestao: r.sugestao });
+    }
+    return r;
   }
 
   /** Versão do robô do PC (cabeçalho): abaixo da 1.4.0 avisa a tela uma vez (só SOMBRA). */
@@ -240,7 +280,7 @@ export class PonteLocalAdapter extends PortalAdapter {
   }
 
   /** Lance: vira comando para o robô do PC e espera a resposta (nunca reenvia sozinho). */
-  async placeBid(valor, agora = Date.now()) {
+  async placeBid(valor, agora = Date.now(), { manual = false } = {}) {
     if (!this.lances) throw new ErroAdaptador('Pelo robô local esta sessão está só acompanhando: lances não autorizados.', 'somente_monitorar');
     if (!this.ultima || agora - this.ultima.em > this.silencioMs) throw new ErroAdaptador('O robô local não está respondendo: lance não enviado.', 'lance');
     // Resultado do lance anterior desconhecido: NUNCA envia de novo antes de reler a sala.
@@ -253,10 +293,13 @@ export class PonteLocalAdapter extends PortalAdapter {
     if (this.leituraV2 && !versaoAtende(this.versaoRobo, VERSAO_MINIMA_DUPLA_LEITURA)) {
       throw Object.assign(new ErroAdaptador(`Leitura V2 ligada: o robô do seu PC (versão ${this.versaoRobo || 'antiga'}) não faz a dupla leitura antes do clique. Lance não enviado (precisa da ${VERSAO_MINIMA_DUPLA_LEITURA}).`, 'leitura_falhando'), { recuperavel: true });
     }
-    if (this.executorV2) this.conferirValorV2(Number(valor));
+    const v3 = manual && manualV3Servidor();
+    if (v3) this.conferirManualV3(Number(valor));
+    else if (this.executorV2) this.conferirValorV2(Number(valor));
     const id = randomBytes(9).toString('base64url');
     const melhorAgora = (this.ultima.sala?.lances || []).length ? Math.min(...this.ultima.sala.lances.map((l) => l.valor)) : null;
-    const comando = { id, tipo: 'lance', valor: Number(valor), item: this.ultima.sala?.item ?? null, piso: this.limites?.piso ?? null, teto: this.limites?.teto ?? null, expiraEm: agora + this.validadeMs,
+    const comando = { id, tipo: 'lance', valor: Number(valor), item: this.ultima.sala?.item ?? null, piso: this.limites?.piso ?? null, teto: this.limites?.teto ?? null, expiraEm: agora + (v3 ? Math.max(this.validadeMs, VALIDADE_MANUAL_MS) : this.validadeMs),
+      ...(v3 ? { manual: true } : {}),
       ...(this.leituraV2 ? { duplaLeitura: true, esperadoMelhor: melhorAgora } : {}),
       ...(this.executorV2 ? { token: this.token, passo: this.passoDaRegra(), nossoAtual: this.nossoAtual() } : {}) };
     return new Promise((resolver, rejeitar) => {
@@ -268,7 +311,7 @@ export class PonteLocalAdapter extends PortalAdapter {
         this.incerto = { valor: Number(valor), desde: Date.now() };
         rejeitar(Object.assign(new ErroAdaptador('O robô local não confirmou o lance a tempo. Conferindo a sala antes de decidir de novo.', 'lance'), { recuperavel: true }));
       }, this.respostaMs);
-      this.pendentes.set(id, { resolver, rejeitar, relogio });
+      this.pendentes.set(id, { resolver, rejeitar, relogio, fechado: v3 && this.ultimaRegraManual?.classe === 'fechado' });
       this.comandos.push(comando);
       for (const r of this.buscando.splice(0)) r();
     });
@@ -316,7 +359,7 @@ export class PonteLocalAdapter extends PortalAdapter {
     if (!p) return false; // já venceu: o motor já seguiu em frente
     clearTimeout(p.relogio);
     this.pendentes.delete(id);
-    if (ok) p.resolver();
+    if (ok) { if (p.fechado) this.lanceFechadoDado = true; p.resolver(); }
     // Dupla leitura do PC divergiu: não é recusa do portal, é bloqueio nosso (relê e decide de novo).
     else if (/^LEITURA_DIVERGENTE:/.test(String(erro))) p.rejeitar(Object.assign(new ErroAdaptador(`Dupla leitura no PC: ${String(erro).replace(/^LEITURA_DIVERGENTE:\s*/, '')}. Lance não enviado.`, 'leitura_falhando'), { recuperavel: true }));
     else p.rejeitar(Object.assign(new ErroAdaptador(`O Compras.gov.br não aceitou o lance: ${erro || 'sem detalhe'}`, 'lance'), { recuperavel: true }));

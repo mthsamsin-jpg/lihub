@@ -19,6 +19,10 @@ import { ErroAdaptador } from './base.js';
 import { AdaptadorPorSeletores, criarDiferenciador, lerCronometro, lerFase, lerReais, reaisParaCampo } from './playwright.js';
 import { SELETORES } from './seletores.js';
 import { compararLeituras } from '../leitura-confiavel.js';
+import { validarLanceManual, normalizarFase, manualV3PC, reais as reaisV3 } from '../lance-regras.js';
+
+/** LANCE_MANUAL_V3 (PC): comando marcado manual pelo servidor + opção local ligada. */
+export const manualV3Ativo = (opcoes = {}, env = process.env) => !!opcoes.manual && manualV3PC(env);
 
 const CNET = 'https://cnetmobile.estaleiro.serpro.gov.br/comprasnet-web';
 
@@ -397,10 +401,28 @@ export class ComprasnetAdapter extends AdaptadorPorSeletores {
   }
 
   /**
+   * LANCE_MANUAL_V3: mesma regra do servidor (lance-regras.js), com a sala RELIDA 2x no PC.
+   * Fase precisa bater nas 2 leituras; intermediário vale; na fechada só 1 lance.
+   */
+  async conferirManualV3(valor, opcoes = {}) {
+    const a1 = await this.lerItemAlvo();
+    const a2 = await this.lerItemAlvo();
+    if (!a1 || !a2) throw new ErroAdaptador('Lance não enviado: o item desta sessão não foi achado na sala.', 'lance');
+    const f1 = normalizarFase(a1.fase, a1.faseTexto);
+    const fase = normalizarFase(a2.fase, a2.faseTexto);
+    if (f1 !== fase) throw new ErroAdaptador(`Lance não enviado: a fase mudou entre as leituras (${f1} -> ${fase}). Confira e confirme de novo.`, 'lance');
+    const r = validarLanceManual({ fase, valor, meuUltimo: a2.nosso ?? null, melhor: a2.melhor ?? null, piso: opcoes.piso ?? null, teto: opcoes.teto ?? null,
+      regras: { intervalo: opcoes.passo, lanceFechadoDado: fase === 'fechada' && !!this.fechadoDado } });
+    if (!r.ok) throw new ErroAdaptador(`Lance não enviado: ${r.motivo}${r.sugestao != null ? ` Sugestão: R$ ${reaisV3(r.sugestao)}.` : ''}`, 'lance');
+    return r;
+  }
+
+  /**
    * Etapas 4/5: conferências IMEDIATAMENTE antes do clique (dupla leitura e 3ª trava de piso/teto
    * x sala relida). Separado do clique para o ensaio no simulador rodar exatamente este código.
    */
   async conferirAntesDoClique(valor, opcoes = {}) {
+    if (manualV3Ativo(opcoes)) { this.ultimaConferenciaV2 = await this.conferirManualV3(valor, opcoes); return; }
     if (lanceManualV2Ligado()) { this.ultimaConferenciaV2 = await this.conferirManualV2(valor, opcoes); return; }
     if (opcoes.duplaLeitura) {
       const t0 = Date.now();
@@ -462,7 +484,7 @@ export class ComprasnetAdapter extends AdaptadorPorSeletores {
           throw new ErroAdaptador(`A confirmação do portal não mostra o valor ${texto} ("${t.trim().slice(0, 120)}"). Lance não confirmado.`, 'lance');
         }
         await p.locator(l.confirmar).first().click({ timeout: 5_000 });
-      } else if (lanceManualV2Ligado()) {
+      } else if (lanceManualV2Ligado() || manualV3Ativo(opcoes)) {
         // Janela de confirmação genérica (não mapeada): só clica 1 vez se ela mostrar o MESMO valor.
         const generica = p.locator('[role=dialog]:visible, .p-dialog:visible, .modal.show, .p-confirm-dialog:visible').first();
         if (await generica.count().catch(() => 0)) {
@@ -474,6 +496,11 @@ export class ComprasnetAdapter extends AdaptadorPorSeletores {
           await generica.getByRole('button', { name: /^\s*(confirmar|sim|ok)\s*$/i }).first().click({ timeout: 5_000 });
         }
       }
+    }
+    if (manualV3Ativo(opcoes)) {
+      await this.resultadoManualV2(valor, texto);
+      if (this.ultimaConferenciaV2?.classe === 'fechado') this.fechadoDado = true;
+      return;
     }
     if (lanceManualV2Ligado()) return this.resultadoManualV2(valor, texto);
     const r = await Promise.race([
