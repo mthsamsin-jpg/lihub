@@ -24,6 +24,7 @@ import { criarClienteAdmin, criarClienteDoUsuario } from './supabase.js';
 import { criarLog } from './util.js';
 import { criarCofre } from './cofre.js';
 import { ligarModoReal } from './api/modo-real.js';
+import { ligarPdfProposta } from './api/pdf-proposta.js';
 import { ligarEnvioProposta } from './api/proposta-envio.js';
 import { ligarPropostaLocal } from './api/proposta-local.js';
 import { ligarPncpAoVivo } from './api/pncp-ao-vivo.js';
@@ -125,6 +126,8 @@ ligarModoReal(app, {
 ligarEnvioProposta(app, {
   admin, cofre, fabricaAdaptador: criarAdaptador, headless: config.roboReal.headless, executavel: config.roboReal.executavel, log: criarLog('proposta-envio'),
 });
+// 5c: PDF da proposta direto (sem diálogo de impressão), atrás de PROPOSTA_PDF_DIRETO=1.
+ligarPdfProposta(app, { executavel: config.roboReal.executavel });
 // Compras.gov.br: proposta preenchida pelo robô local (PC do usuário), salva só após a confirmação.
 ligarPropostaLocal(app, { admin, log: criarLog('proposta-local') });
 

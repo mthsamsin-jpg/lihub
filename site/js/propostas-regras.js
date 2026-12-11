@@ -201,15 +201,16 @@ window.LH = window.LH || {};
     const nums = (f) => itens.map((it, i) => (f(it) ? it.numero || i + 1 : null)).filter((x) => x !== null);
     const deItens = (f, texto) => { const n = nums(f); return n.length > 0 && { campo: `${texto}: ${n.length === 1 ? 'item' : 'itens'} ${n.slice(0, 10).join(', ')}${n.length > 10 ? '…' : ''}`, onde: 'itens' }; };
     const numeros = itens.map((it) => String(it.numero ?? ''));
+    const pf = !!p.extras?.pessoa_fisica; // pessoa física: proponente = nome/CPF do fechamento
     return [
       !tem(l.orgao) && { campo: 'Órgão licitante', onde: 'proposta' },
       !tem(l.numero) && { campo: 'Nº da compra / edital', onde: 'proposta' },
       !tem(l.objeto) && { campo: 'Objeto', onde: 'proposta' },
       envio && sessao && envio > sessao && { campo: 'Envio das propostas depois da abertura da sessão', onde: 'proposta' },
-      !tem(e.id) && { campo: 'Empresa proponente selecionada', onde: 'empresa' },
-      !tem(e.razao) && { campo: 'Razão social', onde: 'empresa' },
-      !tem(e.cnpj) && { campo: 'CNPJ', onde: 'empresa' },
-      !tem(e.endereco) && { campo: 'Endereço', onde: 'empresa' },
+      !pf && !tem(e.id) && { campo: 'Empresa proponente selecionada', onde: 'empresa' },
+      !pf && !tem(e.razao) && { campo: 'Razão social', onde: 'empresa' },
+      !pf && !tem(e.cnpj) && { campo: 'CNPJ', onde: 'empresa' },
+      !pf && !tem(e.endereco) && { campo: 'Endereço', onde: 'empresa' },
       !tem(fim.cidade) && { campo: 'Cidade da assinatura', onde: 'proposta' },
       !tem(fim.representante) && { campo: 'Representante legal', onde: 'proposta' },
       !tem(fim.cpf) ? { campo: 'CPF do representante', onde: 'proposta' }
@@ -225,6 +226,20 @@ window.LH = window.LH || {};
     ].filter(Boolean);
   }
   const LIMITE_MODELO_COMPRASNET = 50;
+
+  /**
+   * 5c (pós-83/2026): quem aparece como PROPONENTE no documento. Pessoa física: nome e CPF do
+   * fechamento (nunca "Razão social/CNPJ" em branco, nem dados de empresa).
+   */
+  function proponenteDoc(p, e = {}, fim = {}) {
+    const mascCpf = (c) => { const d = String(c || '').replace(/\D/g, ''); return d.length === 11 ? `${d.slice(0, 3)}.${d.slice(3, 6)}.${d.slice(6, 9)}-${d.slice(9)}` : String(c || ''); };
+    if (p?.extras?.pessoa_fisica) {
+      const nome = String(fim.representante || '').trim();
+      const cpf = mascCpf(fim.cpf);
+      return { pf: true, titulo: nome, documento: cpf ? `CPF ${cpf}` : '', linhas: [['Nome', nome], ['CPF', cpf], ['RG', String(fim.rg || '').trim()], ['Cidade', String(fim.cidade || '').trim()]] };
+    }
+    return { pf: false, titulo: e.razao || '', documento: '', linhas: null };
+  }
 
   /**
    * Pós-83/2026: o proponente na tela (empresa x pessoa física, ou outra empresa) diverge do que
@@ -301,5 +316,5 @@ window.LH = window.LH || {};
     return { itens, ignoradas };
   }
 
-  LH.propostasRegras = { mudancaDeProponente, LIMITE_MODELO_COMPRASNET, lerPlanilha, fechamentoPadrao, atualizarFechamento, lerNumero, numeroTexto, itemDoEdital, itemEncerrado, CAMPOS_BANCO, TIPOS_CONTA, TIPOS_PIX, bancoDe, pixValido, pixTexto, pendencias, cpfValido, validadeOk, LEGAIS, textoLegal, declaracoesPadrao, declaracoesDe, snapshotEmpresa, empresaDe, duplicar, totalLinha, totalProposta, proximoNumero };
+  LH.propostasRegras = { proponenteDoc, mudancaDeProponente, LIMITE_MODELO_COMPRASNET, lerPlanilha, fechamentoPadrao, atualizarFechamento, lerNumero, numeroTexto, itemDoEdital, itemEncerrado, CAMPOS_BANCO, TIPOS_CONTA, TIPOS_PIX, bancoDe, pixValido, pixTexto, pendencias, cpfValido, validadeOk, LEGAIS, textoLegal, declaracoesPadrao, declaracoesDe, snapshotEmpresa, empresaDe, duplicar, totalLinha, totalProposta, proximoNumero };
 }());

@@ -135,6 +135,36 @@ LH.vistas = LH.vistas || {};
     });
   }
 
+  /** 5c: monta um HTML completo (CSS e imagens embutidos) e pede o PDF ao servidor. */
+  async function htmlCompletoDaPrevia(previa, titulo) {
+    const css = (await Promise.all([...document.querySelectorAll('link[rel=stylesheet]')]
+      .filter((l) => new URL(l.href, location.href).origin === location.origin)
+      .map((l) => fetch(l.href).then((r) => (r.ok ? r.text() : '')).catch(() => '')))).join('\n');
+    const copia = previa.cloneNode(true);
+    copia.querySelectorAll('.nao-imprimir').forEach((x) => x.remove());
+    await Promise.all([...copia.querySelectorAll('img')].map(async (img) => {
+      if (/^data:/.test(img.src)) return;
+      try { const b = await (await fetch(img.src)).blob(); img.src = await new Promise((ok) => { const f = new FileReader(); f.onload = () => ok(f.result); f.readAsDataURL(b); }); } catch { img.remove(); }
+    }));
+    return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>${esc(titulo)}</title><style>${css}</style></head><body class="imprimindo">${copia.innerHTML}</body></html>`;
+  }
+  async function baixarPdfDireto(proposta, previa) {
+    if (!previa || !LH.nuvem?.token) return false;
+    try {
+      const nome = `Proposta ${proposta.numero || ''}`.trim();
+      const r = await fetch('/api/propostas/pdf', { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${await LH.nuvem.token()}` }, body: JSON.stringify({ html: await htmlCompletoDaPrevia(previa, nome), nome }) });
+      if (!r.ok) return false;
+      const url = URL.createObjectURL(await r.blob());
+      const a = Object.assign(document.createElement('a'), { href: url, download: `${nome}.pdf` });
+      document.body.append(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 10_000);
+      LH.aviso(`PDF ${nome} baixado.`, 'sucesso');
+      return true;
+    } catch { return false; }
+  }
+
+  // Exposto para gerar o PDF direto (5c) e o exemplo com dados fictícios.
+  setTimeout(() => { LH.propostasDoc = { folhaProposta: (p, o) => folhaProposta(p, o), estiloPagina: (p) => estiloPagina(p) }; });
   function folhaProposta(p, { documento = false } = {}) {
     const e = empresaDe(p);
     const l = p.licitacao || {};
@@ -144,6 +174,7 @@ LH.vistas = LH.vistas || {};
     const temMarca = p.itens.some((it) => it.marca || it.modelo);
     const banco = bancoDe(p, e);
     const fim = fechamentoDe(p, e);
+    const prop = regras.proponenteDoc(p, e, fim);
     const decl = declaracoesDe(p).filter((d) => d.ativo && String(d.texto || '').trim());
     const cnpj = e.cnpj ? LH.cnpj.mascara(e.cnpj) : '';
     const sessao = dataHora(l.abertura, l.hora);
@@ -158,10 +189,10 @@ LH.vistas = LH.vistas || {};
         <table class="folha__topo" role="presentation"><tr>
           ${logo ? `<td class="folha__topo-logo"${p.logoPt ? ` width="${Math.round((p.logoPt.w + 14) * 4 / 3)}"` : ''}>${logo}</td>` : ''}
           <td class="folha__empresa">
-            <div><strong>${esc(e.razao || LACUNA)}</strong></div>
+            ${prop.pf ? `<div><strong>${esc(prop.titulo || LACUNA)}</strong></div>${prop.documento ? `<div>${esc(prop.documento)}</div>` : ''}<div>Pessoa física</div>` : `<div><strong>${esc(e.razao || LACUNA)}</strong></div>
             ${[cnpj && `CNPJ ${cnpj}`,
               [e.endereco, e.cidade && `${e.cidade}/${e.uf}`, e.cep && `CEP ${e.cep}`].filter(Boolean).join(' · '),
-              [e.email, e.telefone].filter(Boolean).join(' · ')].filter(Boolean).map((t) => `<div>${esc(t)}</div>`).join('')}
+              [e.email, e.telefone].filter(Boolean).join(' · ')].filter(Boolean).map((t) => `<div>${esc(t)}</div>`).join('')}`}
           </td>
         </tr></table>
         <h2>PROPOSTA COMERCIAL</h2>
@@ -176,11 +207,12 @@ LH.vistas = LH.vistas || {};
         </table>
         <h3>Proponente</h3>
         <table class="folha__info">
+          ${prop.pf ? prop.linhas.map(([r, v]) => linhaInfo(r, v || (r === 'Nome' || r === 'CPF' ? LACUNA : ''))).join('') : `
           ${linhaInfo('Razão social', e.razao || LACUNA)}
           ${linhaInfo('CNPJ', cnpj || LACUNA)}
           ${linhaInfo('Inscrições', [e.ie && `IE ${e.ie}`, e.im && `IM ${e.im}`].filter(Boolean).join(' · '))}
           ${linhaInfo('Endereço', [e.endereco, e.cidade && `${e.cidade}/${e.uf}`, e.cep && `CEP ${e.cep}`].filter(Boolean).join(' · ') || LACUNA)}
-          ${linhaInfo('Contato', [e.email, e.telefone].filter(Boolean).join(' · '))}
+          ${linhaInfo('Contato', [e.email, e.telefone].filter(Boolean).join(' · '))}`}
         </table>
         <h3>Itens</h3>
         <table class="folha__itens${temMarca ? '' : ' folha__itens--sem-marca'}">
@@ -200,11 +232,11 @@ LH.vistas = LH.vistas || {};
         <ol class="folha__declaracoes">${decl.map((d) => `<li><strong>${esc(d.titulo)}.</strong> ${linhas(textoDeclaracao(d.texto, p))}</li>`).join('')}</ol>` : ''}
         <div class="folha__fecho">
         <h3>Dados bancários</h3>
-        <table class="folha__info">${linhaInfo('Banco', banco.banco || LACUNA)}${linhaInfo('Agência', banco.agencia || LACUNA)}${linhaInfo(esc(banco.tipoConta), banco.conta || LACUNA)}${linhaInfo('Pix', regras.pixTexto(banco))}${linhaInfo('Titular', [e.razao, cnpj && `CNPJ ${cnpj}`].filter(Boolean).join(' · ') || LACUNA)}</table>
+        <table class="folha__info">${linhaInfo('Banco', banco.banco || LACUNA)}${linhaInfo('Agência', banco.agencia || LACUNA)}${linhaInfo(esc(banco.tipoConta), banco.conta || LACUNA)}${linhaInfo('Pix', regras.pixTexto(banco))}${linhaInfo('Titular', (prop.pf ? [prop.titulo, prop.documento] : [e.razao, cnpj && `CNPJ ${cnpj}`]).filter(Boolean).join(' · ') || LACUNA)}</table>
         <p class="folha__local">${esc(fim.cidade || LACUNA)}, ${esc(fmt.dataLonga(fim.data))}.</p>
         <div class="folha__assinatura">${documento ? `<div>${LACUNA}${LACUNA}</div>` : "<span></span>"}
           <div><strong>${esc(fim.representante || LACUNA)}</strong></div>
-          <div>${esc([fim.cargo, fim.rg && `RG ${fim.rg}`, `CPF ${fim.cpf || LACUNA}`].filter(Boolean).join(' · '))}</div>
+          <div>${esc([fim.cargo, fim.rg && `RG ${fim.rg}`, `CPF ${(prop.pf ? prop.linhas[1][1] : fim.cpf) || LACUNA}`].filter(Boolean).join(' · '))}</div>
           <div>${esc(e.razao || '')}${cnpj ? ` · CNPJ ${esc(cnpj)}` : ''}</div>
         </div>
         <div class="folha__rodape">
@@ -1242,6 +1274,8 @@ LH.vistas = LH.vistas || {};
         if (acao === 'word') return baixarWord(proposta);
         previa();
         await Promise.all([...raiz.querySelectorAll('#previa img')].map((i) => i.decode().catch(() => {}))); // logo pronto antes de imprimir
+        // 5c: PDF direto pelo servidor (PROPOSTA_PDF_DIRETO); desligado ou com falha -> impressão de sempre.
+        if (await baixarPdfDireto(proposta, raiz.querySelector('#previa'))) return;
         const titulo = document.title;
         document.title = `Proposta ${proposta.numero}`; // nome sugerido do arquivo PDF
         imprimindo = true;

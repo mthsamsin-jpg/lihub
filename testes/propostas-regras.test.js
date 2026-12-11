@@ -223,3 +223,12 @@ test('pós-83: proponente salvo x tela (empresa <-> pessoa física) e modelo > 5
   assert.ok(r.pendencias(base, { empresa: {}, banco: {}, fim: {} }).some((x) => /50 caracteres/.test(x.campo)));
   assert.ok(!r.pendencias({ ...base, extras: { plataforma: "bll" } }, { empresa: {}, banco: {}, fim: {} }).some((x) => /50 caracteres/.test(x.campo)));
 });
+
+test('5c: proponente do documento — pessoa física sai com nome e CPF (nunca razão social/CNPJ)', () => {
+  const pf = r.proponenteDoc({ extras: { pessoa_fisica: true } }, { razao: 'NÃO DEVE APARECER' }, { representante: 'FULANO (FICTÍCIO)', cpf: '00000000191', rg: '1', cidade: 'X/RJ' });
+  assert.equal(pf.pf, true); assert.equal(pf.titulo, 'FULANO (FICTÍCIO)'); assert.equal(pf.documento, 'CPF 000.000.001-91');
+  assert.equal(pf.linhas.map((l) => l[0]).join(','), 'Nome,CPF,RG,Cidade');
+  assert.equal(r.proponenteDoc({ extras: {} }, { razao: 'Empresa X' }, {}).titulo, 'Empresa X');
+  const p = { licitacao: {}, itens: [{ numero: 1, descricao: 'x', quantidade: 1, unitario: 1 }], extras: { pessoa_fisica: true } };
+  assert.ok(!r.pendencias(p, { empresa: {}, banco: {}, fim: {} }).some((x) => /Razão social|CNPJ|Empresa proponente/.test(x.campo)));
+});
