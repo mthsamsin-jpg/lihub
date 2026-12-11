@@ -642,7 +642,7 @@ window.LH = window.LH || {};
           titulo: 'Acompanhar pelo seu computador',
           html: `${r && !r.ok ? `<p class="texto-perigo">A extensão respondeu: ${LH.esc(r.erro || 'erro')}</p>` : ''}
             <ol class="robo-local__passos">
-              <li><a class="btn btn--primario" href="https://lstyjthunravkwdszbwi.supabase.co/storage/v1/object/public/downloads/LicitaHub-Robo-1.5.0.zip" download>Baixar o LicitaHub Robô (Windows)</a>, extraia o .zip e abra o <b>LicitaHub-Robo.exe</b> (baixar só na primeira vez).</li>
+              <li><a class="btn btn--primario" href="https://lstyjthunravkwdszbwi.supabase.co/storage/v1/object/public/downloads/LicitaHub-Robo-1.6.1.zip" download>Baixar o LicitaHub Robô (Windows)</a>, extraia o .zip e abra o <b>LicitaHub-Robo.exe</b> (baixar só na primeira vez).</li>
               <li>Quando ele pedir, <b>cole a chave</b> abaixo e aperte Enter.</li>
               <li>O robô abre o <b>Chrome do robô</b>. Nele, entre no gov.br: CPF e senha, QR code do app gov.br ou <b>Seu certificado digital</b>.</li>
               <li>Pronto: o robô entra na sala sozinho e o status aparece aqui.</li>
