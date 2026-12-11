@@ -544,6 +544,28 @@ LH.vistas = LH.vistas || {};
       // --- Formulário (novo item, edição e edição rápida dos limites) ---
       const campo = (nome, rotulo, valor, extra = '') => `<label class="campo"><span class="campo__rotulo">${rotulo}</span>
         <input name="${nome}" inputmode="decimal" value="${valor == null ? '' : esc(String(valor).replace('.', ','))}" ${extra}></label>`;
+      // Etapa 3: regras do PORTAL (catálogo + sobrescrita do edital com fonte). Separadas da política interna.
+      const ROTULO_REGRA = { intervalo_minimo_valor: 'Intervalo mínimo em relação ao melhor valor', tempo_entre_lances_proprios: 'Tempo entre lances do mesmo licitante', modo_disputa: 'Modo de disputa' };
+      const regrasPortalHtml = (portal, regrasEdital) => {
+        const R = LH.robo?.regras;
+        if (!R) return '';
+        const { regras, ignoradas } = R.regrasDoItem(portal, regrasEdital);
+        const linhas = Object.entries(regras).map(([k, r]) => `<li><b>${esc(ROTULO_REGRA[k] || k)}:</b> ${r.valor == null ? 'lido na sala/edital' : esc(String(r.valor)) + ' ' + esc(r.unidade || '')}
+          <span class="${r.confirmada ? 'texto-sucesso' : 'texto-perigo'}">${r.origem === 'edital' ? '(edital)' : r.confirmada ? `(confirmada ${esc(r.confirmadaEm || '')})` : '(NÃO confirmada)'}</span>
+          <br><span class="fraco">Fonte: ${esc(r.fonte)}</span></li>`).join('');
+        const ign = ignoradas.length ? `<p class="texto-perigo">Ignoradas: ${ignoradas.map((x) => esc(`${x.chave} (${x.motivo})`)).join(', ')}</p>` : '';
+        return linhas ? `<ul class="robo-regras-portal">${linhas}</ul>${ign}` : '<p class="fraco">Sem regras catalogadas para este portal.</p>';
+      };
+      const lerRegrasEdital = (f) => {
+        const out = {};
+        for (const k of ['intervalo_minimo_valor', 'tempo_entre_lances_proprios']) {
+          const valor = f[`re_${k}_valor`]?.value.trim(); const fonte = f[`re_${k}_fonte`]?.value.trim();
+          if (!valor && !fonte) continue;
+          if (!valor || !fonte) throw new Error('Regra do edital: preencha o valor E a fonte (ex.: "Edital, item 7.4"). Sem fonte ela não vale.');
+          out[k] = { valor: fmt.lerNumero(valor), fonte };
+        }
+        return Object.keys(out).length ? out : null;
+      };
       const lerForm = (janela) => {
         const f = janela.querySelector('form');
         const n = (k) => (f[k] && f[k].value.trim() !== '' ? fmt.lerNumero(f[k].value) : null);
@@ -557,6 +579,12 @@ LH.vistas = LH.vistas || {};
           ...(f.pregaoRef ? { pregaoRef: f.pregaoRef.value.trim() || null, loteRef: f.loteRef.value.trim() || null, linkProcesso: f.linkProcesso?.value.trim() || null } : {}),
           // Piso confirmado pela pessoa (sem isso o robô só acompanha).
           ...(f.pisoConfirmado ? { pisoConfirmado: !!f.pisoConfirmado.checked } : {}),
+          // Regras do edital: manda quando preenchidas, ou null para apagar as que já existiam.
+          ...((() => {
+            if (!f.re_tempo_entre_lances_proprios_valor) return {};
+            const re = lerRegrasEdital(f);
+            return re || f.querySelector('[data-tinha-regras]') ? { regrasEdital: re } : {};
+          })()),
         };
       };
       const porteDaEmpresa = async () => {
@@ -590,6 +618,18 @@ LH.vistas = LH.vistas || {};
               <label class="campo--check"><input type="checkbox" name="pisoConfirmado" ${i?.pisoConfirmado ? 'checked' : ''}> <span><b>Confirmo o mínimo (piso)</b> acima como o menor valor que aceito vender. Sem isso o robô só acompanha: não dá lances.</span></label>
               <p class="fraco">O robô usa o pregão e o lote para achar a sala no modo real (dá para preencher depois, ao conectar).</p>
               <p class="fraco robo-form__regras" data-regras>${esc(portais().regras(portalInicial))}</p>
+              <details class="robo-form__regras-portal" ${i?.regrasEdital ? 'data-tinha-regras open' : ''}><summary>Regras do portal (catálogo) e do edital</summary>
+                <div data-regras-portal>${regrasPortalHtml(portalInicial, i?.regrasEdital)}</div>
+                <p class="fraco">O edital só sobrescreve a regra do portal se você informar a <b>fonte</b> (item do edital, aviso do pregoeiro).</p>
+                <div class="form__linha">
+                  <label class="campo"><span class="campo__rotulo">Edital: intervalo mínimo (R$)</span><input name="re_intervalo_minimo_valor_valor" inputmode="decimal" value="${esc(String(i?.regrasEdital?.intervalo_minimo_valor?.valor ?? '').replace('.', ','))}"></label>
+                  <label class="campo"><span class="campo__rotulo">Fonte</span><input name="re_intervalo_minimo_valor_fonte" value="${esc(i?.regrasEdital?.intervalo_minimo_valor?.fonte ?? '')}" placeholder="ex.: Edital, item 7.4"></label>
+                </div>
+                <div class="form__linha">
+                  <label class="campo"><span class="campo__rotulo">Edital: tempo entre lances próprios (s)</span><input name="re_tempo_entre_lances_proprios_valor" inputmode="decimal" value="${esc(String(i?.regrasEdital?.tempo_entre_lances_proprios?.valor ?? ''))}"></label>
+                  <label class="campo"><span class="campo__rotulo">Fonte</span><input name="re_tempo_entre_lances_proprios_fonte" value="${esc(i?.regrasEdital?.tempo_entre_lances_proprios?.fonte ?? '')}" placeholder="ex.: Edital, item 7.5"></label>
+                </div>
+              </details>
               <p class="fraco robo-form__suporte" data-suporte>${icone('info')} <span>${esc(portais().oQueFunciona(portalInicial))}</span></p>
               <div class="form__linha">
                 ${campo('quantidade', 'Quantidade (un)', i?.quantidade ?? 1, 'required')}
@@ -598,7 +638,7 @@ LH.vistas = LH.vistas || {};
               </div>`}
             <div class="form__linha">${campo('teto', 'Preço teto unitário (R$)', i?.teto, 'required')}${soLimites ? '' : campo('custo', 'Custo unitário (R$)', i?.custo)}</div>
             ${campo('piso', 'Preço mínimo de segurança, unitário (R$)', i?.piso, 'required')}
-            ${soLimites ? '' : `<div class="form__linha">${campo('decremento', 'Cobrir por (R$)', i?.decremento ?? 0.01)}${campo('intervalo', 'Intervalo entre lances (s)', i?.intervaloSeg ?? 20)}</div>
+            ${soLimites ? '' : `<div class="form__linha">${campo('decremento', 'Cobrir por (R$)', i?.decremento ?? 0.01)}${campo('intervalo', 'Política interna: espera entre os NOSSOS lances (s)', i?.intervaloSeg ?? 20)}</div>
             <div class="form__linha">
               <label class="campo"><span class="campo__rotulo">Estratégia de redução</span>
                 <select name="reducaoTipo">${LH.opcoes([['minima', 'Mínima (pelo "Cobrir por")'], ['percentual', 'Percentual do melhor lance'], ['valor_fixo', 'Valor fixo a mais']], i?.reducaoTipo || 'minima')}</select></label>
@@ -650,6 +690,8 @@ LH.vistas = LH.vistas || {};
           if (alvo) alvo.textContent = portais().regras(sel.value);
           const sup = sel.closest('form')?.querySelector('[data-suporte] span');
           if (sup) sup.textContent = portais().oQueFunciona(sel.value);
+          const rp = sel.closest('form')?.querySelector('[data-regras-portal]');
+          if (rp) rp.innerHTML = regrasPortalHtml(sel.value, null);
         });
         // O campo de valor da redução só vale para percentual/valor fixo; na "mínima" fica desligado.
         const selReducao = document.querySelector('.modal select[name="reducaoTipo"], dialog select[name="reducaoTipo"]');

@@ -23,6 +23,7 @@ import { Disputa, centavos } from '../src/robo/motor.js';
 import { MonitorPreditivo } from '../src/robo/analise.js';
 import { ErroAdaptador } from './adaptadores/base.js';
 import { TELEMETRIA_NULA } from './telemetria.js';
+import { classificarRecusa, regrasDoItem } from '../src/robo/regras.js';
 
 // Etapa 2: motor V2 só com ROBO_MOTOR_V2=1 (padrão: desligado, decide o motor antigo).
 // Em SOMBRA, os dois motores rodam juntos e a divergência vai para a telemetria
@@ -31,6 +32,8 @@ const env = (n) => globalThis.process?.env?.[n];
 export const flagsMotor = (modo) => ({
   motorV2: env('ROBO_MOTOR_V2') === '1',
   compararMotores: modo !== 'lances' && env('ROBO_COMPARAR_MOTORES') !== '0',
+  // Etapa 3: recusa classificada + retentativa C4 (só com o motor V2). Padrão: desligada.
+  retentativaV2: env('ROBO_RETENTATIVA_V2') === '1',
 });
 
 const BLOQUEIOS = ['trava', 'leitura_falhando', 'reconciliando', 'parado', 'somente_monitorar'];
@@ -261,7 +264,8 @@ export class SessaoReal {
       decisao, valor_calculado: valor, latencia_ms: latenciaMs, tentativa_n: this.tentativas,
       valor_lido: this.disputa?.melhorConcorrente ?? null,
       motivo: ok ? 'lance aceito pelo portal' : decisao === 'sombra' ? 'SOMBRA: lance que o robô daria (não enviado)' : null,
-      categoria_recusa: ok ? null : codigo, resposta_portal_bruta: ok ? null : erro?.message ?? String(erro),
+      // Recusa do portal (codigo 'lance'): categoria da Etapa 3 (só registro; não muda o comportamento).
+      categoria_recusa: ok ? null : codigo === 'lance' ? classificarRecusa(erro?.message) : codigo, resposta_portal_bruta: ok ? null : erro?.message ?? String(erro),
       regra_aplicada: this.disputa ? `passo R$ ${Number(this.disputa.decremento).toFixed(2)}; piso R$ ${Number(this.item.piso).toFixed(2)}; teto R$ ${Number(this.item.teto).toFixed(2)}` : null,
     });
   }
@@ -298,12 +302,25 @@ export class SessaoReal {
       nossoLance: nossos.length ? Math.min(...nossos) : null,
       nossoPorte: item.nossoPorte || 'demais', fugirEmpate: !!item.fugirEmpate,
       sniperMs: Math.max(0, (item.sniperSeg ?? 0) * 1000), margemMinPct: item.margemMinPct ?? null,
+      // Tempo do portal entre lances próprios (catálogo ou edital com fonte): só usado pela retentativa V2 (flag).
+      tempoPortalSeg: Number(regrasDoItem(item.plataforma || 'comprasnet', item.regrasEdital).regras.tempo_entre_lances_proprios?.valor) || 20,
       ...flagsMotor(this.sessao.modo), modo: this.sessao.modo === 'lances' ? 'automatico' : 'sombra',
       aoDivergencia: ({ velho, novo, erro }) => this.t({
         decisao: 'divergencia_motor',
         motivo: erro ? `motor V2 falhou: ${erro}` : `antigo=${velho.acao}${velho.valor != null ? ' ' + velho.valor : ''}/${velho.motivo ?? ''} v2=${novo.acao}${novo.valor != null ? ' ' + novo.valor : ''}/${novo.motivo ?? ''}`,
         regra_aplicada: novo?.regra ?? null, valor_calculado: novo?.valor ?? null, valor_lido: this.disputa?.melhorConcorrente ?? null,
       }),
+      aoRecusaClassificada: ({ categoria, politica }) => this.t({
+        decisao: 'recusa_classificada', categoria_recusa: categoria,
+        motivo: `política: ${politica.acao}${politica.motivo ? ' (' + politica.motivo + ')' : ''}${politica.esperaMs != null ? ' em ' + politica.esperaMs + ' ms' : ''}`,
+      }),
+      aoPausaSeguranca: (motivo, categoria, texto) => {
+        // Só o operador tira desta pausa (Retomar): a volta da leitura não retoma.
+        this.pausaOperador = true;
+        this.adaptador.cancelarComandos?.('Robô pausado por segurança após recusa do portal.');
+        this.mudarEstado('PAUSADO_SEGURANCA', { decisao: 'pausar', motivo: `recusa ${categoria}: ${motivo}`, categoria_recusa: categoria, resposta_portal_bruta: texto });
+        void this.avisar('alerta', { texto: `Robô PAUSADO por segurança (recusa ${categoria}, ${motivo}). Confira a sala e clique em Retomar.` });
+      },
       aoSniper: (ms, valor) => {
         // Avisa uma vez por espera (não a cada lance da praça).
         if (this.sniperAvisado) return;

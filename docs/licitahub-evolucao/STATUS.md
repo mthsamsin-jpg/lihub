@@ -521,3 +521,12 @@ Um teste externo na plataforma (sem credencial no cofre, sem lance) apontou 5 pr
 - Evidência (`testes/travas-motor-antigo.test.js`): (A) fuga acima do teto — a trava da SalaReal barrava ANTES do portal, mas com erro não recuperável (a sessão cairia); o gatilho do banco só confere DEPOIS do envio, ao gravar nosso_lance. (B) 90,00 contra 90,01 com decremento 0,05 — passava na SalaReal e no banco e iria ao portal (que recusa).
 - Correção mínima em `site/js/robo-motor.js` (sem refatorar): fuga só até o teto; cobrir no piso só com p <= melhor − decremento; fuga pelo menos 1 decremento abaixo do nosso lance (mesmo defeito de intervalo, no caminho da fuga — achado pelo fast-check). Contraexemplos viraram testes fixos.
 - Com isso, nas 20.000 praças da equivalência os dois motores decidem igual. O motor antigo segue sendo o padrão.
+
+## Robô · Etapa 3: regras do portal + classificação de recusas + retentativa C4 (11/12/2026)
+- `site/js/robo-regras.js` (+ `src/robo/regras.js`): catálogo por portal (valor, unidade, fonte, confirmada, confirmadaEm). Compras.gov intervalo mínimo em relação ao melhor valor: CONFIRMADA pela recusa real de 09/12 12:33 UTC (auction_live_bids 336/337). 20 s entre lances próprios, BLL e modo de disputa: NÃO confirmadas (valor conservador, só consulta; comportamento atual inalterado).
+- Política interna (intervalo_seg, "espera entre os NOSSOS lances") separada da regra do portal (nome, rótulo e config diferentes). Edital sobrescreve por item só com fonte (tela do item: "Regras do portal (catálogo) e do edital").
+- Classificação só com mensagens reais: INTERVALO_VALOR (336/337), FASE_ENCERRADA (346), SESSAO (278–281). INTERVALO_TEMPO sem mensagem real (sem padrão). O resto = DESCONHECIDA. A categoria vai para robo_eventos.categoria_recusa sempre (só registro).
+- Retentativa C4, flag `ROBO_RETENTATIVA_V2=1` (padrão DESLIGADA), só com o motor V2: INTERVALO_VALOR retenta (backoff 0,5–4 s com jitter, volta pela fila da sala = relê antes de recalcular), máx. 3 por janela de 60 s; INTERVALO_TEMPO espera o tempo do portal uma vez; SESSAO/DESCONHECIDA/>5 recusas por minuto -> PAUSADO_SEGURANCA (só sai com Retomar); FASE_ENCERRADA não retenta. Motor antigo: sem mudança.
+- PENDENTE (aguarda OK): migração `supabase/atualizar-robo-regras-edital.sql` (coluna regras_edital jsonb, aditiva) + rollback. Até aplicar, salvar uma regra do edital na tela dá erro de coluna.
+- Rollback: flags desligadas (padrão) ou `git revert`.
+- Testes: 473/473.

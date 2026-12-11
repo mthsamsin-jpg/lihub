@@ -124,7 +124,7 @@
    *          aoAlerta(texto), aoMensagem({ autor, texto, hora })
    */
   class Disputa {
-    constructor({ sala, piso, teto, custo = null, decremento = 0.01, reducaoTipo = 'minima', reducaoValor = null, intervaloMs = 0, nossoLance = null, nossoPorte = 'demais', fugirEmpate = false, observar = false, sniperMs = 0, margemMinPct = null, agora = () => Date.now(), esperar, motorV2 = false, compararMotores = false, modo = 'automatico', ...eventos }) {
+    constructor({ sala, piso, teto, custo = null, decremento = 0.01, reducaoTipo = 'minima', reducaoValor = null, intervaloMs = 0, nossoLance = null, nossoPorte = 'demais', fugirEmpate = false, observar = false, sniperMs = 0, margemMinPct = null, agora = () => Date.now(), esperar, motorV2 = false, compararMotores = false, modo = 'automatico', retentativaV2 = false, aleatorio = Math.random, tempoPortalSeg = 20, ...eventos }) {
       const erros = validarLimites({ teto, custo, piso, decremento });
       if (erros.length) throw new Error(erros[0]);
       // observar: só acompanha a sala (lances, fases, chat) e nunca decide nem envia lance.
@@ -138,6 +138,10 @@
       this.motorV2 = !!motorV2;
       this.compararMotores = !!compararMotores;
       this.modo = modo;
+      // Etapa 3 (flag, desligada): recusa classificada + retentativa C4. Só com motorV2.
+      this.retentativaV2 = !!retentativaV2;
+      Object.assign(this, { aleatorio, tempoPortalSeg });
+      this.recusas = []; // { em, categoria } do último minuto
       this.fimEm = null;
       this.timerSniper = null;
       this.cadeia = Promise.resolve();
@@ -279,6 +283,7 @@
         if (!e?.recuperavel) throw e;
         this.ultimoLanceEm = this.agora();
         this.eventos.aoRecusa?.(e.message, nova.valor);
+        if (this.motorV2 && this.retentativaV2 && e.codigo === 'lance') this.tratarRecusaV2(e);
         return;
       }
       this.nossoLance = nova.valor;
@@ -322,6 +327,7 @@
             if (this.status === STATUS.PAUSADO && (!ev.valido || ev.valido())) { this.mudarStatus(STATUS.ATIVO); await this.avaliarQuandoCompleto(); }
             continue;
           }
+          if (ev.tipo === 'reavaliar') { if (this.status === STATUS.ATIVO) await this.avaliarQuandoCompleto(); continue; }
           if (ev.tipo === 'tempo') {
             // Cronômetro mudou (prorrogação, ajuste do pregoeiro): reprograma o sniper.
             this.fimEm = ev.fimEm ?? null;
@@ -363,6 +369,32 @@
     async avaliarQuandoCompleto() {
       if (this.sala?.coalescer && this.sala.fila?.length) return;
       await this.serial();
+    }
+
+    /**
+     * Etapa 3 (C4): classifica a recusa e aplica a política. Só INTERVALO_VALOR retenta
+     * (recalcula com a praça atual após um backoff curto); INTERVALO_TEMPO espera o tempo do
+     * portal uma vez; SESSAO/DESCONHECIDA/excesso de recusas pausam por segurança.
+     */
+    tratarRecusaV2(e) {
+      const R = raiz.LHRoboRegras;
+      const agora = this.agora();
+      if (!R) { this.pausar(); this.eventos.aoPausaSeguranca?.('regras_indisponiveis', 'DESCONHECIDA', e.message); return; }
+      const categoria = R.classificarRecusa(e.message);
+      const p = R.politicaRetentativa({ categoria, historico: this.recusas, agora, tempoPortalSeg: this.tempoPortalSeg, rand: this.aleatorio });
+      this.recusas = [...this.recusas.filter((h) => agora - h.em < 60_000), { em: agora, categoria }];
+      this.eventos.aoRecusaClassificada?.({ categoria, politica: p, texto: e.message });
+      if (p.acao === 'pausar') { this.pausar(); this.eventos.aoPausaSeguranca?.(p.motivo, categoria, e.message); return; }
+      if (p.acao !== 'retentar' && p.acao !== 'esperar') return;
+      // Espera esperaMs (backoff ou tempo do portal) e volta PELA FILA da sala: os eventos que já
+      // chegaram (praça nova) entram antes, e a decisão é recalculada com a sala relida.
+      this.ultimoLanceEm = agora - this.intervaloMs; // o intervalo interno não soma ao backoff
+      const id = (this.idReavaliar = (this.idReavaliar || 0) + 1);
+      Promise.resolve(this.esperar(p.esperaMs)).then(() => {
+        if (id !== this.idReavaliar || this.status !== STATUS.ATIVO) return; // pausado/parado no meio: não retenta
+        if (this.sala?.empurrar) this.sala.empurrar({ tipo: 'reavaliar' });
+        else return this.serial();
+      }).catch((err) => this.eventos.aoErro?.(err));
     }
 
     pausar() { this.desarmarSniper(); if (this.status === STATUS.ATIVO) this.mudarStatus(STATUS.PAUSADO); }

@@ -852,6 +852,7 @@ window.LH = window.LH || {};
       pregaoRef: r.pregao_ref || null, loteRef: r.lote_ref || null, empresaId: r.empresa_id || null,
       linkProcesso: r.link_processo || null, disputaEm: r.disputa_em || null, pisoConfirmado: !!r.piso_confirmado,
       nossoLance: numOuNulo(r.nosso_lance), melhorLance: numOuNulo(r.melhor_lance),
+      regrasEdital: r.regras_edital ?? null,
     };
   }
   function roboParaBanco(i) {
@@ -866,6 +867,8 @@ window.LH = window.LH || {};
       pregao_ref: i.pregaoRef || null, lote_ref: i.loteRef || null,
       link_processo: i.linkProcesso || null, disputa_em: i.disputaEm || null, piso_confirmado: !!i.pisoConfirmado,
       ...(i.empresaId ? { empresa_id: i.empresaId } : {}),
+      // Etapa 3: só envia quando há regra do edital (coluna regras_edital, migração pendente).
+      ...(i.regrasEdital !== undefined ? { regras_edital: i.regrasEdital } : {}),
     };
   }
 

@@ -44,7 +44,7 @@ const itemDoBanco = (r) => ({
   reducaoTipo: r.reducao_tipo || 'minima', reducaoValor: num(r.reducao_valor),
   intervaloSeg: r.intervalo_seg ?? 20, nossoPorte: r.nosso_porte || 'demais', fugirEmpate: !!r.fugir_empate, quantidade: r.quantidade || 1,
   sniperSeg: r.sniper_seg ?? 0, margemMinPct: num(r.margem_min_pct), empresaId: r.empresa_id ?? null,
-  disputaEm: r.disputa_em ?? null,
+  disputaEm: r.disputa_em ?? null, regrasEdital: r.regras_edital ?? null,
 });
 
 /** Porte do Cadastro de Fornecedor -> porte do item do robô (LC 123). */

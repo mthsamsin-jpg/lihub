@@ -14,9 +14,9 @@ const lances = [{ tipo: 'fase', fase: 'aberta' }, { tipo: 'lance', autor: 'F2', 
 
 test('flag: padrão desligado (servidor) — só compara em SOMBRA', () => {
   const antes = { ...process.env };
-  delete process.env.ROBO_MOTOR_V2; delete process.env.ROBO_COMPARAR_MOTORES;
-  assert.deepEqual(flagsMotor('lances'), { motorV2: false, compararMotores: false });
-  assert.deepEqual(flagsMotor('monitorar'), { motorV2: false, compararMotores: true });
+  delete process.env.ROBO_MOTOR_V2; delete process.env.ROBO_COMPARAR_MOTORES; delete process.env.ROBO_RETENTATIVA_V2;
+  assert.deepEqual(flagsMotor('lances'), { motorV2: false, compararMotores: false, retentativaV2: false });
+  assert.deepEqual(flagsMotor('monitorar'), { motorV2: false, compararMotores: true, retentativaV2: false });
   process.env.ROBO_COMPARAR_MOTORES = '0';
   assert.equal(flagsMotor('monitorar').compararMotores, false, 'kill switch da comparação');
   process.env.ROBO_MOTOR_V2 = '1';
