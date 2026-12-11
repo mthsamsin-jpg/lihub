@@ -74,7 +74,7 @@ LH.vistas = LH.vistas || {};
         <td class="col-desc"><textarea name="descricao" rows="2" placeholder="Descrição / especificação conforme o edital" required aria-label="Descrição">${esc(item.descricao || '')}</textarea>
           <button type="button" class="link-botao item-preco" data-preco title="Preços homologados de itens parecidos no PNCP">${icone('moeda')} Preço de referência</button></td>
         <td class="col-marca"><input name="marca" value="${esc(item.marca || '')}" placeholder="Marca" aria-label="Marca">
-          <input name="modelo" value="${esc(item.modelo || '')}" placeholder="Modelo" aria-label="Modelo"></td>
+          <input name="modelo" value="${esc(item.modelo || '')}" placeholder="Modelo" aria-label="Modelo" title="Compras.gov.br: no máximo 50 caracteres"></td>
         <td class="col-valor"><input name="unitario" inputmode="decimal" value="${esc(unit)}" placeholder="0,00" aria-label="Valor unitário"></td>
         <td class="col-interno" title="Só para você: não sai na proposta entregue">
           <input name="custo" inputmode="decimal" value="${esc(item.custo ? numeroTexto(item.custo) : '')}" placeholder="custo" aria-label="Seu custo unitário (não sai na proposta)">
@@ -1257,6 +1257,9 @@ LH.vistas = LH.vistas || {};
         if (!validadeValida(proposta)) return;
         if (!proposta.total) return LH.aviso('Preencha a quantidade e o valor unitário dos itens.', 'alerta');
         if (!(await conferirPendencias(proposta, 'Salvar mesmo assim'))) return;
+        // Pós-83/2026: nunca troca o proponente salvo (empresa <-> CPF) sem a pessoa confirmar.
+        const troca = regras.mudancaDeProponente(atual, proposta);
+        if (troca && !(await LH.confirmar('Proponente diferente do salvo', `${troca} Salvar com o proponente da tela?`, 'Sim, trocar o proponente', true))) return LH.aviso('Nada salvo: o proponente continua o da proposta salva.', 'info');
         const botao = form.querySelector('[type=submit]');
         botao.disabled = true;
         try {

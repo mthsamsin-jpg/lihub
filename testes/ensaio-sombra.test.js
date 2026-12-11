@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { ensaioSombra } from '../worker/ensaio-sombra.js';
 
 test('ensaio SOMBRA: lê, entra em DESCONHECIDO, decide e não envia nada', async () => {
-  const r = await ensaioSombra({ dizer: () => {}, passoMs: 60 });
+  const r = await ensaioSombra({ dizer: () => {}, passoMs: 200 });
   assert.equal(r.passou, true, JSON.stringify(r));
   assert.equal(r.comandosDeLance, 0);
   assert.equal(r.enviadosAoPortal, 0);

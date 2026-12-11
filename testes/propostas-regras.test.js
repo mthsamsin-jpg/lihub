@@ -210,3 +210,16 @@ test('pessoa física: proposta sem empresa (extras.empresa null) não quebra emp
   const fonte = readFileSync(new URL('../site/js/modulos/propostas.js', import.meta.url), 'utf8');
   assert.doesNotMatch(fonte, /extras\.empresa\.razao/, 'acesso sem ?. quebra com pessoa física');
 });
+
+test('pós-83: proponente salvo x tela (empresa <-> pessoa física) e modelo > 50 no Compras.gov.br', () => {
+  const pf = { id: 1, extras: { pessoa_fisica: true } };
+  const emp = { id: 1, extras: { empresa: { id: 7, razao: 'Empresa X' } } };
+  assert.equal(r.mudancaDeProponente(null, pf), null);
+  assert.equal(r.mudancaDeProponente(pf, { extras: { pessoa_fisica: true } }), null);
+  assert.match(r.mudancaDeProponente(pf, emp), /pessoa física.*empresa Empresa X/);
+  assert.match(r.mudancaDeProponente(emp, pf), /empresa Empresa X.*pessoa física/);
+  const modelo = 'Supercorte X 150 / Optimum AutoFeed+ 150X 220V - versao longa';
+  const base = { licitacao: {}, itens: [{ numero: 1, descricao: 'x', quantidade: 1, unitario: 1, modelo }], extras: { plataforma: 'comprasnet' } };
+  assert.ok(r.pendencias(base, { empresa: {}, banco: {}, fim: {} }).some((x) => /50 caracteres/.test(x.campo)));
+  assert.ok(!r.pendencias({ ...base, extras: { plataforma: "bll" } }, { empresa: {}, banco: {}, fim: {} }).some((x) => /50 caracteres/.test(x.campo)));
+});

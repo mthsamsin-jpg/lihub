@@ -220,8 +220,23 @@ window.LH = window.LH || {};
       deItens((it) => !(it.quantidade > 0), 'Sem quantidade'),
       deItens((it) => !(it.unitario > 0), 'Sem valor unitário'),
       numeros.some((n, i) => numeros.indexOf(n) !== i) && { campo: 'Número de item repetido', onde: 'itens' },
+      // [FATO] 83/2026: o campo Modelo do Compras.gov.br aceita no máximo 50 caracteres (corta o resto).
+      p.extras?.plataforma === 'comprasnet' && deItens((it) => String(it.modelo || '').trim().length > LIMITE_MODELO_COMPRASNET, `Modelo com mais de ${LIMITE_MODELO_COMPRASNET} caracteres (o Compras.gov.br corta)`),
     ].filter(Boolean);
   }
+  const LIMITE_MODELO_COMPRASNET = 50;
+
+  /**
+   * Pós-83/2026: o proponente na tela (empresa x pessoa física, ou outra empresa) diverge do que
+   * está SALVO? Devolve o texto da divergência (a tela pede confirmação explícita) ou null.
+   */
+  function mudancaDeProponente(salvo, novo) {
+    if (!salvo?.id) return null; // proposta nova: nada salvo ainda
+    const quem = (p) => (p?.extras?.pessoa_fisica ? 'pessoa física (CPF)' : p?.extras?.empresa?.razao ? `empresa ${p.extras.empresa.razao}` : 'nenhum proponente');
+    const chave = (p) => (p?.extras?.pessoa_fisica ? 'pf' : String(p?.extras?.empresa?.id ?? p?.empresaId ?? ''));
+    return chave(salvo) === chave(novo) ? null : `A proposta salva é de ${quem(salvo)} e a tela está com ${quem(novo)}.`;
+  }
+
   /** Validade em dias: inteiro de 1 a 365 (limite do banco). */
   const validadeOk = (v) => /^\d{1,3}$/.test(String(v).trim()) && Number(v) >= 1 && Number(v) <= 365;
 
@@ -286,5 +301,5 @@ window.LH = window.LH || {};
     return { itens, ignoradas };
   }
 
-  LH.propostasRegras = { lerPlanilha, fechamentoPadrao, atualizarFechamento, lerNumero, numeroTexto, itemDoEdital, itemEncerrado, CAMPOS_BANCO, TIPOS_CONTA, TIPOS_PIX, bancoDe, pixValido, pixTexto, pendencias, cpfValido, validadeOk, LEGAIS, textoLegal, declaracoesPadrao, declaracoesDe, snapshotEmpresa, empresaDe, duplicar, totalLinha, totalProposta, proximoNumero };
+  LH.propostasRegras = { mudancaDeProponente, LIMITE_MODELO_COMPRASNET, lerPlanilha, fechamentoPadrao, atualizarFechamento, lerNumero, numeroTexto, itemDoEdital, itemEncerrado, CAMPOS_BANCO, TIPOS_CONTA, TIPOS_PIX, bancoDe, pixValido, pixTexto, pendencias, cpfValido, validadeOk, LEGAIS, textoLegal, declaracoesPadrao, declaracoesDe, snapshotEmpresa, empresaDe, duplicar, totalLinha, totalProposta, proximoNumero };
 }());
