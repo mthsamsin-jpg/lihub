@@ -577,3 +577,8 @@ Um teste externo na plataforma (sem credencial no cofre, sem lance) apontou 5 pr
 - `scripts/deploy-seguro.js`: só libera com 0 sessões de robô ativas, nenhum pregão de 30 min atrás até 2 h à frente e testes verdes; sem acesso ao banco = BLOQUEIA. `--push` confere tudo e faz o push; `--verificar` só a agenda.
 - `.githooks/pre-push` (ativado com `git config core.hooksPath .githooks`): push para a main passa pela agenda.
 - Pendente com o dono: desligar o auto-deploy do Render (passos no relatório; não mexi no Render). Enquanto ligado, o hook é a trava.
+
+## Robô · exe 1.5.0 publicado e migração faixa/limite aplicada (11/12/2026)
+- Migração `robo_itens_faixa_limite` aplicada (faixa_min_pct, faixa_max_pct, max_lances_minuto + checks); export antes em backups-supabase/robo_itens-2026-12-11-antes-faixa-limite.json.
+- Storage `downloads/LicitaHub-Robo-1.5.0.zip` (novo, sem sobrescrever). Download conferido: SHA256 bb32e90d6728b860b8dab30cd60bd08f2055d4f0940f058bb95fb7b0fe81e6da = o do ensaio. Links (worker/robo-local-protocolo.js LINK_DOWNLOAD, site/js/robo-real.js, site/js/modulos/propostas.js) apontam para a 1.5.0.
+- **Voltar para a 1.4.0:** trocar `LicitaHub-Robo-1.5.0.zip` por `LicitaHub-Robo-1.4.0.zip` nesses 3 arquivos e publicar com `scripts/deploy-seguro.js --push`. O zip 1.4.0 (e o 1.3.x, LicitaHub-Robo-Windows.zip) seguem no Storage. As versões mínimas não mudaram (lances ≥ 1.4.0), então quem está na 1.4.0 continua funcionando; a dupla leitura só roda com ROBO_LEITURA_V2=1 e robô ≥ 1.5.0.
