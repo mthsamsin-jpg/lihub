@@ -4,7 +4,8 @@
 //                                     ->  SalaReal  ->  Disputa (motor, mesmo do navegador)
 //   Disputa decide cobrir  ->  SalaReal.enviarLance  ->  TRAVA de novo  ->  adaptador.placeBid
 //
-// Modo "monitorar": só lê a sala e transmite (nenhum lance sai).
+// Modo "monitorar" = SOMBRA (Etapa 0.5): lê a sala, o motor DECIDE e registra "daria lance de
+//   R$ X" no feed, mas NADA é enviado (SalaReal recusa com o código 'sombra').
 // Modo "lances": o motor cobre a praça respeitando teto, custo e piso.
 // A trava do prejuízo zero é conferida 3 vezes: no motor (decidir), aqui
 // (antes do placeBid) e no banco (gatilho robo_conferir_lance em robo_itens).
@@ -24,8 +25,8 @@ import { ErroAdaptador } from './adaptadores/base.js';
 
 /** Ponte entre o adaptador (que empurra eventos) e o motor (que puxa com proximoEvento). */
 export class SalaReal {
-  constructor({ adaptador, piso, teto, modo, leituraOk = () => true }) {
-    Object.assign(this, { adaptador, piso, teto, modo, leituraOk });
+  constructor({ adaptador, piso, teto, modo, leituraOk = () => true, sombra = false }) {
+    Object.assign(this, { adaptador, piso, teto, modo, leituraOk, sombra });
     this.fila = [];
     this.espera = null;
     this.aberta = true;
@@ -52,6 +53,8 @@ export class SalaReal {
 
   async enviarAgora(valor) {
     if (!this.aberta) throw new ErroAdaptador('O robô foi parado: nenhum lance é enviado depois do "Parar".', 'parado');
+    // SOMBRA: a decisão é registrada, mas o lance NUNCA sai (antes de qualquer outra conferência).
+    if (this.sombra) throw Object.assign(new ErroAdaptador(`Modo SOMBRA: lance de R$ ${Number(valor).toFixed(2).replace('.', ',')} NÃO enviado (só registro).`, 'sombra'), { recuperavel: true });
     if (this.modo !== 'lances') throw new ErroAdaptador('Sessão só de monitoramento: nenhum lance é enviado.', 'somente_monitorar');
     // Nunca lance com a leitura da sala falhando (o robô estaria "às cegas").
     if (!this.leituraOk()) {
@@ -117,6 +120,8 @@ export class SessaoReal {
     this.reconexoes = 0;
     this.melhor = null;
     this.leituraOk = true; // vira false quando a leitura da sala falha (trava de lance)
+    this.desconhecido = false; // DESCONHECIDO: leitura incompleta/ambígua; motor pausado, nenhum lance
+    this.disputaPendente = false; // motor criado mas só começa quando a leitura fechar
     this.lancesVistos = new Set(); // não repete no feed o que já apareceu antes de uma reconexão
     adaptador.aoCurar = (campo, de, para) => this.avisar('alerta', { texto: `O portal mudou a tela (${campo}). O robô achou o elemento por outro caminho: ${para}.` });
   }
@@ -163,14 +168,44 @@ export class SessaoReal {
       await this.atualizarSessao({ status: 'conectado' });
       await this.avisar('status', { texto: `Conectado à sala do pregão ${sessao.pregao_ref}${sessao.lote_ref ? `, lote ${sessao.lote_ref}` : ''}. Modo: ${sessao.modo !== 'lances' ? 'só monitorando' : sessao.confirmar_cada_lance ? 'lance só com o seu clique em Confirmar lance' : 'robô dando lances'}.` });
 
-      this.sala = new SalaReal({ adaptador, piso: item.piso, teto: item.teto, modo: sessao.modo, leituraOk: () => this.leituraOk && !this.reconectando });
+      const sombra = sessao.modo !== 'lances';
+      this.sala = new SalaReal({ adaptador, piso: item.piso, teto: item.teto, modo: sessao.modo, sombra, leituraOk: () => this.leituraOk && !this.reconectando && !this.desconhecido });
       if (sessao.modo === 'lances' && !sessao.confirmar_cada_lance) this.criarDisputa(inicial); // confirmação por lance: só lanceManual
+      else if (sombra) {
+        // SOMBRA: o motor decide de verdade (mesmas regras), mas a sala recusa todo envio.
+        try { this.criarDisputa(inicial); await this.avisar('status', { texto: 'Modo SOMBRA: o robô lê a sala e registra o lance que daria, sem enviar nada ao portal.' }); } catch (e) {
+          await this.avisar('alerta', { texto: `Modo SOMBRA sem decisões (${e.message}). Preencha teto e piso do item para ver o que o robô faria.` });
+        }
+      }
+      if (inicial?.leituraIncompleta) this.entrarDesconhecido(inicial.motivoLeitura, inicial.textoBruto);
       this.pararLeitura = adaptador.watchBids((ev) => this.aoEvento(ev));
       if (this.disputa && inicial?.intervaloMinimo) this.aplicarIntervalo(inicial.intervaloMinimo);
-      if (this.disputa) this.disputa.iniciar().catch((e) => this.falhar(e));
+      if (this.disputa && !this.desconhecido) this.disputa.iniciar().catch((e) => this.falhar(e));
+      else if (this.disputa) this.disputaPendente = true;
     } catch (e) {
       await this.falhar(e);
     }
+  }
+
+  /**
+   * DESCONHECIDO (Etapa 0.5): a leitura da sala veio incompleta ou ambígua. O motor pausa,
+   * nenhum lance sai (SalaReal confere leituraOk) e o feed recebe um alerta com o texto cru.
+   */
+  entrarDesconhecido(motivo, textoBruto = null) {
+    if (this.desconhecido) return;
+    this.desconhecido = true;
+    this.disputa?.pausar();
+    this.atualizarItem({ bid_status: 'paused' }).catch(() => {});
+    void this.avisar('alerta', { texto: `DESCONHECIDO: leitura da sala incompleta (${motivo || 'sem detalhe'})${textoBruto ? ` · lido: ${textoBruto}` : ''}. Robô PAUSADO: nenhum lance até a sala ser lida por inteiro.` });
+  }
+
+  /** A leitura voltou completa: sai de DESCONHECIDO e o motor retoma (ou começa). */
+  sairDesconhecido(textoBruto = null) {
+    if (!this.desconhecido) return;
+    this.desconhecido = false;
+    void this.avisar('status', { texto: `Leitura da sala completa de novo${textoBruto ? ` (${textoBruto})` : ''}: o robô volta a decidir.` });
+    if (!this.disputa || this.encerrada) return;
+    if (this.disputaPendente) { this.disputaPendente = false; this.disputa.iniciar().catch((e) => this.falhar(e)); } else this.disputa.retomar().catch((e) => this.falhar(e));
   }
 
   /** O portal exige um intervalo mínimo entre lances: o passo do robô nunca fica abaixo dele. */
@@ -217,13 +252,15 @@ export class SessaoReal {
         await this.atualizarItem({ nosso_lance: valor, bid_status: 'running' }).catch((e) => this.log.erro?.(e.message));
         await this.avisar('lance', { autor: 'nos', porte: 'nos', valor, texto: motivo === 'fuga_empate' ? 'Lance para sair da faixa de 5% da ME/EPP' : 'Lance do robô enviado ao portal' });
       },
-      aoStatus: (status) => { this.atualizarItem({ bid_status: status }).catch(() => {}); },
+      aoStatus: (status) => { if (this.sessao.modo === 'lances') this.atualizarItem({ bid_status: status }).catch(() => {}); },
       aoAlerta: (texto) => {
-        this.atualizarItem({ bid_status: 'stopped_at_floor' }).catch(() => {});
+        if (this.sessao.modo === 'lances') this.atualizarItem({ bid_status: 'stopped_at_floor' }).catch(() => {});
         this.avisar('alerta', { texto: `Preço mínimo atingido. ${texto}` });
       },
       aoAviso: (texto) => this.avisar('alerta', { texto }),
-      aoRecusa: (texto) => this.avisar('status', { texto: `${texto} O robô decide de novo no próximo lance da praça.` }),
+      aoRecusa: (texto, valor) => (this.sessao.modo !== 'lances'
+        ? this.avisar('decisao', { valor, texto: `SOMBRA: o robô daria lance de R$ ${Number(valor).toFixed(2).replace('.', ',')} agora (NÃO enviado).` })
+        : this.avisar('status', { texto: `${texto} O robô decide de novo no próximo lance da praça.` })),
       aoDecisao: (motivo, ctx) => this.avisarDecisao(motivo, ctx),
     });
     // Situação da sala no momento em que o robô entrou.
@@ -239,6 +276,8 @@ export class SessaoReal {
     if (this.encerrada) return;
     if (ev.tipo === 'queda') { this.reconectar(ev.motivo); return; }
     if (ev.tipo === 'erro') { this.leituraOk = false; this.avisar('alerta', { texto: `Leitura da sala: ${ev.texto}` }); return; }
+    if (ev.tipo === 'desconhecido') { this.entrarDesconhecido(ev.motivo, ev.textoBruto); return; }
+    if (ev.tipo === 'leitura_ok') { this.sairDesconhecido(ev.textoBruto); return; }
     this.leituraOk = true;
     if (ev.tipo === 'aviso') { this.avisar('status', { texto: ev.texto }); return; }
     if (ev.tipo === 'aguardando') { this.avisar('status', { texto: ev.texto }); return; }
@@ -259,7 +298,7 @@ export class SessaoReal {
         this.atualizarItem({ melhor_lance: ev.valor }).catch(() => {});
       }
       // Os nossos lances já são gravados pelo aoLance; os lidos da sala só entram se vieram de fora do robô.
-      if (!ev.nosso || !this.disputa) this.avisar('lance', { autor: ev.nosso ? 'nos' : ev.autor, porte: ev.nosso ? 'nos' : ev.porte, valor: ev.valor });
+      if (!ev.nosso || !this.disputa || this.sala?.sombra) this.avisar('lance', { autor: ev.nosso ? 'nos' : ev.autor, porte: ev.nosso ? 'nos' : ev.porte, valor: ev.valor });
       if (ev.inicial) return; // a foto inicial já entrou na disputa
     }
     if (ev.tipo === 'mensagem') this.avisar('mensagem', { autor: ev.autor || 'Pregoeiro', texto: ev.texto });
@@ -317,7 +356,12 @@ export class SessaoReal {
     if (!this.encerrada) await this.falhar(new Error(`Não consegui reconectar ao portal depois de ${this.maxReconexoes} tentativas${ultimoErro ? ` (${ultimoErro.message})` : ''}.`));
   }
 
-  pausar() { this.disputa?.pausar(); return this.atualizarSessao({ status: 'pausado' }); }
+  pausar() {
+    this.disputa?.pausar();
+    // PARAR TUDO: comandos de lance ainda não entregues ao PC são cancelados na hora.
+    this.adaptador.cancelarComandos?.('Robô pausado (PARAR TUDO): lance cancelado antes de sair.');
+    return this.atualizarSessao({ status: 'pausado' });
+  }
   async retomar() { await this.atualizarSessao({ status: 'conectado' }); await this.disputa?.retomar(); }
   /** Alerta preditivo: vai para o feed (tela) e, se a pessoa pediu, por e-mail. */
   tratarPrevisao({ alerta }) {

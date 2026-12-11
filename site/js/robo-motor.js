@@ -293,7 +293,12 @@
             continue;
           }
           if (ev.tipo === 'lance') {
-            if (ev.autor === 'nos') continue;
+            if (ev.autor === 'nos') {
+              // O nosso valor lido na sala (lance manual, lance que saiu sem resposta, robô que
+              // entrou depois) conta: sem isso o motor decidiria como se não tivéssemos lance.
+              if (ev.valor != null && (this.nossoLance == null || centavos(ev.valor) < centavos(this.nossoLance))) this.nossoLance = ev.valor;
+              continue;
+            }
             this.registrarConcorrente(ev.autor, ev.valor, ev.porte);
             this.eventos.aoConcorrente?.(ev.valor, ev.autor, ev.porte);
             await this.serial();

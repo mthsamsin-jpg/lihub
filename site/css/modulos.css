@@ -1675,3 +1675,14 @@ li.item--termo { box-shadow: inset 3px 0 0 #facc15; border-radius: 8px; }
 .envio-etapas ol { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 3px; font-size: 0.9rem; color: var(--texto-fraco, #8b98ab); }
 .envio-etapas li.feito { color: #4ade80; }
 .envio-etapas li.agora { color: inherit; font-weight: 600; }
+
+/* Pré-voo do robô (Etapa 0.5): ARMADO / NÃO ARMADO */
+.robo-prevoo { border: 2px solid var(--perigo); border-radius: 12px; padding: 10px 12px; }
+.robo-prevoo--armado { border-color: var(--sucesso); }
+.robo-prevoo__titulo { margin: 0 0 6px; font-size: 1.05rem; }
+.robo-prevoo--armado .robo-prevoo__titulo b { color: var(--sucesso); }
+.robo-prevoo--nao-armado .robo-prevoo__titulo b { color: var(--perigo); }
+.robo-prevoo__lista { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.robo-prevoo__ok span { color: var(--sucesso); }
+.robo-prevoo__falta span { color: var(--perigo); }
+.robo-prevoo__ao-conectar span { color: var(--alerta); }

@@ -297,7 +297,23 @@ window.LH = window.LH || {};
     return null;
   }
 
+  /** Painel ARMADO / NÃO ARMADO (Etapa 0.5): checklist do pré-voo para lances automáticos. */
+  function prevooHtml(r) {
+    const cor = { ok: 'ok', falta: 'falta', ao_conectar: 'ao-conectar' };
+    const marca = { ok: '✔', falta: '✖', ao_conectar: '…' };
+    return `<div class="robo-prevoo robo-prevoo--${r.armado ? 'armado' : 'nao-armado'}" data-prevoo>
+      <p class="robo-prevoo__titulo"><b>${r.armado ? 'ARMADO para lances automáticos' : 'NÃO ARMADO: lances automáticos bloqueados'}</b> <small class="fraco">(SOMBRA e lance com confirmação continuam liberados)</small></p>
+      <ul class="robo-prevoo__lista">${r.linhas.map((l) => `<li class="robo-prevoo__${cor[l.estado]}"><span aria-hidden="true">${marca[l.estado]}</span> ${esc(l.texto)}</li>`).join('')}</ul>
+    </div>`;
+  }
+
   function pedirConexao(i, cred) {
+    // Propostas para o pré-voo (sem login ou com erro: null, e o checklist mostra a falta).
+    return Promise.resolve(LH.repo?.propostas?.()).catch(() => null).then((propostas) => pedirConexaoCom(i, cred, propostas ?? null));
+  }
+
+  function pedirConexaoCom(i, cred, propostas) {
+    const prevoo = (empresa) => LH.dominio?.prevoo?.avaliar({ item: i, propostas, empresa }) || { armado: false, linhas: [{ id: 'prevoo', estado: 'falta', texto: 'Checklist indisponível (recarregue a página).' }] };
     return new Promise((resolver) => {
       let escolhido = null;
       const f = fasesDoPortal(i.plataforma, cred);
@@ -326,8 +342,9 @@ window.LH = window.LH || {};
             <label class="campo"><span class="campo__rotulo">Nº do pregão / processo no portal</span><input name="pregao" required maxlength="120" value="${esc(i.pregaoRef || '')}" placeholder="ex.: 90012/2026"></label>
             <label class="campo"><span class="campo__rotulo">Lote / item</span><input name="lote" maxlength="40" value="${esc(i.loteRef || i.itemNumero || '')}"></label>
           </div>
+          ${prevooHtml(prevoo(empresaSel))}
           <fieldset class="robo-conectar__modos">
-            <label class="campo--check"><input type="radio" name="modo" value="monitorar" checked><span><b>Só monitorar</b>: o robô acompanha a sala ao vivo (lances, fases, chat) e não envia nada. Recomendado para começar.</span></label>
+            <label class="campo--check"><input type="radio" name="modo" value="monitorar" checked><span><b>SOMBRA</b> (padrão): o robô lê a sala ao vivo, decide e registra no feed o lance que daria, mas <b>não envia nada</b>. Também guarda capturas da sala no seu PC (sem dados pessoais).</span></label>
             ${(() => { const motivo = travaLances(i, f, ensaio); return `<label class="campo--check${motivo ? ' campo--travado' : ''}"><input type="radio" name="modo" value="lances" ${motivo ? 'disabled' : ''}><span><b>Dar lances, com a sua confirmação</b>: antes de CADA lance abre uma janela com pregão, item, valor, piso (${moeda(i.piso)}) e teto (${moeda(i.teto)}). Só vai ao portal se você clicar em <b>Confirmar lance</b>.${motivo ? `<br><i class="texto-perigo">Bloqueado: ${esc(motivo)}</i>` : ''}</span></label>
               <label class="campo--check${motivo ? ' campo--travado' : ''}"><input type="radio" name="modo" value="automatico" ${motivo ? 'disabled' : ''}><span><b>Lances automáticos até o piso</b>: o robô cobre os concorrentes sozinho, sem janela de confirmação, e <b>nunca</b> passa abaixo do piso (${moeda(i.piso)}). Você pode parar a qualquer momento.${motivo ? `<br><i class="texto-perigo">Bloqueado: ${esc(motivo)}</i>` : ''}</span></label>`; })()}
           </fieldset>
@@ -344,6 +361,7 @@ window.LH = window.LH || {};
             if (!fasesDoPortal(i.plataforma, cred).monitorar) { erro.textContent = 'Este portal ainda não pode ser conectado: veja as fases acima.'; erro.hidden = false; return; }
             if (!f.empresa.value) { erro.textContent = 'Escolha a empresa que vai disputar (Cadastro de Fornecedor).'; erro.hidden = false; return; }
             if (!f.pregao.value.trim()) { erro.textContent = 'Informe o número do pregão.'; erro.hidden = false; return; }
+            if (auto && !prevoo(f.empresa.value).armado) { erro.textContent = 'Lances automáticos bloqueados: o pré-voo está NÃO ARMADO (veja os itens em vermelho). Use SOMBRA ou lance com confirmação.'; erro.hidden = false; return; }
             if (modo === 'lances' && !f.confirmo.checked) { erro.textContent = 'Confirme que entende que cada lance confirmado vai ao portal de verdade.'; erro.hidden = false; return; }
             try { localStorage.setItem(`lh.robo.empresa.${i.id}`, f.empresa.value); } catch { /* sem storage */ }
             escolhido = { empresa_id: f.empresa.value, pregao: f.pregao.value.trim(), lote: f.lote.value.trim() || undefined, modo, confirmo_lances_reais: modo === 'lances' ? true : undefined, confirmar_cada_lance: !auto };
@@ -352,7 +370,10 @@ window.LH = window.LH || {};
         ],
       });
       const form = ultimoModal().querySelector('form');
-      form.addEventListener('change', () => { form.querySelector('[data-confirma]').hidden = !['lances', 'automatico'].includes(form.elements.modo.value); });
+      form.addEventListener('change', (ev) => {
+        form.querySelector('[data-confirma]').hidden = !['lances', 'automatico'].includes(form.elements.modo.value);
+        if (ev.target?.name === 'empresa') form.querySelector('[data-prevoo]').outerHTML = prevooHtml(prevoo(form.elements.empresa.value));
+      });
       const fundo = form.closest('.modal-fundo');
       new MutationObserver((_, obs) => { if (!document.body.contains(fundo)) { obs.disconnect(); resolver(escolhido); } }).observe(document.body, { childList: true, subtree: true });
     });
@@ -584,7 +605,7 @@ window.LH = window.LH || {};
       try {
         const { sessoes = [], limite } = await LH.nuvem.api('/api/robo/sessoes');
         caixa.innerHTML = sessoes.length
-          ? `<p class="fraco">${sessoes.length} de ${limite || 10} sessões em uso.</p><ul class="lista-simples">${sessoes.map((s) => `<li style="display:flex;gap:8px;align-items:center;justify-content:space-between;margin:6px 0"><span><b>${LH.esc(LH.portaisRobo.de(s.portal).nome)}</b> · pregão ${LH.esc(s.pregao_ref || '—')}${s.lote_ref ? ` · lote ${LH.esc(s.lote_ref)}` : ''} · ${s.modo === 'lances' ? 'lances' : 'só monitorar'} · ${LH.esc(s.status || '')}${s.presa ? ' <b class="texto-perigo">(presa)</b>' : ''}</span><button type="button" class="btn btn--pequeno" data-encerrar="${LH.esc(s.id)}">Encerrar</button></li>`).join('')}</ul>`
+          ? `<p class="fraco">${sessoes.length} de ${limite || 10} sessões em uso.</p><ul class="lista-simples">${sessoes.map((s) => `<li style="display:flex;gap:8px;align-items:center;justify-content:space-between;margin:6px 0"><span><b>${LH.esc(LH.portaisRobo.de(s.portal).nome)}</b> · pregão ${LH.esc(s.pregao_ref || '—')}${s.lote_ref ? ` · lote ${LH.esc(s.lote_ref)}` : ''} · ${s.modo === 'lances' ? 'lances' : 'SOMBRA'} · ${LH.esc(s.status || '')}${s.presa ? ' <b class="texto-perigo">(presa)</b>' : ''}</span><button type="button" class="btn btn--pequeno" data-encerrar="${LH.esc(s.id)}">Encerrar</button></li>`).join('')}</ul>`
           : '<p>Nenhuma sessão aberta.</p>';
       } catch (e) { caixa.innerHTML = `<p class="texto-perigo">${LH.esc(e.message)}</p>`; }
     };

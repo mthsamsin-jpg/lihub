@@ -245,3 +245,46 @@ test('SessaoReal.lanceManual: travas de piso (com margem), teto e modo; registra
   const fora = base('lances'); fora.sala = null;
   await assert.rejects(fora.lanceManual(95), (e) => e.codigo === 'sem_sala');
 });
+
+// ---------------- Pacote mínimo seguro (Etapa 0.5) ----------------
+test('0.5 SOMBRA: o motor decide e registra "daria lance", mas NADA vai ao portal', async () => {
+  const a = adaptadorFalso({ inicial: { fase: 'aberta', lances: [{ valor: 99, autor: 'F2', porte: 'demais', nosso: false }], mensagens: [] } });
+  const { s, eventos, itemAtual } = sessaoFalsa(a, 'monitorar');
+  await s.iniciar();
+  await esperar(20);
+  a.emitir({ tipo: 'lance', valor: 97, autor: 'F3', porte: 'demais' });
+  await esperar(20);
+  assert.deepEqual(a.enviados, [], 'nenhum placeBid em SOMBRA');
+  const sombras = eventos.filter((e) => e.tipo === 'decisao' && /SOMBRA: o robô daria lance de R\$ 98,99/.test(e.texto));
+  assert.ok(sombras.length >= 1, 'registrou a decisão de cobrir 99 com 98,99');
+  assert.ok(eventos.some((e) => /SOMBRA: o robô daria lance de R\$ 96,99/.test(e.texto || '')));
+  assert.notEqual(itemAtual.bid_status, 'running', 'SOMBRA não marca o item como dando lances');
+  await assert.rejects(s.lanceManual(95), (e) => e.codigo === 'sombra');
+  assert.deepEqual(a.enviados, []);
+  await s.encerrar();
+});
+
+test('0.5 DESCONHECIDO: leitura incompleta pausa o motor (sem lance) e retoma quando a leitura fecha', async () => {
+  // Caso de 09/12: só o nosso valor lido na fase aberta (melhor valor ausente).
+  const a = adaptadorFalso({ inicial: { fase: 'aberta', lances: [{ valor: 100, autor: 'nos', porte: 'demais', nosso: true }], mensagens: [], leituraIncompleta: true, motivoLeitura: 'sem o melhor valor', textoBruto: 'melhor="" nosso="R$ 100,00"' } });
+  const { s, eventos } = sessaoFalsa(a, 'lances');
+  await s.iniciar();
+  await esperar(20);
+  assert.deepEqual(a.enviados, []);
+  assert.ok(eventos.some((e) => e.tipo === 'alerta' && /DESCONHECIDO/.test(e.texto) && /melhor=""/.test(e.texto)));
+  assert.ok(!eventos.some((e) => /Ninguém mais deu lance/.test(e.texto || '')), 'nunca vira "sem concorrente"');
+  // Lance da praça durante o DESCONHECIDO: continua sem lance.
+  a.emitir({ tipo: 'lance', valor: 99, autor: 'F2', porte: 'demais' });
+  await esperar(20);
+  assert.deepEqual(a.enviados, []);
+  // Leitura completa: sai do DESCONHECIDO e cobre.
+  a.emitir({ tipo: 'leitura_ok', textoBruto: 'melhor="R$ 99,00"' });
+  await esperar(30);
+  assert.deepEqual(a.enviados, [98.99]);
+  // Volta a ficar incompleta no meio: pausa de novo.
+  a.emitir({ tipo: 'desconhecido', motivo: 'item sumiu' });
+  a.emitir({ tipo: 'lance', valor: 98, autor: 'F2', porte: 'demais' });
+  await esperar(30);
+  assert.deepEqual(a.enviados, [98.99]);
+  await s.encerrar();
+});

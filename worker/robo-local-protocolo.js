@@ -6,7 +6,7 @@
 //   aceita UM robô por vez: um segundo programa aberto com a mesma chave é recusado (409),
 //   senão o mesmo lance poderia sair duas vezes. Se o dono ficar mudo (PC travou), outro assume.
 
-export const VERSAO_ROBO_LOCAL = '1.3.0';
+export const VERSAO_ROBO_LOCAL = '1.4.0';
 export const VERSAO_MINIMA = '1.3.0';
 export const LINK_DOWNLOAD = 'https://lstyjthunravkwdszbwi.supabase.co/storage/v1/object/public/downloads/LicitaHub-Robo-Windows.zip';
 

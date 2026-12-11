@@ -82,6 +82,8 @@ export function lerItensComprasnet(linhas, fases = SELETORES.comprasnet.sala.fas
       nossoLance: nosso && nosso > 0 ? nosso : null,
       podeDarLance: !!l.temCampo,
       intervaloMinimo: lerReais(l.intervaloTexto) || null,
+      // Texto cru lido da tela (diagnóstico: sem dados pessoais, só valores).
+      textoBruto: `melhor="${String(l.melhorTexto ?? '').slice(0, 40)}" nosso="${String(l.nossoTexto ?? '').slice(0, 40)}"`,
     };
   }).filter((i) => i.item);
 }
@@ -101,7 +103,28 @@ export function salaDoItem(itens, item, agora = Date.now()) {
     fase: alvo?.fase ?? null, faseTexto: alvo?.faseTexto ?? null,
     fimEm: alvo?.restanteMs == null ? null : agora + alvo.restanteMs,
     lances, mensagens: [], item: alvo, itens, intervaloMinimo: alvo?.intervaloMinimo ?? null,
+    ...conferirLeitura(alvo, item, itens),
   };
+}
+
+const FASES_COM_LANCE = ['aberta', 'prorrogacao'];
+
+/**
+ * Pacote mínimo seguro (C2 de 09/12): leitura nula ou ambígua NUNCA vira "sem concorrente".
+ * Em fase de lances o portal sempre mostra o melhor valor do item; se ele não veio (ou o item
+ * não foi achado), a leitura é INCOMPLETA e o robô fica em DESCONHECIDO (pausa, sem lance).
+ * @returns {{ leituraIncompleta: boolean, motivoLeitura: string|null, textoBruto: string|null }}
+ */
+export function conferirLeitura(alvo, item, itens = []) {
+  if (!alvo) {
+    const motivo = itens.length ? `o item ${item ?? '?'} não foi achado entre os ${itens.length} itens da tela` : 'nenhum item lido na tela';
+    return { leituraIncompleta: true, motivoLeitura: motivo, textoBruto: null };
+  }
+  const emLance = FASES_COM_LANCE.includes(alvo.fase);
+  if (emLance && alvo.melhorLance == null) {
+    return { leituraIncompleta: true, motivoLeitura: `fase "${alvo.faseTexto || alvo.fase}" sem o melhor valor do item na tela`, textoBruto: alvo.textoBruto ?? null };
+  }
+  return { leituraIncompleta: false, motivoLeitura: null, textoBruto: alvo.textoBruto ?? null };
 }
 
 /** Mensagem do pregoeiro que convoca/solicita anexo (documentos, proposta ajustada). */

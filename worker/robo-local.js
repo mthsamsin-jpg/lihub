@@ -15,6 +15,7 @@ import { appendFileSync, existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { ComprasnetAdapter } from './adaptadores/ComprasnetAdapter.js';
+import { capturarSala, INTERVALO_CAPTURA_MS } from './captura-sala.js';
 import { LINK_DOWNLOAD, VERSAO_ROBO_LOCAL } from './robo-local-protocolo.js';
 
 const URL_BASE = (process.env.LICITAHUB_URL || 'https://usolicitahub.com.br').replace(/\/$/, '');
@@ -30,6 +31,16 @@ const ESPERA_REDE_MS = 3_000; // internet caiu: tenta de novo logo (numa disputa
 const INSTANCIA = randomBytes(8).toString('hex'); // esta execução do programa (um robô por sessão)
 const PASTA = join(process.env.LOCALAPPDATA || '.', 'LicitaHub');
 const ARQUIVO_LOG = join(PASTA, 'robo-local.log');
+const PASTA_CAPTURAS = join(PASTA, 'capturas'); // SOMBRA: HTML sanitizado + imagem do item
+
+/** Hora de capturar? Na 1ª leitura, quando a fase muda e a cada INTERVALO_CAPTURA_MS. */
+export function deveCapturar(ultima, sala, agoraMs = Date.now()) {
+  if (!sala) return false;
+  if (!ultima) return true;
+  if ((sala.fase ?? null) !== ultima.fase) return true;
+  if (sala.leituraIncompleta && !ultima.incompleta) return true; // o caso que precisamos ver (C2)
+  return agoraMs - ultima.em >= INTERVALO_CAPTURA_MS;
+}
 
 const agora = () => new Date().toLocaleTimeString('pt-BR');
 const dizer = (t) => console.log(`[${agora()}] ${t}`);
@@ -50,6 +61,9 @@ export function paraLeitura(sala, aviso = null, agoraMs = Date.now(), conexao = 
     lances: (sala?.lances || []).slice(0, 50).map((l) => ({ valor: l.valor, autor: String(l.autor || 'Concorrente').slice(0, 80), porte: l.porte || 'demais', nosso: !!l.nosso })),
     item: sala?.item?.item ?? null,
     intervaloMinimo: sala?.intervaloMinimo ?? null,
+    leituraIncompleta: sala ? !!sala.leituraIncompleta : null,
+    motivoLeitura: sala?.motivoLeitura ? String(sala.motivoLeitura).slice(0, 200) : null,
+    textoBruto: sala?.textoBruto ? String(sala.textoBruto).slice(0, 200) : null,
     mensagens: (sala?.mensagens || []).filter((m) => m?.texto).slice(-20).map((m) => ({
       autor: String(m.autor || 'Pregoeiro').slice(0, 80),
       texto: String(m.item ? `${m.item}: ${m.texto}` : m.texto).slice(0, 1000),
@@ -323,6 +337,7 @@ async function principal() {
   let naSala = false;
   let ativo = true;
   let avisouSemSessao = false;
+  let ultimaCaptura = null;
   if (lances) {
     (async () => {
       while (ativo) {
@@ -357,6 +372,12 @@ async function principal() {
       if (/acesso-nao-autorizado|sso\.acesso\.gov\.br/.test(pagina.url())) throw Object.assign(new Error('A sessão do gov.br expirou: entre de novo no Chrome do robô.'), { codigo: 'login' });
       const sala = await naVez(() => adaptador.lerSala());
       await api(chave, '/api/robo-local/leitura', paraLeitura(sala, null, Date.now(), 'na_sala'));
+      // SOMBRA: guarda capturas sanitizadas da sala (fixture real da fase aberta).
+      if (!lances && deveCapturar(ultimaCaptura, sala)) {
+        ultimaCaptura = { em: Date.now(), fase: sala.fase ?? null, incompleta: !!sala.leituraIncompleta };
+        const salvo = await naVez(() => capturarSala(pagina, { linhaItem: adaptador.sel.sala.linhaItem, item: info.lote, fase: sala.fase, pasta: PASTA_CAPTURAS })).catch(() => null);
+        if (salvo) dizer(`Captura da sala salva (sem dados pessoais): ${salvo}.html`);
+      }
       if (avisouSemSessao) { dizer('Sessão encontrada: seguindo na sala.'); avisouSemSessao = false; }
       await esperar(lances ? INTERVALO_LANCES_MS : INTERVALO_MS);
     } catch (e) {

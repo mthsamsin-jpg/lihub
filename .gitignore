@@ -20,3 +20,6 @@ site/WhatsApp Video *.mp4
 # Robô local gerado (npm run robo-exe): grande demais para o git, vai por fora
 site/downloads/LicitaHub-Robo.exe
 site/downloads/LicitaHub-Robo-Windows.zip
+
+# Capturas da sala (Etapa 0.5): ficam só no PC
+capturas/

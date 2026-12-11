@@ -11,6 +11,9 @@ import { ErroAdaptador, PortalAdapter } from './base.js';
 import { criarDiferenciador } from './playwright.js';
 
 const FASES = ['aberta', 'prorrogacao', 'desempate', 'negociacao', 'habilitacao', 'encerrada'];
+const FASES_COM_LANCE = ['aberta', 'prorrogacao'];
+// Depois de um lance sem resposta, só vale leitura que chegou pelo menos isto depois do prazo.
+const FOLGA_RECONCILIAR_MS = 2_000;
 
 /** Leitura que o robô local manda (já no formato de lerSala, sem o que não é usado). */
 export const LeituraLocal = z.object({
@@ -26,6 +29,11 @@ export const LeituraLocal = z.object({
   item: z.string().trim().max(20).nullable().default(null),
   // Intervalo mínimo entre lances mostrado na sala (o portal recusa lance que não o respeita).
   intervaloMinimo: z.number().positive().max(1e9).nullable().default(null),
+  // Conferência da leitura feita no PC (versão 1.4.0+). null = robô antigo, que não confere:
+  // em fase de lances isso é tratado como leitura incompleta (DESCONHECIDO, nenhum lance).
+  leituraIncompleta: z.boolean().nullable().default(null),
+  motivoLeitura: z.string().trim().max(200).nullable().default(null),
+  textoBruto: z.string().max(200).nullable().default(null),
   // Mensagens do pregoeiro lidas no PC (as mais novas; a tela só mostra as que ainda não viu).
   mensagens: z.array(z.object({
     autor: z.string().trim().min(1).max(80),
@@ -36,6 +44,8 @@ export const LeituraLocal = z.object({
   // Situação do PC: esperando o login no gov.br, logado (fora da sala) ou na sala.
   conexao: z.enum(['sem_login', 'logado', 'na_sala']).nullable().default(null),
 });
+
+const reais = (v) => Number(v).toFixed(2).replace('.', ',');
 
 const TEXTO_CONEXAO = {
   sem_login: 'Robô local ligado. Falta entrar no gov.br no Chrome do robô.',
@@ -79,7 +89,13 @@ export class PonteLocalAdapter extends PortalAdapter {
       return;
     }
     const lances = resto.lances.map((l) => ({ ...l, autor: l.nosso ? 'nos' : l.autor, hora: null }));
+    if (resto.leituraIncompleta == null) {
+      const emLance = FASES_COM_LANCE.includes(resto.fase);
+      resto.leituraIncompleta = emLance;
+      resto.motivoLeitura = emLance ? 'o robô do seu PC é de uma versão que não confere a leitura da sala: baixe a versão nova' : null;
+    }
     this.ultima = { em: agora, sala: { ...resto, lances, fimEm: restanteMs == null ? null : agora + restanteMs } };
+    this.reconciliar(agora);
     if (aviso) this.avisoPendente = aviso;
     this.entregarAviso();
     for (const r of this.esperando.splice(0)) r();
@@ -139,19 +155,43 @@ export class PonteLocalAdapter extends PortalAdapter {
   async placeBid(valor, agora = Date.now()) {
     if (!this.lances) throw new ErroAdaptador('Pelo robô local esta sessão está só acompanhando: lances não autorizados.', 'somente_monitorar');
     if (!this.ultima || agora - this.ultima.em > this.silencioMs) throw new ErroAdaptador('O robô local não está respondendo: lance não enviado.', 'lance');
+    // Resultado do lance anterior desconhecido: NUNCA envia de novo antes de reler a sala.
+    if (this.incerto) {
+      throw Object.assign(new ErroAdaptador(`O lance anterior de R$ ${reais(this.incerto.valor)} ficou sem resposta: aguardando uma nova leitura da sala para saber se ele saiu. Nenhum lance novo até lá.`, 'reconciliando'), { recuperavel: true });
+    }
+    if (this.ultima.sala?.leituraIncompleta) {
+      throw Object.assign(new ErroAdaptador(`Leitura da sala incompleta (${this.ultima.sala.motivoLeitura || 'sem detalhe'}): lance não enviado.`, 'leitura_falhando'), { recuperavel: true });
+    }
     const id = randomBytes(9).toString('base64url');
     const comando = { id, tipo: 'lance', valor: Number(valor), item: this.ultima.sala?.item ?? null, piso: this.limites?.piso ?? null, teto: this.limites?.teto ?? null, expiraEm: agora + this.validadeMs };
     return new Promise((resolver, rejeitar) => {
       const relogio = setTimeout(() => {
         this.pendentes.delete(id);
         this.comandos = this.comandos.filter((c) => c.id !== id);
-        // Sem resposta: NÃO dá para saber se saiu. O motor relê a sala antes de decidir de novo.
+        // Sem resposta: NÃO dá para saber se saiu. Trava novos lances até chegar uma leitura nova
+        // (reconciliar). O comando expirado é descartado e o PC também recusa comando vencido.
+        this.incerto = { valor: Number(valor), desde: Date.now() };
         rejeitar(Object.assign(new ErroAdaptador('O robô local não confirmou o lance a tempo. Conferindo a sala antes de decidir de novo.', 'lance'), { recuperavel: true }));
       }, this.respostaMs);
       this.pendentes.set(id, { resolver, rejeitar, relogio });
       this.comandos.push(comando);
       for (const r of this.buscando.splice(0)) r();
     });
+  }
+
+  /**
+   * Lance sem resposta: a primeira leitura que chega depois do prazo (com folga) diz se ele
+   * consta na sala. Só então novos lances voltam a ser permitidos.
+   */
+  reconciliar(agora = Date.now()) {
+    if (!this.incerto || agora - this.incerto.desde < FOLGA_RECONCILIAR_MS) return;
+    const { valor } = this.incerto;
+    this.incerto = null;
+    const consta = (this.ultima?.sala?.lances || []).some((l) => l.nosso && Math.round(l.valor * 100) === Math.round(valor * 100));
+    this.ultimaReconciliacao = { valor, consta, em: agora };
+    this.avisoPendente = consta
+      ? `o lance de R$ ${reais(valor)} que ficou sem resposta CONSTA na sala (saiu).`
+      : `o lance de R$ ${reais(valor)} que ficou sem resposta NÃO consta na sala (não saiu). O robô decide de novo com a sala relida.`;
   }
 
   /** Robô do PC: próximo comando (espera até esperaMs se não houver). Comando vencido é descartado. */
@@ -179,6 +219,25 @@ export class PonteLocalAdapter extends PortalAdapter {
     if (ok) p.resolver();
     else p.rejeitar(Object.assign(new ErroAdaptador(`O Compras.gov.br não aceitou o lance: ${erro || 'sem detalhe'}`, 'lance'), { recuperavel: true }));
     return true;
+  }
+
+  /**
+   * Cancela os lances que o PC ainda NÃO buscou (pausa / PARAR TUDO). Um comando já entregue
+   * ao PC não volta: lá ele só sai dentro da validade (8 s) e com piso/teto conferidos.
+   * @returns {number} quantos foram cancelados
+   */
+  cancelarComandos(motivo = 'Cancelado.') {
+    const ids = this.comandos.map((c) => c.id);
+    this.comandos = [];
+    for (const id of ids) {
+      const p = this.pendentes.get(id);
+      if (!p) continue;
+      clearTimeout(p.relogio);
+      this.pendentes.delete(id);
+      // Recuperável: a pausa não deve derrubar a sessão (o motor já está pausado e não tenta de novo).
+      p.rejeitar(Object.assign(new ErroAdaptador(motivo, 'parado'), { recuperavel: true }));
+    }
+    return ids.length;
   }
 
   async close() {

@@ -6,7 +6,7 @@ import { criarGerenciador, PORTAIS_ROBO_LOCAL } from '../worker/gerenciador.js';
 import { acharChrome, paraLeitura, pareceLogado } from '../worker/robo-local.js';
 
 const leitura = (extra = {}) => LeituraLocal.parse({
-  fase: 'aberta', faseTexto: 'Etapa aberta', restanteMs: 60_000, item: '7',
+  fase: 'aberta', faseTexto: 'Etapa aberta', restanteMs: 60_000, item: '7', leituraIncompleta: false,
   lances: [{ valor: 9, autor: 'Concorrente', nosso: false }, { valor: 9.07, autor: 'nos', nosso: true }], ...extra,
 });
 
@@ -54,7 +54,7 @@ test('leitura: o servidor recusa dado fora do formato', () => {
 
 test('robô local: foto do adaptador -> leitura enviada', () => {
   const r = paraLeitura({ fase: 'aberta', faseTexto: 'Etapa aberta', fimEm: 11_000, item: { item: '7' }, lances: [{ valor: 9, autor: 'Concorrente', porte: 'demais', nosso: false }] }, null, 1_000);
-  assert.deepEqual(LeituraLocal.parse(r), { fase: 'aberta', faseTexto: 'Etapa aberta', restanteMs: 10_000, item: '7', intervaloMinimo: null, aviso: null, conexao: null, mensagens: [], lances: [{ valor: 9, autor: 'Concorrente', porte: 'demais', nosso: false }] });
+  assert.deepEqual(LeituraLocal.parse(r), { fase: 'aberta', faseTexto: 'Etapa aberta', restanteMs: 10_000, item: '7', intervaloMinimo: null, leituraIncompleta: false, motivoLeitura: null, textoBruto: null, aviso: null, conexao: null, mensagens: [], lances: [{ valor: 9, autor: 'Concorrente', porte: 'demais', nosso: false }] });
   assert.equal(LeituraLocal.parse(paraLeitura(null, 'A sessão do gov.br expirou.')).aviso, 'A sessão do gov.br expirou.');
 });
 
@@ -258,4 +258,77 @@ test('sessão: intervalo mínimo do portal sobe o decremento (nunca baixa)', asy
   s.aplicarIntervalo(0.02);
   assert.equal(s.disputa.decremento, 0.05);
   assert.equal(avisos.length, 1);
+});
+
+// ---------------- Pacote mínimo seguro (Etapa 0.5) ----------------
+import { conferirLeitura, salaDoItem as salaDoItemCnet } from '../worker/adaptadores/ComprasnetAdapter.js';
+import { criarDiferenciador } from '../worker/adaptadores/playwright.js';
+
+test('0.5 leitura: fase aberta sem o melhor valor é INCOMPLETA (nunca "sem concorrente")', () => {
+  // Caso real de 09/12: só o nosso valor (16,00) lido na fase aberta.
+  const s = salaDoItemCnet([{ item: '31', fase: 'aberta', faseTexto: 'Aberto para lances', melhorLance: null, nossoLance: 16, textoBruto: 'melhor="" nosso="R$ 16,00"' }], '31');
+  assert.equal(s.leituraIncompleta, true);
+  assert.match(s.motivoLeitura, /sem o melhor valor/);
+  assert.equal(s.textoBruto, 'melhor="" nosso="R$ 16,00"');
+  // Item não achado, ou nenhum item na tela: também incompleta.
+  assert.equal(salaDoItemCnet([{ item: '5', fase: 'aberta', melhorLance: 10 }], '31').leituraIncompleta, true);
+  assert.equal(salaDoItemCnet([], '31').leituraIncompleta, true);
+  // Completa: melhor valor presente; fora da fase de lances não exige o melhor valor.
+  assert.equal(salaDoItemCnet([{ item: '31', fase: 'prorrogacao', melhorLance: 15.95, nossoLance: 16 }], '31').leituraIncompleta, false);
+  assert.equal(conferirLeitura({ fase: 'encerrada', melhorLance: null }, '31').leituraIncompleta, false);
+});
+
+test('0.5 diferenciador: avisa DESCONHECIDO uma vez e a volta da leitura', () => {
+  const ev = [];
+  const d = criarDiferenciador((e) => ev.push(e.tipo));
+  const base = { fase: 'aberta', lances: [], mensagens: [] };
+  d({ ...base, leituraIncompleta: true, motivoLeitura: 'x' });
+  d({ ...base, leituraIncompleta: true, motivoLeitura: 'x' });
+  d({ ...base, leituraIncompleta: false });
+  d({ ...base, leituraIncompleta: false });
+  assert.deepEqual(ev.filter((t) => t !== 'fase'), ['desconhecido', 'leitura_ok']);
+});
+
+test('0.5 ponte: robô antigo (sem conferência) em fase de lances = leitura incompleta, sem lance', async () => {
+  const a = new PonteLocalAdapter({ portal: 'comprasnet', lances: true, limites: { piso: 8, teto: 10 } });
+  a.receber(LeituraLocal.parse({ fase: 'aberta', item: '7', lances: [{ valor: 9, autor: 'Concorrente', nosso: false }] }));
+  assert.equal(a.ultima.sala.leituraIncompleta, true);
+  await assert.rejects(a.placeBid(8.95), (e) => e.codigo === 'leitura_falhando' && e.recuperavel);
+  assert.equal(await a.proximoComando(0), null); // nada foi para o PC
+});
+
+test('0.5 ponte: lance sem resposta trava novos lances até reler a sala (reconciliação)', async () => {
+  let t = 0;
+  const realNow = Date.now;
+  Date.now = () => realNow() + t;
+  try {
+    const a = ponteComLances({ respostaMs: 30 });
+    await assert.rejects(a.placeBid(8.95), (e) => e.codigo === 'lance' && e.recuperavel);
+    // Logo depois: não envia de novo sem leitura nova.
+    await assert.rejects(a.placeBid(8.9), (e) => e.codigo === 'reconciliando');
+    assert.equal(await a.proximoComando(0), null);
+    // Leitura nova cedo demais (dentro da folga) não reconcilia.
+    a.receber(leitura());
+    await assert.rejects(a.placeBid(8.9), (e) => e.codigo === 'reconciliando');
+    // Leitura nova depois da folga, com o lance constando: reconcilia e avisa que saiu.
+    t = 5_000;
+    a.receber(leitura({ lances: [{ valor: 8.95, autor: 'nos', nosso: true }] }));
+    assert.deepEqual([a.ultimaReconciliacao.valor, a.ultimaReconciliacao.consta], [8.95, true]);
+    assert.match(a.avisoPendente, /CONSTA/);
+    assert.equal(a.incerto, null);
+  } finally { Date.now = realNow; }
+});
+
+test('0.5 robô local: leitura leva a conferência (incompleta, motivo e texto cru)', () => {
+  const r = LeituraLocal.parse(paraLeitura({ fase: 'aberta', lances: [], leituraIncompleta: true, motivoLeitura: 'sem melhor', textoBruto: 'melhor=""' }, null, 0));
+  assert.deepEqual([r.leituraIncompleta, r.motivoLeitura, r.textoBruto], [true, 'sem melhor', 'melhor=""']);
+  assert.equal(LeituraLocal.parse(paraLeitura(null, 'x')).leituraIncompleta, null);
+});
+
+test('0.5 PARAR TUDO: lance ainda não buscado pelo PC é cancelado e nunca entregue', async () => {
+  const a = ponteComLances({ respostaMs: 5_000 });
+  const lance = a.placeBid(8.95);
+  assert.equal(a.cancelarComandos('pausado'), 1);
+  await assert.rejects(lance, (e) => e.codigo === 'parado');
+  assert.equal(await a.proximoComando(0), null);
 });

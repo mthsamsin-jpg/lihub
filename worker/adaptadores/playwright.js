@@ -70,8 +70,17 @@ export function criarDiferenciador(callback) {
   let fase = null;
   let fimEm = null;
   let primeira = true;
+  let incompleta = null; // estado da última conferência de leitura (null = ainda não visto)
   const chave = (x) => JSON.stringify(x);
   return (sala) => {
+    // Leitura incompleta/ambígua: DESCONHECIDO (o motor pausa). Volta quando a leitura fecha.
+    if (sala.leituraIncompleta === true && incompleta !== true) {
+      incompleta = true;
+      callback({ tipo: 'desconhecido', motivo: sala.motivoLeitura || 'leitura incompleta', textoBruto: sala.textoBruto ?? null });
+    } else if (sala.leituraIncompleta === false && incompleta === true) {
+      incompleta = false;
+      callback({ tipo: 'leitura_ok', textoBruto: sala.textoBruto ?? null });
+    } else if (sala.leituraIncompleta === false) incompleta = false;
     if (sala.fase && sala.fase !== fase) {
       fase = sala.fase;
       fimEm = sala.fimEm ?? fimEm;

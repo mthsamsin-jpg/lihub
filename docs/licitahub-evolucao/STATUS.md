@@ -15,6 +15,25 @@
 | 9. Envio ao portal | **Concluída em simulação** (01/12/2026); real bloqueado até mapear |
 | 10. Robô de lance | **Concluída** (01/12/2026) · Fase 2 encerrada · diagnóstico de lances em [diagnostico-lances/RELATORIO.md](diagnostico-lances/RELATORIO.md) (11/12/2026) |
 
+## Robô à prova de falhas (plano aprovado em 11/12/2026)
+Diagnóstico: [diagnostico-lances/RELATORIO.md](diagnostico-lances/RELATORIO.md).
+
+| Etapa | Situação |
+|---|---|
+| 0.5 Pacote mínimo seguro | **Concluída** (11/12/2026) · 423 testes (eram 411) |
+| 1–10 | pendentes |
+
+**Etapa 0.5. O que mudou:**
+- **SOMBRA de verdade.** O modo "monitorar" virou SOMBRA e continua o padrão na tela. O motor decide e grava "SOMBRA: o robô daria lance de R$ X" (evento `decisao`), mas `SalaReal` recusa todo envio (código `sombra`). O item não vira `running`.
+- **DESCONHECIDO.** `conferirLeitura` (`ComprasnetAdapter.js`) marca a leitura como incompleta em fase de lances sem o melhor valor, ou quando o item não é achado. O diferenciador emite `desconhecido`/`leitura_ok`, e a sessão pausa o motor, alerta com o texto cru e só retoma com leitura completa. Robô do PC antigo (sem a conferência) em fase de lances = incompleta.
+- **Resultado desconhecido.** Lance sem resposta trava novos lances (`reconciliando`) até chegar uma leitura nova, depois de 2 s de folga. A ponte informa se o lance CONSTA ou NÃO na sala. O motor passa a usar o nosso valor lido da sala.
+- **Pré-voo.** `site/js/dominio/prevoo.js` mostra o painel ARMADO / NÃO ARMADO na janela "Conectar" (proposta enviada, piso conferido, ponte e conta). Lances automáticos ficam bloqueados se NÃO ARMADO. Pessoa física = NÃO ARMADO (o CPF logado ainda não é conferido na tela: lacuna).
+- **PARAR TUDO.** Já existia (botão e Ctrl+Shift+P). Agora a pausa também cancela os comandos de lance que o PC ainda não buscou.
+- **Capturas.** `worker/captura-sala.js`: em SOMBRA, o robô do PC salva em `%LOCALAPPDATA%\LicitaHub\capturas` o HTML sanitizado dos itens e a imagem do item alvo (1ª leitura, mudança de fase, leitura incompleta, a cada 60 s; máx. 400 arquivos). `capturas/` está no .gitignore.
+- **Robô do PC 1.4.0** (mínima continua 1.3.0). Para valer, é preciso gerar o exe novo e subir o zip.
+
+**Rollback:** `git revert` do commit da Etapa 0.5. Não houve migração de banco.
+
 ## Mapeamento do projeto
 
 **Stack**
