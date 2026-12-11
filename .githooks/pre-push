@@ -1,0 +1,11 @@
+#!/bin/sh
+# Etapa 10: push na main = deploy no Render. Só passa com a agenda livre (sem sessão ativa e sem
+# pregão nas próximas 2 h). scripts/deploy-seguro.js --push já conferiu tudo (DEPLOY_SEGURO=1).
+[ "$DEPLOY_SEGURO" = "1" ] && exit 0
+while read local_ref local_sha remote_ref remote_sha; do
+  case "$remote_ref" in
+    refs/heads/main)
+      node --env-file-if-exists=.env scripts/deploy-seguro.js --verificar || exit 1 ;;
+  esac
+done
+exit 0

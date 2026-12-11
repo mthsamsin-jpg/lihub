@@ -572,3 +572,8 @@ Um teste externo na plataforma (sem credencial no cofre, sem lance) apontou 5 pr
 - `testes/replay-0912.test.js`, com as flags novas LIGADAS, reproduz 09/12 (auction_live_bids 313–346, só fases/valores): fase aberta só com o nosso valor → não repete "ninguém deu lance" e não dá lance; prorrogação com melhor 15,95 → comando ≤ 15,90 (cobre com o intervalo), com token e dupla leitura; encerrado para.
 - Queda da ponte: silêncio → aviso de queda/watchdog e 0 comandos. Queda do servidor: no PC, comando de servidor antigo (token menor) e comando atrasado (> 8 s) são recusados.
 - Adiado (combinado): caos extra e relatório pós-pregão.
+
+## Robô · Etapa 10: trava de deploy (11/12/2026)
+- `scripts/deploy-seguro.js`: só libera com 0 sessões de robô ativas, nenhum pregão de 30 min atrás até 2 h à frente e testes verdes; sem acesso ao banco = BLOQUEIA. `--push` confere tudo e faz o push; `--verificar` só a agenda.
+- `.githooks/pre-push` (ativado com `git config core.hooksPath .githooks`): push para a main passa pela agenda.
+- Pendente com o dono: desligar o auto-deploy do Render (passos no relatório; não mexi no Render). Enquanto ligado, o hook é a trava.
