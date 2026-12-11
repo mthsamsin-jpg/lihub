@@ -259,7 +259,9 @@ export const SELETORES = {
     },
     sala: {
       ...PENDENTE.sala,
-      fases: [[/etapa fechada|fechad/i, 'prorrogacao'], ...FASES_COMUNS],
+      // 11/12: "Etapa Fechada" é o LANCE FINAL FECHADO do modo aberto e fechado (Manual do Pregão
+      // Eletrônico, p. 40; IN 73/2022, art. 24 §2º). Antes era tratada como prorrogação.
+      fases: [[/etapa fechada|lance final|fechad/i, 'fechada'], ...FASES_COMUNS],
       entradaPropria: true, // a sala vem do id da compra (UASG + modalidade + número + ano)
       nossoPorNome: true, // o portal mostra "Meu valor": não há linha de lance com nome
       app: 'https://cnetmobile.estaleiro.serpro.gov.br/comprasnet-web/seguro/fornecedor',

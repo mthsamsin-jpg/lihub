@@ -80,8 +80,13 @@ const reaisTexto = (v) => Number(v).toFixed(2).replace('.', ',');
  * Executa um lance mandado pelo LicitaHub, com a 4ª trava (aqui no PC): comando dentro da
  * validade, robô na sala, valor entre o piso e o teto. Qualquer dúvida: NÃO envia.
  */
-export async function executarLance(adaptador, comando, { naSala, recebido, agora = Date.now } = {}) {
+export async function executarLance(adaptador, comando, { naSala, recebido, agora = Date.now, fencing = null } = {}) {
   const centavos = (v) => Math.round(Number(v) * 100);
+  // Etapa 5 (comando com token): fencing — comando de uma ponte mais antiga que a última vista é recusado.
+  if (comando.token != null && fencing) {
+    if (comando.token < fencing.maior) return { ok: false, erro: `token antigo (${comando.token} < ${fencing.maior}): comando de uma sessão anterior` };
+    fencing.maior = comando.token;
+  }
   if (!naSala) return { ok: false, erro: 'o robô ainda não está na sala' };
   if (!(comando.validoPorMs > 0) || agora() - recebido > comando.validoPorMs) return { ok: false, erro: 'comando vencido (chegou atrasado)' };
   const v = centavos(comando.valor);
@@ -90,7 +95,11 @@ export async function executarLance(adaptador, comando, { naSala, recebido, agor
   if (comando.item != null && adaptador.itemAlvo != null && String(comando.item) !== String(adaptador.itemAlvo)) return { ok: false, erro: `item ${comando.item} não é o desta sessão` };
   try {
     // Etapa 4: a dupla leitura só roda se o servidor pedir (flag ROBO_LEITURA_V2).
-    await adaptador.placeBid(comando.valor, comando.duplaLeitura ? { duplaLeitura: true, esperadoMelhor: comando.esperadoMelhor ?? null } : {});
+    const opcoes = {
+      ...(comando.duplaLeitura ? { duplaLeitura: true, esperadoMelhor: comando.esperadoMelhor ?? null } : {}),
+      ...(comando.token != null ? { piso: comando.piso, teto: comando.teto, passo: comando.passo ?? null } : {}),
+    };
+    await adaptador.placeBid(comando.valor, opcoes);
     return { ok: true };
   } catch (e) {
     return { ok: false, erro: String(e.message || e).slice(0, 300) };
@@ -314,6 +323,12 @@ async function principal() {
     dizer(`Resultado: ${JSON.stringify(r)}`);
     if (!r.passou) throw new Error('Ensaio de SOMBRA REPROVADO.');
     dizer('Ensaio de SOMBRA APROVADO: leu, decidiu, registrou e não enviou nada.');
+    const { ensaioLances } = await import('./ensaio-sombra.js');
+    dizer('\nENSAIO de LANCES no simulador (dupla leitura, watchdog, layout, faixa; clique SIMULADO, nada sai deste PC)...');
+    const r2 = await ensaioLances({ dizer });
+    dizer(`Resultado: ${JSON.stringify(r2)}`);
+    if (!r2.passou) throw new Error('Ensaio de LANCES REPROVADO.');
+    dizer('Ensaio de LANCES APROVADO: decidiu, a dupla leitura barrou a divergência, watchdog/layout/faixa alertaram e 0 lances foram enviados ao portal.');
     return;
   }
   // Sem sessão conectada agora (503): espera alguém conectar o item na tela, em vez de fechar.
@@ -349,6 +364,7 @@ async function principal() {
   let ativo = true;
   let avisouSemSessao = false;
   let ultimaCaptura = null;
+  const fencing = { maior: 0 }; // Etapa 5: maior token de comando já visto neste robô
   if (lances) {
     (async () => {
       while (ativo) {
@@ -362,7 +378,7 @@ async function principal() {
         }
         if (!comando) continue;
         const recebido = Date.now();
-        const r = await naVez(() => executarLance(adaptador, comando, { naSala, recebido }));
+        const r = await naVez(() => executarLance(adaptador, comando, { naSala, recebido, fencing }));
         dizer(r.ok ? `Lance de R$ ${reaisTexto(comando.valor)} enviado.` : `Lance de R$ ${reaisTexto(comando.valor)} NÃO enviado: ${r.erro}`);
         registrar(`pregão ${info.pregao} item ${comando.item ?? '-'}: lance R$ ${reaisTexto(comando.valor)} ${r.ok ? 'ENVIADO' : `não enviado (${r.erro})`}`);
         await api(chave, '/api/robo-local/comando', { id: comando.id, ok: r.ok, erro: r.erro || null }).catch(() => {});

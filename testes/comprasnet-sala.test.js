@@ -40,7 +40,7 @@ test('Compras.gov.br: item lido da tela ao vivo', () => {
   assert.equal(i.restanteMs, 591_000);
   assert.equal(i.melhorLance, 9);
   assert.equal(i.nossoLance, 9.07);
-  assert.equal(lerItensComprasnet([{ ...linhaReal, situacao: 'Etapa fechada' }])[0].fase, 'prorrogacao');
+  assert.equal(lerItensComprasnet([{ ...linhaReal, situacao: 'Etapa fechada' }])[0].fase, 'fechada', 'lance final fechado (Manual p. 40): nunca prorrogação');
   assert.equal(lerItensComprasnet([{ ...linhaReal, situacao: 'Encerrado' }])[0].fase, 'encerrada');
 });
 

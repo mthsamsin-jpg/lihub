@@ -4,7 +4,7 @@
 // tabelas do modo real não aceitam escrita vinda do navegador.
 import { criarAdaptador, situacaoDosPortais } from './adaptadores/index.js';
 import { criarTelemetria, modoTelemetria } from './telemetria.js';
-import { SessaoReal, leituraV2Ligada } from './sessao.js';
+import { SessaoReal, leituraV2Ligada, executorV2Ligado } from './sessao.js';
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { PonteLocalAdapter } from './adaptadores/PonteLocalAdapter.js';
 
@@ -45,6 +45,7 @@ const itemDoBanco = (r) => ({
   intervaloSeg: r.intervalo_seg ?? 20, nossoPorte: r.nosso_porte || 'demais', fugirEmpate: !!r.fugir_empate, quantidade: r.quantidade || 1,
   sniperSeg: r.sniper_seg ?? 0, margemMinPct: num(r.margem_min_pct), empresaId: r.empresa_id ?? null,
   disputaEm: r.disputa_em ?? null, regrasEdital: r.regras_edital ?? null,
+  faixaMinPct: num(r.faixa_min_pct), faixaMaxPct: num(r.faixa_max_pct), maxLancesMinuto: r.max_lances_minuto ?? null,
 });
 
 /** Porte do Cadastro de Fornecedor -> porte do item do robô (LC 123). */
@@ -194,7 +195,7 @@ export function criarGerenciador({
         pregao_ref: pregao, lote_ref: lote, modo, empresa_id: empresa.id, empresa_snapshot: fornecedor,
       }).select('*').single(), 'Falha ao criar a sessão');
 
-      const adaptador = local ? new PonteLocalAdapter({ portal: item.plataforma, log, lances: modo === 'lances', limites: { piso: item.piso, teto: item.teto }, leituraV2: leituraV2Ligada() }) : vigiarLogin(fabricaAdaptador(item.plataforma, { credencial, carregarPlaywright, permitirNaoValidado, headless, executavel, log, cnpjEsperado: fornecedor.cnpj, razaoSocial: fornecedor.razao_social }), usuario.id, item.plataforma);
+      const adaptador = local ? new PonteLocalAdapter({ portal: item.plataforma, log, lances: modo === 'lances', limites: { piso: item.piso, teto: item.teto }, leituraV2: leituraV2Ligada(), executorV2: executorV2Ligado(), passoMinimo: item.decremento ?? 0.01, faixa: { minPct: item.faixaMinPct ?? null, maxPct: item.faixaMaxPct ?? null } }) : vigiarLogin(fabricaAdaptador(item.plataforma, { credencial, carregarPlaywright, permitirNaoValidado, headless, executavel, log, cnpjEsperado: fornecedor.cnpj, razaoSocial: fornecedor.razao_social }), usuario.id, item.plataforma);
       // Camada preditiva: histórico de fechamentos parecidos com o item.
       const { data: linhasHist } = await admin.from('robo_historico').select('descricao, desagio_pct')
         .eq('organizacao_id', item.organizacaoId).order('encerrado_em', { ascending: false }).limit(500);

@@ -25,6 +25,7 @@
   const FASES = Object.freeze({
     ABERTA: 'aberta', PRORROGACAO: 'prorrogacao', DESEMPATE: 'desempate',
     NEGOCIACAO: 'negociacao', HABILITACAO: 'habilitacao', ENCERRADA: 'encerrada',
+    FECHADA: 'fechada', // lance final fechado (aberto e fechado): nunca lance automático
   });
   const FASES_DE_LANCE = [FASES.ABERTA, FASES.PRORROGACAO];
   const ehFaseDeLance = (fase) => fase == null || FASES_DE_LANCE.includes(fase);

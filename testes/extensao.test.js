@@ -25,7 +25,7 @@ test('extensão: leitura da sala no formato que o servidor aceita', () => {
   const ganhando = L.montarLeitura([{ ...linha, nossoTexto: 'R$ 9,0000' }], '7');
   assert.deepEqual(JSON.parse(JSON.stringify(ganhando.lances.map((l) => l.autor))), ['nos']);
   assert.equal(L.montarLeitura([linha], '3').aviso, 'O item 3 não está em disputa nesta tela.');
-  assert.equal(L.fase('Etapa fechada'), 'prorrogacao');
+  assert.equal(L.fase('Etapa fechada'), 'fechada'); // lance final fechado: nunca prorrogação (11/12)
   assert.equal(LeituraLocal.parse(JSON.parse(JSON.stringify(L.montarLeitura([], null, 'A sessão do gov.br expirou.')))).aviso, 'A sessão do gov.br expirou.');
 });
 

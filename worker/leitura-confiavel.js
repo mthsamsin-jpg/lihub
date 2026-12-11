@@ -61,6 +61,7 @@ export function lerValorBR(texto) {
 
 /** Faixa plausível: [30%, 150%] da referência (proposta enviada ou, sem ela, o teto). */
 export const FAIXA_PLAUSIVEL = Object.freeze({ min: 0.3, max: 1.5 });
+const moedaBR = (v) => `R$ ${(Math.round(v * 100) / 100).toFixed(2).replace('.', ',').replace(/\B(?=(\d{3})+,)/g, '.')}`;
 
 /**
  * Avalia uma observação da sala. Nunca lança; devolve a confiança.
@@ -82,8 +83,11 @@ export function validarObservacao(obs, ctx = {}) {
     return { confianca: 'baixa', motivo: `melhor valor subiu de ${ctx.ultimoMelhor} para ${r.valor} (incoerente em menor preço)`, valor: r.valor };
   }
   const ref = ctx.proposta ?? ctx.teto ?? null;
-  if (ref != null && ref > 0 && (r.valor < ref * FAIXA_PLAUSIVEL.min || r.valor > ref * FAIXA_PLAUSIVEL.max)) {
-    return { confianca: 'baixa', motivo: `melhor valor ${r.valor} fora da faixa plausível (${FAIXA_PLAUSIVEL.min * 100}%–${FAIXA_PLAUSIVEL.max * 100}% de ${ref})`, valor: r.valor };
+  const fmin = Number.isFinite(Number(ctx.faixaMinPct)) && ctx.faixaMinPct != null ? Number(ctx.faixaMinPct) / 100 : FAIXA_PLAUSIVEL.min;
+  const fmax = Number.isFinite(Number(ctx.faixaMaxPct)) && ctx.faixaMaxPct != null ? Number(ctx.faixaMaxPct) / 100 : FAIXA_PLAUSIVEL.max;
+  if (ref != null && ref > 0 && (r.valor < ref * fmin || r.valor > ref * fmax)) {
+    // Leitura OK, mas o valor da praça é implausível: categoria própria (não é "leitura falhou" nem "layout").
+    return { confianca: 'baixa', categoria: 'faixa', motivo: `valor da praça fora da faixa plausível (${moedaBR(r.valor)}, faixa ${moedaBR(ref * fmin)}–${moedaBR(ref * fmax)})`, valor: r.valor };
   }
   // Valor válido, mas a fase ainda não tem captura real: confiança baixa (só bloqueia o AUTOMATICO).
   if (ctx.portal && statusSeletores(ctx.portal, fase) === 'PENDENTE_CAPTURA') {

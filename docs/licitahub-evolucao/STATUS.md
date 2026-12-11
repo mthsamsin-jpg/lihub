@@ -544,3 +544,11 @@ Um teste externo na plataforma (sem credencial no cofre, sem lance) apontou 5 pr
 - Dupla leitura no PC (exe): lê o item 2x logo antes do clique; divergência ou praça diferente da decisão = LEITURA_DIVERGENTE (bloqueio, não recusa). Medido em Chromium headless com página no formato da sala: +8 ms (1 item), +18 ms (30 itens), +44 ms (100 itens), p95 49 ms.
 - Exe 1.5.0 NECESSÁRIO para a dupla leitura e a captura com lances quando o layout muda. Código no repositório, versão ainda 1.4.0, NADA gerado nem enviado (aguarda OK). Com a flag ligada e robô < 1.5.0, o servidor recusa lances.
 - Testes: 486/486. Rollback: flag desligada (padrão) ou `git revert`.
+
+## Robô · ajustes da Etapa 4 + Etapa 5: envio idempotente (11/12/2026)
+- Faixa plausível configurável por item (faixa_min_pct/faixa_max_pct); alerta próprio "valor da praça fora da faixa plausível (R$ X, faixa R$ A–B)", distinto de leitura falhou/layout. Nenhum lance.
+- "Etapa fechada"/lance final (aberto-e-fechado) = fase 'fechada': NUNCA automático; robô avisa, sugere valor, ACAO_HUMANA (lance só com confirmação). Fase não reconhecida com lances = DESCONHECIDO.
+- Flag ROBO_EXECUTOR_V2 (padrão off): token de fencing, validade 8 s, trava piso/teto na ponte e no PC antes do clique (com releitura da sala), valor x regra, estado DECIDINDO/OBSERVANDO, limite de lances/min (max_lances_minuto, padrão 6), comando na fila descartado se a leitura ficar incompleta.
+- Novo motivo de DESCONHECIDO durante a pausa (watchdog → layout/faixa) gera o alerta específico.
+- Ensaio de LANCES no simulador (`LicitaHub-Robo.exe ensaio`), exe 1.5.0 local (NÃO publicado; link segue 1.4.0).
+- Pendente: migração supabase/atualizar-robo-faixa-limite.sql (aguarda OK). Art. 28/desempate e manual: registrados, sem mudar comportamento.

@@ -60,3 +60,106 @@ export async function ensaioSombra({ dizer = console.log, passoMs = 400 } = {}) 
   resultado.passou = resultado.desconhecido && resultado.decisoesSombra > 0 && comandos === 0 && enviadosAoPortal === 0;
   return resultado;
 }
+
+/**
+ * Exe 1.5.0: ensaio de LANCES no simulador (sem portal, sem rede). Liga ROBO_LEITURA_V2 e
+ * ROBO_EXECUTOR_V2 só durante o ensaio. O "PC" roda o executarLance real e as conferências reais
+ * do ComprasnetAdapter (dupla leitura + 3ª trava) contra uma sala roteirizada; o clique é SIMULADO:
+ * nada sai do processo. Mostra: leituras, decisões, dupla leitura barrando divergência, watchdog,
+ * alerta de layout, alerta de faixa e 0 lances enviados ao portal.
+ */
+export const ROTEIRO_LANCES = [
+  { tipo: 'sala', fase: 'aberta', melhorLance: 15.95, nossoLance: 16, divergir: true, nota: 'concorrente 15,95 · o PC vai ler a sala DIVERGENTE na dupla leitura' },
+  { tipo: 'sala', fase: 'aberta', melhorLance: 15.9, nossoLance: 16, nota: 'concorrente 15,90 · dupla leitura coerente' },
+  { tipo: 'silencio', nota: 'sala muda (nenhuma leitura) por mais que o watchdog' },
+  { tipo: 'layout', nota: 'nenhum item reconhecido na tela (layout mudou?)' },
+  { tipo: 'sala', fase: 'aberta', melhorLance: 3, nossoLance: 15.85, nota: 'praça R$ 3,00 (fora da faixa plausível)' },
+  { tipo: 'sala', fase: 'encerrada', melhorLance: 15.85, nossoLance: 15.85, nota: 'item encerrado' },
+];
+
+export async function ensaioLances({ dizer = console.log, passoMs = 400, watchdogMs = 1500 } = {}) {
+  const { ComprasnetAdapter } = await import('./adaptadores/ComprasnetAdapter.js');
+  const { executarLance, paraLeitura } = await import('./robo-local.js');
+  const esperar = (ms) => new Promise((r) => { setTimeout(r, ms); });
+  const brl = (v) => Number(v).toFixed(4).replace('.', ',');
+  const antes = { l: process.env.ROBO_LEITURA_V2, e: process.env.ROBO_EXECUTOR_V2 };
+  process.env.ROBO_LEITURA_V2 = '1';
+  process.env.ROBO_EXECUTOR_V2 = '1';
+  const feed = [];
+  const tele = [];
+  const pc = { leituras: [], decisoes: [], barradosDupla: 0, conferidosOk: 0, cliquesSimulados: 0 };
+  let enviadosAoPortal = 0;
+  let salaPC = null;
+  let divergir = false;
+  try {
+    const ponte = new PonteLocalAdapter({ portal: 'comprasnet', lances: true, limites: { piso: 13, teto: 16 }, leituraV2: true, executorV2: true, passoMinimo: 0.05, proposta: 16, intervaloMs: 50, silencioMs: 10_000, watchdogMs });
+    ponte.registrarVersao?.('1.5.0');
+    const sessao = new SessaoReal({
+      sessao: { id: 'ensaio-lances', modo: 'lances', confirmar_cada_lance: false, pregao_ref: 'ENSAIO 2/2026', lote_ref: '31' },
+      item: { teto: 16, piso: 13, custo: 10, decremento: 0.05, intervaloSeg: 0, nossoPorte: 'me', fugirEmpate: false },
+      adaptador: ponte,
+      gravar: async (ev) => { feed.push(ev); dizer(`  feed · ${ev.tipo}${ev.valor != null ? ` · R$ ${Number(ev.valor).toFixed(2).replace('.', ',')}` : ''}${ev.texto ? ` · ${ev.texto}` : ''}`); },
+      telemetria: { ligada: true, estado: {}, base: {}, registrar: (t) => { tele.push(t); }, fechar: async () => ({}) },
+      atualizarSessao: async () => {}, atualizarItem: async () => {}, log: { erro: (t) => dizer(`  erro · ${t}`), info() {} },
+    });
+    // O "PC": mesma conferência do ComprasnetAdapter, lendo a sala roteirizada; o clique é simulado.
+    const adaptadorPC = {
+      itemAlvo: '31',
+      lerItemAlvo: async () => {
+        if (!salaPC) return null;
+        if (divergir) { divergir = false; return { ...salaPC, melhor: salaPC.melhor - 0.1 }; }
+        return { ...salaPC };
+      },
+      conferirAntesDoClique: ComprasnetAdapter.prototype.conferirAntesDoClique,
+      async placeBid(valor, opcoes) {
+        await this.conferirAntesDoClique(valor, opcoes);
+        pc.conferidosOk += 1;
+        pc.cliquesSimulados += 1; // NADA é enviado: não existe portal neste ensaio
+        dizer(`  PC · conferências OK para R$ ${valor.toFixed(2).replace('.', ',')} → clique SIMULADO (nada enviado)`);
+      },
+    };
+    const fencing = { maior: 0 };
+    const rodarPC = async () => {
+      const c = await ponte.proximoComando(0);
+      if (!c) return;
+      pc.decisoes.push(c.valor);
+      dizer(`  PC · comando ${c.id ?? ''} R$ ${Number(c.valor).toFixed(2).replace('.', ',')} (token ${c.token ?? '-'}, dupla leitura ${c.duplaLeitura ? 'sim' : 'não'})`);
+      const r = await executarLance(adaptadorPC, c, { naSala: true, recebido: Date.now(), fencing });
+      if (!r.ok) {
+        if (/LEITURA_DIVERGENTE/.test(r.erro)) pc.barradosDupla += 1;
+        dizer(`  PC · NÃO enviado: ${r.erro}`);
+      }
+      ponte.resultadoComando({ id: c.id, ...r });
+    };
+    const iniciando = sessao.iniciar();
+    for (const passo of ROTEIRO_LANCES) {
+      dizer(`Sala simulada: ${passo.nota}`);
+      if (passo.tipo === 'silencio') { await esperar(watchdogMs * 3); continue; }
+      const linhas = passo.tipo === 'layout' ? [] : [{ item: '31', descricao: 'Item de ensaio', restanteMs: 60_000, podeDarLance: true, intervaloMinimo: 0.05, faseTexto: passo.fase === 'encerrada' ? 'Encerrado' : 'Aberto para lances', textoBruto: `melhor="R$ ${brl(passo.melhorLance)}" nosso="R$ ${brl(passo.nossoLance)}"`, fase: passo.fase, melhorLance: passo.melhorLance, nossoLance: passo.nossoLance }];
+      salaPC = passo.tipo === 'layout' ? null : { fase: passo.fase, melhor: passo.melhorLance, nosso: passo.nossoLance };
+      divergir = !!passo.divergir;
+      pc.leituras.push(passo.nota);
+      ponte.receber(LeituraLocal.parse(paraLeitura(salaDoItem(linhas, '31'), null, Date.now(), 'na_sala')));
+      await esperar(passoMs);
+      await rodarPC();
+      await esperar(100);
+    }
+    await sessao.encerrar('Ensaio de lances encerrado.');
+    await Promise.race([iniciando, esperar(2000)]);
+  } finally {
+    for (const [k, v] of [['ROBO_LEITURA_V2', antes.l], ['ROBO_EXECUTOR_V2', antes.e]]) { if (v == null) delete process.env[k]; else process.env[k] = v; }
+  }
+  const textos = [...feed.map((e) => e.texto || ''), ...tele.map((t) => `${t.decisao || ''} ${t.motivo || ''}`)];
+  const r = {
+    leituras: pc.leituras.length,
+    decisoes: pc.decisoes,
+    duplaLeituraBarrou: pc.barradosDupla,
+    conferidosOk: pc.conferidosOk,
+    watchdog: feed.some((e) => e.tipo === 'alerta' && /watchdog/i.test(e.texto || '')),
+    alertaLayout: feed.some((e) => e.tipo === 'alerta' && /layout do portal pode ter mudado/i.test(e.texto || '')),
+    alertaFaixa: feed.some((e) => e.tipo === 'alerta' && /fora da faixa plausível/i.test(e.texto || '')),
+    enviadosAoPortal,
+  };
+  r.passou = r.decisoes.length > 0 && r.duplaLeituraBarrou > 0 && r.watchdog && r.alertaLayout && r.alertaFaixa && enviadosAoPortal === 0;
+  return r;
+}

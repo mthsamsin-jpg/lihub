@@ -10,7 +10,7 @@
     nossoLance: '[data-test=valor-fornec]',
   });
   const FASES = [
-    [/etapa fechada|fechad/i, 'prorrogacao'],
+    [/etapa fechada|lance final|fechad/i, 'fechada'], // lance final fechado (nunca automático)
     [/prorroga/i, 'prorrogacao'],
     [/desempate|me\/?epp|lc\s*123|empate ficto/i, 'desempate'],
     [/negocia/i, 'negociacao'],

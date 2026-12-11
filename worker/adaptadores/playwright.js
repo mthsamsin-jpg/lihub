@@ -70,12 +70,15 @@ export function criarDiferenciador(callback) {
   let fase = null;
   let fimEm = null;
   let primeira = true;
+  let motivoVisto = null;
   let incompleta = null; // estado da última conferência de leitura (null = ainda não visto)
   const chave = (x) => JSON.stringify(x);
   return (sala) => {
     // Leitura incompleta/ambígua: DESCONHECIDO (o motor pausa). Volta quando a leitura fecha.
-    if (sala.leituraIncompleta === true && incompleta !== true) {
+    // Um motivo NOVO durante a pausa (ex.: watchdog -> layout/faixa) também é repassado: a sessão dá o alerta específico.
+    if (sala.leituraIncompleta === true && (incompleta !== true || (sala.motivoLeitura || null) !== motivoVisto)) {
       incompleta = true;
+      motivoVisto = sala.motivoLeitura || null;
       callback({ tipo: 'desconhecido', motivo: sala.motivoLeitura || 'leitura incompleta', textoBruto: sala.textoBruto ?? null });
     }
     // A volta da leitura completa é avisada no FIM (depois de fase e lances desta leitura),

@@ -545,7 +545,7 @@ LH.vistas = LH.vistas || {};
       const campo = (nome, rotulo, valor, extra = '') => `<label class="campo"><span class="campo__rotulo">${rotulo}</span>
         <input name="${nome}" inputmode="decimal" value="${valor == null ? '' : esc(String(valor).replace('.', ','))}" ${extra}></label>`;
       // Etapa 3: regras do PORTAL (catálogo + sobrescrita do edital com fonte). Separadas da política interna.
-      const ROTULO_REGRA = { intervalo_minimo_valor: 'Intervalo mínimo em relação ao melhor valor', tempo_entre_lances_proprios: 'Tempo entre lances do mesmo licitante', modo_disputa: 'Modo de disputa', prorrogacao_modo_aberto: 'Prorrogação no modo aberto', etapas_modo_aberto_fechado: 'Etapas do modo aberto e fechado' };
+      const ROTULO_REGRA = { intervalo_minimo_valor: 'Intervalo mínimo em relação ao melhor valor', tempo_entre_lances_proprios: 'Tempo entre lances do mesmo licitante', modo_disputa: 'Modo de disputa', prorrogacao_modo_aberto: 'Prorrogação no modo aberto', etapas_modo_aberto_fechado: 'Etapas do modo aberto e fechado', alerta_inexequibilidade: 'Alerta de inexequibilidade', exclusao_ultimo_lance: 'Exclusão do último lance', desempate: 'Desempate' };
       const regrasPortalHtml = (portal, regrasEdital) => {
         const R = LH.robo?.regras;
         if (!R) return '';
@@ -574,6 +574,7 @@ LH.vistas = LH.vistas || {};
           quantidade: Math.max(1, Math.round(n('quantidade') ?? 1)), nossoPorte: f.nossoPorte?.value || 'demais', fugirEmpate: !!f.fugirEmpate?.checked,
           teto: n('teto'), custo: n('custo'), piso: n('piso'), decremento: n('decremento') ?? 0.01, intervaloSeg: n('intervalo') ?? 20,
           sniperSeg: n('sniperSeg') ?? 0, margemMinPct: n('margemMinPct'),
+          ...(f.faixaMinPct ? { faixaMinPct: n('faixaMinPct'), faixaMaxPct: n('faixaMaxPct'), maxLancesMinuto: n('maxLancesMinuto') } : {}),
           reducaoTipo: f.reducaoTipo?.value || 'minima', reducaoValor: n('reducaoValor'),
           // Pregão e lote no portal (só no formulário completo; a edição rápida dos limites não mexe neles).
           ...(f.pregaoRef ? { pregaoRef: f.pregaoRef.value.trim() || null, loteRef: f.loteRef.value.trim() || null, linkProcesso: f.linkProcesso?.value.trim() || null } : {}),
@@ -629,6 +630,12 @@ LH.vistas = LH.vistas || {};
                   <label class="campo"><span class="campo__rotulo">Edital: tempo entre lances próprios (s)</span><input name="re_tempo_entre_lances_proprios_valor" inputmode="decimal" value="${esc(String(i?.regrasEdital?.tempo_entre_lances_proprios?.valor ?? ''))}"></label>
                   <label class="campo"><span class="campo__rotulo">Fonte</span><input name="re_tempo_entre_lances_proprios_fonte" value="${esc(i?.regrasEdital?.tempo_entre_lances_proprios?.fonte ?? '')}" placeholder="ex.: Edital, item 7.5"></label>
                 </div>
+                <div class="form__linha">
+                  ${campo('faixaMinPct', 'Faixa plausível: mínimo (% do teto/proposta)', i?.faixaMinPct ?? '', 'placeholder="30"')}
+                  ${campo('faixaMaxPct', 'Faixa plausível: máximo (%)', i?.faixaMaxPct ?? '', 'placeholder="150"')}
+                  ${campo('maxLancesMinuto', 'Lances do robô por minuto (máx.)', i?.maxLancesMinuto ?? '', 'placeholder="6"')}
+                </div>
+                <p class="fraco">Valor da praça fora da faixa: o robô não dá lance e avisa (não é falha de leitura). Vazio = padrão.</p>
               </details>
               <p class="fraco robo-form__suporte" data-suporte>${icone('info')} <span>${esc(portais().oQueFunciona(portalInicial))}</span></p>
               <div class="form__linha">

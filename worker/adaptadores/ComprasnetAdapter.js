@@ -339,6 +339,30 @@ export class ComprasnetAdapter extends AdaptadorPorSeletores {
   }
 
   /**
+   * Etapas 4/5: conferências IMEDIATAMENTE antes do clique (dupla leitura e 3ª trava de piso/teto
+   * x sala relida). Separado do clique para o ensaio no simulador rodar exatamente este código.
+   */
+  async conferirAntesDoClique(valor, opcoes = {}) {
+    if (opcoes.duplaLeitura) {
+      const t0 = Date.now();
+      const a1 = await this.lerItemAlvo();
+      const a2 = await this.lerItemAlvo();
+      this.ultimaDuplaMs = Date.now() - t0;
+      const r = compararLeituras(a1, a2, opcoes.esperadoMelhor === null ? undefined : opcoes.esperadoMelhor);
+      if (!r.ok) throw new ErroAdaptador(`LEITURA_DIVERGENTE: ${r.motivo}`, 'lance');
+    }
+    // Etapa 5 (comando com token): 3ª trava de piso/teto e valor x leitura NO PC, imediatamente antes de digitar.
+    if (opcoes.piso != null && opcoes.teto != null) {
+      const c = (v) => Math.round(Number(v) * 100);
+      if (c(valor) < c(opcoes.piso) || c(valor) > c(opcoes.teto)) throw new ErroAdaptador(`Trava no PC: ${reaisParaCampo(valor)} fora do piso/teto. Lance não enviado.`, 'lance');
+      const lido = await this.lerItemAlvo();
+      const passo = Number(opcoes.passo) || 0.01;
+      const lim = [lido?.melhor, lido?.nosso].filter((v) => v != null);
+      if (lim.length && c(valor) > c(Math.min(...lim)) - c(passo)) throw new ErroAdaptador(`LEITURA_DIVERGENTE: valor ${reaisParaCampo(valor)} não cobre a sala atual (${reaisParaCampo(Math.min(...lim))}, passo ${reaisParaCampo(passo)})`, 'lance');
+    }
+  }
+
+  /**
    * @param {number} valor
    * @param {{ duplaLeitura?: boolean, esperadoMelhor?: number|null }} [opcoes] Etapa 4 (flag no servidor):
    *   lê o item 2x logo antes do clique; divergência (ou praça diferente da decisão) = não envia.
@@ -351,14 +375,7 @@ export class ComprasnetAdapter extends AdaptadorPorSeletores {
     const item = String(this.itemAlvo ?? '');
     const avisoAntes = await this.textoDoAviso();
     if (avisoAntes) throw new ErroAdaptador(`Há uma janela do portal aberta ("${avisoAntes.slice(0, 120)}"). Lance não enviado.`, 'lance');
-    if (opcoes.duplaLeitura) {
-      const t0 = Date.now();
-      const a1 = await this.lerItemAlvo();
-      const a2 = await this.lerItemAlvo();
-      this.ultimaDuplaMs = Date.now() - t0;
-      const r = compararLeituras(a1, a2, opcoes.esperadoMelhor === null ? undefined : opcoes.esperadoMelhor);
-      if (!r.ok) throw new ErroAdaptador(`LEITURA_DIVERGENTE: ${r.motivo}`, 'lance');
-    }
+    await this.conferirAntesDoClique(valor, opcoes);
     const linhas = p.locator(s.linhaItem).filter({ has: p.locator(s.itemTitulo, { hasText: new RegExp(`^\\s*${item}\\b`) }) });
     if ((await linhas.count()) !== 1) throw new ErroAdaptador(`Não achei o item ${item || '?'} em disputa na sala. Lance não enviado.`, 'lance');
     const campo = linhas.first().locator(l.campo);

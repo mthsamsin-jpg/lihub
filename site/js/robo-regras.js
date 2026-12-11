@@ -21,7 +21,7 @@
         fonte: 'Recusa real do Compras.gov.br em 09/12/2026 12:33 UTC (auction_live_bids id 336 e 337, sessão a83bed37): '
           + '"O Lance Ofertado deve atender ao Intervalo Mínimo Entre Lances em relação ao melhor valor do item."',
         confirmada: true, confirmadaEm: '2026-12-09',
-        fonteNormativa: 'IN SEGES/ME 73/2022, texto oficial (gov.br/compras, versão atualizada em 14/10/2024), art. 21 §2º: o intervalo mínimo "incidirá tanto em relação aos lances intermediários quanto em relação ao lance que cobrir a melhor oferta"; art. 22 §1º: "o edital preverá intervalo mínimo de diferença de valores ou de percentuais entre os lances". O VALOR é do edital.',
+        fonteNormativa: 'IN SEGES/ME 73/2022, texto oficial (gov.br/compras, versão atualizada em 14/10/2024), art. 21 §2º: o intervalo mínimo "incidirá tanto em relação aos lances intermediários quanto em relação ao lance que cobrir a melhor oferta"; art. 22 §1º: "o edital preverá intervalo mínimo de diferença de valores ou de percentuais entre os lances". O VALOR é do edital. Confirmado também no Manual do Pregão Eletrônico pela Lei 14.133/2021 — Visão Fornecedor (Compras.gov.br, IN 73/2022), p. 38 (5.3.1).',
       }),
       tempo_entre_lances_proprios: Object.freeze({
         valor: 20, unidade: 's',
@@ -41,10 +41,28 @@
         fonte: 'IN SEGES/ME 73/2022, texto oficial (gov.br/compras, versão atualizada em 14/10/2024), art. 23 caput ("a etapa de envio de lances durará dez minutos") e §1º (prorrogação "será de dois minutos e ocorrerá sucessivamente").',
         confirmada: true, confirmadaEm: '2026-12-11',
       }),
+      alerta_inexequibilidade: Object.freeze({
+        valor: '50%', unidade: 'do valor estimado ou do último lance do fornecedor',
+        descricao: 'O sistema pede confirmação quando o lance fica abaixo de 50% do valor estimado ou abaixo de 50% do último lance do fornecedor.',
+        fonte: 'Manual do Pregão Eletrônico pela Lei 14.133/2021 — Visão Fornecedor (Compras.gov.br, IN 73/2022), p. 42 (5.3.5 Inexequibilidade de lances): "o lance estiver abaixo de 50% do valor estimado" e "abaixo de 50% do último lance ofertado pelo fornecedor".',
+        confirmada: true, confirmadaEm: '2026-12-11',
+      }),
+      exclusao_ultimo_lance: Object.freeze({
+        valor: 15, unidade: 's',
+        descricao: 'O fornecedor pode excluir o último lance uma única vez, em até 15 s (o robô NUNCA usa).',
+        fonte: 'IN SEGES/ME 73/2022, art. 21 §3º; Manual do Pregão Eletrônico pela Lei 14.133/2021 — Visão Fornecedor (Compras.gov.br, IN 73/2022), p. 43 (5.3.6).',
+        confirmada: true, confirmadaEm: '2026-12-11',
+      }),
+      desempate: Object.freeze({
+        valor: 'ME/EPP (LC 123, art. 44) > disputa final (Lei 14.133, art. 60 I) > 5% do 2º lugar (IN 73, art. 23 §3º) > sorteio', unidade: 'ordem',
+        descricao: 'Ordem de desempate parametrizada no sistema; ME/EPP até 5% acima do melhor preço pode cobrir em até 5 min após o fim dos lances.',
+        fonte: 'Manual do Pregão Eletrônico pela Lei 14.133/2021 — Visão Fornecedor (Compras.gov.br, IN 73/2022), p. 41 (5.3.4); IN 73/2022, art. 28 e §2º (sorteio); LC 123/2006, art. 44 §2º e art. 45 §3º (texto do planalto.gov.br).',
+        confirmada: true, confirmadaEm: '2026-12-11',
+      }),
       etapas_modo_aberto_fechado: Object.freeze({
         valor: '15 min + até 10 min aleatório + lance fechado em até 5 min', unidade: 'texto',
         descricao: 'Modo aberto e fechado: sem prorrogação; encerramento aleatório e lance final sigiloso.',
-        fonte: 'IN SEGES/ME 73/2022, texto oficial (gov.br/compras, versão atualizada em 14/10/2024), art. 24 caput ("terá duração de quinze minutos"), §1º ("período de até dez minutos, aleatoriamente determinado") e §2º ("em até cinco minutos").',
+        fonte: 'IN SEGES/ME 73/2022, texto oficial (gov.br/compras, versão atualizada em 14/10/2024), art. 24 caput ("terá duração de quinze minutos"), §1º ("período de até dez minutos, aleatoriamente determinado") e §2º ("em até cinco minutos"). Manual do Pregão Eletrônico pela Lei 14.133/2021 — Visão Fornecedor (Compras.gov.br, IN 73/2022), p. 39–40: tempo aleatório de até 10 min; na "Etapa Fechada" o autor da menor oferta e os até 10% superiores dão lance final sigiloso em até 5 min ou mantêm o último lance (o robô trata como fase \'fechada\': só com confirmação).',
         confirmada: true, confirmadaEm: '2026-12-11',
       }),
     }),
@@ -64,7 +82,7 @@
       }),
     }),
   });
-  const CHAVES_REGRA = Object.freeze(['intervalo_minimo_valor', 'tempo_entre_lances_proprios', 'modo_disputa', 'prorrogacao_modo_aberto', 'etapas_modo_aberto_fechado']);
+  const CHAVES_REGRA = Object.freeze(['intervalo_minimo_valor', 'tempo_entre_lances_proprios', 'modo_disputa', 'prorrogacao_modo_aberto', 'etapas_modo_aberto_fechado', 'alerta_inexequibilidade', 'exclusao_ultimo_lance', 'desempate']);
 
   /**
    * Regras valendo para um item: catálogo do portal + sobrescritas do edital (regras_edital).

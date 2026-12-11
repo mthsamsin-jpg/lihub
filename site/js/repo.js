@@ -101,6 +101,9 @@ window.LH = window.LH || {};
       return new Error(`${contexto}: algum valor está fora do permitido. Confira os campos.`);
     }
     // Coluna nova ainda não criada neste ambiente (ex.: regras_edital antes da migração).
+    if ((error?.code === 'PGRST204' || error?.code === '42703') && /faixa_m(in|ax)_pct|max_lances_minuto/.test(msg)) {
+      return new Error('Faixa plausível e limite de lances por minuto ainda não estão disponíveis neste ambiente (falta atualizar o banco). Deixe esses campos vazios e salve de novo.');
+    }
     if ((error?.code === 'PGRST204' || error?.code === '42703') && /regras_edital/.test(msg)) {
       return new Error('As regras do edital ainda não estão disponíveis neste ambiente (falta atualizar o banco). Apague os campos "Edital" e salve de novo: o resto do item funciona normalmente.');
     }
@@ -864,6 +867,7 @@ window.LH = window.LH || {};
       linkProcesso: r.link_processo || null, disputaEm: r.disputa_em || null, pisoConfirmado: !!r.piso_confirmado,
       nossoLance: numOuNulo(r.nosso_lance), melhorLance: numOuNulo(r.melhor_lance),
       regrasEdital: r.regras_edital ?? null,
+      faixaMinPct: numOuNulo(r.faixa_min_pct), faixaMaxPct: numOuNulo(r.faixa_max_pct), maxLancesMinuto: r.max_lances_minuto ?? null,
     };
   }
   function roboParaBanco(i) {
@@ -880,6 +884,10 @@ window.LH = window.LH || {};
       ...(i.empresaId ? { empresa_id: i.empresaId } : {}),
       // Etapa 3: só envia quando há regra do edital (coluna regras_edital, migração pendente).
       ...(i.regrasEdital !== undefined ? { regras_edital: i.regrasEdital } : {}),
+      // Etapas 4/5 (migração atualizar-robo-faixa-limite.sql): só vão ao banco quando preenchidos.
+      ...(i.faixaMinPct != null ? { faixa_min_pct: i.faixaMinPct } : {}),
+      ...(i.faixaMaxPct != null ? { faixa_max_pct: i.faixaMaxPct } : {}),
+      ...(i.maxLancesMinuto != null ? { max_lances_minuto: i.maxLancesMinuto } : {}),
     };
   }
 
