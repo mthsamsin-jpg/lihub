@@ -299,8 +299,8 @@ window.LH = window.LH || {};
 
   /** Painel ARMADO / NÃO ARMADO (Etapa 0.5): checklist do pré-voo para lances automáticos. */
   function prevooHtml(r) {
-    const cor = { ok: 'ok', falta: 'falta', ao_conectar: 'ao-conectar' };
-    const marca = { ok: '✔', falta: '✖', ao_conectar: '…' };
+    const cor = { ok: 'ok', falta: 'falta', ao_conectar: 'ao-conectar', aviso: 'ao-conectar' };
+    const marca = { ok: '✔', falta: '✖', ao_conectar: '…', aviso: '!' };
     return `<div class="robo-prevoo robo-prevoo--${r.armado ? 'armado' : 'nao-armado'}" data-prevoo>
       <p class="robo-prevoo__titulo"><b>${r.armado ? 'ARMADO para lances automáticos' : 'NÃO ARMADO: lances automáticos bloqueados'}</b> <small class="fraco">(SOMBRA e lance com confirmação continuam liberados)</small></p>
       <ul class="robo-prevoo__lista">${r.linhas.map((l) => `<li class="robo-prevoo__${cor[l.estado]}"><span aria-hidden="true">${marca[l.estado]}</span> ${esc(l.texto)}</li>`).join('')}</ul>

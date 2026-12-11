@@ -1,6 +1,6 @@
 /* Pré-voo do robô (Etapa 0.5 · pacote mínimo seguro).
    Checklist por item antes de ligar lances AUTOMÁTICOS. Cada linha: { id, estado, texto }.
-   estado: 'ok' (verde) | 'falta' (vermelho, bloqueia) | 'ao_conectar' (conferido pela sessão).
+   estado: 'ok' (verde) | 'falta' (vermelho, bloqueia) | 'ao_conectar' (conferido pela sessão) | 'aviso' (amarelo, não bloqueia).
    ARMADO = nenhuma linha 'falta'. SOMBRA e "lance com confirmação" não dependem disto.
    Função pura: sem DOM, sem rede (testável com vm). */
 (function (raiz) {
@@ -45,6 +45,15 @@
     // Etapa 4: leitura da fase aberta PENDENTE_CAPTURA (espelho de worker/leitura-confiavel.js).
     const pend = LEITURA_PENDENTE[i.plataforma || 'comprasnet'];
     if (pend) linhas.push({ id: 'leitura', estado: 'falta', texto: `Leitura da fase ${pend.join(', ')} PENDENTE_CAPTURA neste portal: automático bloqueado até a captura real. Use SOMBRA ou lance com confirmação.` });
+    // Etapa 7: checklist completo. Linhas 'aviso' (amarelo) informam e NÃO desarmam.
+    linhas.push(i.disputaEm
+      ? { id: 'agenda', estado: 'ok', texto: `Disputa marcada para ${new Date(i.disputaEm).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' })}: avisos em T-60, T-30 (ensaio), T-15 e T-5.` }
+      : { id: 'agenda', estado: 'aviso', texto: 'Sem data/hora da disputa no item: os avisos T-60/T-30/T-15/T-5 não disparam.' });
+    linhas.push(i.regrasEdital && Object.keys(i.regrasEdital).length
+      ? { id: 'regras', estado: 'ok', texto: 'Regras do edital informadas no item.' }
+      : { id: 'regras', estado: 'aviso', texto: 'Regras do edital não informadas: o robô usa o catálogo do portal com os valores mais conservadores.' });
+    linhas.push({ id: 'ensaio', estado: 'aviso', texto: 'Ensaio T-30: rode "LicitaHub-Robo.exe ensaio" no PC da disputa e conecte em SOMBRA antes de armar.' });
+    linhas.push({ id: 'parar', estado: 'ao_conectar', texto: 'PARAR TUDO: botão no topo da tela de sessões; para os lances de todas as salas.' });
     return { armado: !linhas.some((l) => l.estado === 'falta'), linhas };
   }
 

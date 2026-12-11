@@ -557,3 +557,8 @@ Um teste externo na plataforma (sem credencial no cofre, sem lance) apontou 5 pr
 - Flag ROBO_LEASE_V2 (padrão off). Lease = robo_sessoes.atualizado_em renovado a cada 15 s; vencido após 60 s. Sem migração.
 - Sessão única entre servidores: item com sessão ativa e lease vivo em outro servidor → 409 `ja_conectado_outro` (protege a sobreposição do deploy do Render).
 - Reinício: só vira órfã a sessão com lease vencido (varredura no boot e a cada 60 s). Órfã de LANCES nunca retoma sozinha (mensagem explícita); SOMBRA pede reconexão — o robô do PC segue aberto e reconecta (segredo HMAC por usuário+item).
+
+## Robô · Etapa 7: checklist completo e avisos T-60/T-30/T-15/T-5 (11/12/2026)
+- `site/js/dominio/agenda-pregao.js` (puro): marcos T-60, T-30 (ENSAIO: `LicitaHub-Robo.exe ensaio` + SOMBRA), T-15, T-5; cada marco avisado uma vez por item (faixa no topo da tela do robô + notificação do navegador se já permitida; não pede permissão).
+- Pré-voo ganhou linhas: agenda (data da disputa), regras do edital, ensaio T-30 e PARAR TUDO. Linhas novas são 'aviso' (amarelo) e NÃO mudam o ARMADO.
+- Limitação: aviso só com a tela aberta (sem e-mail/servidor nesta etapa).

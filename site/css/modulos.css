@@ -1686,6 +1686,7 @@ li.item--termo { box-shadow: inset 3px 0 0 #facc15; border-radius: 8px; }
 .robo-prevoo__ok span { color: var(--sucesso); }
 .robo-prevoo__falta span { color: var(--perigo); }
 .robo-prevoo__ao-conectar span { color: var(--alerta); }
+.robo-agenda { margin: 0 0 12px; padding: 10px 14px; border-left: 4px solid var(--alerta); background: color-mix(in srgb, var(--alerta) 12%, transparent); border-radius: 6px; }
 
 /* Linha do tempo da disputa (Etapa 1) */
 .robo-linha-tempo { font-size: .85rem; }

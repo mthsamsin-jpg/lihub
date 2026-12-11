@@ -541,6 +541,21 @@ LH.vistas = LH.vistas || {};
         if (LH.dominio?.realinhada) raiz.querySelectorAll('#robo-itens [data-prazo-envio]').forEach((el) => { el.textContent = LH.dominio.realinhada.contagemRegressiva(el.dataset.prazoEnvio).texto; });
       }, 1000);
 
+      // Etapa 7: avisos T-60 / T-30 (ensaio) / T-15 / T-5 de cada item com data de disputa (uma vez por marco).
+      const avisadosAgenda = new Set();
+      const conferirAgenda = () => {
+        const A = LH.dominio?.agendaPregao;
+        if (!A) return;
+        for (const a of A.novosAvisos(vivo.lista(), Date.now(), avisadosAgenda)) {
+          let faixa = raiz.querySelector('[data-agenda]');
+          if (!faixa) { faixa = document.createElement('div'); faixa.className = 'robo-agenda'; faixa.dataset.agenda = ''; faixa.setAttribute('role', 'status'); faixa.setAttribute('aria-live', 'polite'); raiz.prepend(faixa); }
+          faixa.innerHTML = `<b>${esc(a.marco)}</b> ${esc(a.texto)}`;
+          try { if (typeof Notification !== 'undefined' && Notification.permission === 'granted') new Notification(`LicitaHub · ${a.marco}`, { body: a.texto }); } catch { /* sem notificação do navegador */ }
+        }
+      };
+      conferirAgenda();
+      const relogioAgenda = setInterval(conferirAgenda, 30_000);
+
       // --- Formulário (novo item, edição e edição rápida dos limites) ---
       const campo = (nome, rotulo, valor, extra = '') => `<label class="campo"><span class="campo__rotulo">${rotulo}</span>
         <input name="${nome}" inputmode="decimal" value="${valor == null ? '' : esc(String(valor).replace('.', ','))}" ${extra}></label>`;
@@ -1062,7 +1077,7 @@ LH.vistas = LH.vistas || {};
         })
         .catch((e) => { caixa.innerHTML = LH.erroHtml(e); });
 
-      return () => { deixarDeOuvir(); deixarTriagem(); clearInterval(relogio); feed?.parar(); };
+      return () => { deixarDeOuvir(); deixarTriagem(); clearInterval(relogio); clearInterval(relogioAgenda); feed?.parar(); };
     },
   };
 }());
