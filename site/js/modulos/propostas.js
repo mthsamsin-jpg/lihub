@@ -1264,7 +1264,7 @@ LH.vistas = LH.vistas || {};
           sujo = false; // o que for digitado durante o salvamento volta a marcar
           const id = await LH.repo.salvarProposta(proposta);
           atual = { ...proposta, id };
-          foto = proposta.extras.empresa.razao ? proposta.extras.empresa : null;
+          foto = proposta.extras.empresa?.razao ? proposta.extras.empresa : null; // pessoa física: sem empresa
           mostrarEmpresa();
           LH.aviso(`Proposta ${proposta.numero} salva em "Minhas propostas".`, 'sucesso');
         } catch (erro) { sujo = true; LH.aviso(erro.message, 'perigo'); }

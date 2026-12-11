@@ -203,3 +203,10 @@ test('planilha com custo e mínimo (Parte 8): "preço mínimo" não vira o valor
   const antigo = r.lerPlanilha('Item;Descrição;Qtd;Valor unitário\n1;Papel;1;2,00').itens[0];
   assert.ok(!('custo' in antigo) && !('minimo' in antigo));
 });
+
+test('pessoa física: proposta sem empresa (extras.empresa null) não quebra empresaDe nem o salvar', () => {
+  const pf = { empresaId: null, extras: { empresa: null, pessoa_fisica: true } };
+  assert.equal(r.empresaDe(pf, []).razao, '');
+  const fonte = readFileSync(new URL('../site/js/modulos/propostas.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(fonte, /extras\.empresa\.razao/, 'acesso sem ?. quebra com pessoa física');
+});
