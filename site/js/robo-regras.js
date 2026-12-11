@@ -21,19 +21,31 @@
         fonte: 'Recusa real do Compras.gov.br em 09/12/2026 12:33 UTC (auction_live_bids id 336 e 337, sessão a83bed37): '
           + '"O Lance Ofertado deve atender ao Intervalo Mínimo Entre Lances em relação ao melhor valor do item."',
         confirmada: true, confirmadaEm: '2026-12-09',
-        fonteNormativa: 'IN SEGES/ME 73/2022, art. 22 §1º (segundo artigo do Jus.com.br; texto oficial ainda não conferido)',
+        fonteNormativa: 'IN SEGES/ME 73/2022, texto oficial (gov.br/compras, versão atualizada em 14/10/2024), art. 21 §2º: o intervalo mínimo "incidirá tanto em relação aos lances intermediários quanto em relação ao lance que cobrir a melhor oferta"; art. 22 §1º: "o edital preverá intervalo mínimo de diferença de valores ou de percentuais entre os lances". O VALOR é do edital.',
       }),
       tempo_entre_lances_proprios: Object.freeze({
         valor: 20, unidade: 's',
         descricao: 'Tempo mínimo entre dois lances do MESMO licitante.',
-        fonte: 'IN SEGES/MP 3/2011 (REVOGADA). Sem confirmação na regra atual nem recusa real registrada.',
+        fonte: 'A IN SEGES/ME 73/2022, texto oficial (gov.br/compras, versão atualizada em 14/10/2024) NÃO prevê intervalo de tempo entre lances (o único prazo em segundos é excluir o último lance em até 15 s, art. 21 §3º). Os 20 s vêm da IN SEGES/MP 3/2011, REVOGADA. Mantido só como valor conservador.',
         confirmada: false, confirmadaEm: null,
       }),
       modo_disputa: Object.freeze({
         valor: 'aberto', unidade: 'modo',
         descricao: 'Modo de disputa (aberto, aberto-fechado, fechado-aberto). Depende do edital.',
-        fonte: 'Não confirmada: varia por edital. Conservador: tratar como aberto com prorrogação.',
+        fonte: 'O modo é do edital (não confirmado por pregão). Modos na IN SEGES/ME 73/2022, texto oficial (gov.br/compras, versão atualizada em 14/10/2024), art. 22: I aberto, II aberto e fechado, III fechado e aberto. Conservador: tratar como aberto com prorrogação.',
         confirmada: false, confirmadaEm: null,
+      }),
+      prorrogacao_modo_aberto: Object.freeze({
+        valor: 120, unidade: 's',
+        descricao: 'Modo aberto: etapa de 10 min; lance nos últimos 2 min prorroga por 2 min, sucessivamente (inclusive lances intermediários).',
+        fonte: 'IN SEGES/ME 73/2022, texto oficial (gov.br/compras, versão atualizada em 14/10/2024), art. 23 caput ("a etapa de envio de lances durará dez minutos") e §1º (prorrogação "será de dois minutos e ocorrerá sucessivamente").',
+        confirmada: true, confirmadaEm: '2026-12-11',
+      }),
+      etapas_modo_aberto_fechado: Object.freeze({
+        valor: '15 min + até 10 min aleatório + lance fechado em até 5 min', unidade: 'texto',
+        descricao: 'Modo aberto e fechado: sem prorrogação; encerramento aleatório e lance final sigiloso.',
+        fonte: 'IN SEGES/ME 73/2022, texto oficial (gov.br/compras, versão atualizada em 14/10/2024), art. 24 caput ("terá duração de quinze minutos"), §1º ("período de até dez minutos, aleatoriamente determinado") e §2º ("em até cinco minutos").',
+        confirmada: true, confirmadaEm: '2026-12-11',
       }),
     }),
     bll: Object.freeze({
@@ -52,7 +64,7 @@
       }),
     }),
   });
-  const CHAVES_REGRA = Object.freeze(['intervalo_minimo_valor', 'tempo_entre_lances_proprios', 'modo_disputa']);
+  const CHAVES_REGRA = Object.freeze(['intervalo_minimo_valor', 'tempo_entre_lances_proprios', 'modo_disputa', 'prorrogacao_modo_aberto', 'etapas_modo_aberto_fechado']);
 
   /**
    * Regras valendo para um item: catálogo do portal + sobrescritas do edital (regras_edital).

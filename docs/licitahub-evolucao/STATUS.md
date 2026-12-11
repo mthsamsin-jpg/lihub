@@ -530,3 +530,9 @@ Um teste externo na plataforma (sem credencial no cofre, sem lance) apontou 5 pr
 - PENDENTE (aguarda OK): migração `supabase/atualizar-robo-regras-edital.sql` (coluna regras_edital jsonb, aditiva) + rollback. Até aplicar, salvar uma regra do edital na tela dá erro de coluna.
 - Rollback: flags desligadas (padrão) ou `git revert`.
 - Testes: 473/473.
+
+## Robô · Etapa 3, fechamento (11/12/2026)
+- Migração `robo_itens_regras_edital` APLICADA em produção (07:2x UTC, 0 sessões, 0 pregões em 2 h). Backup antes: `projeto/backups-supabase/robo_itens-2026-12-11-antes-regras-edital.json` (3 itens, fora do Git). Conferido: coluna jsonb nula, constraint `robo_itens_regras_edital_objeto`; salvar COM regra, SEM regra e lista inválida testados num bloco desfeito (nenhum dado mudou). Rollback: `atualizar-robo-regras-edital-rollback.sql`.
+- Tela: coluna ausente em algum ambiente vira aviso amigável; apagar regras sem a coluna salva o resto do item.
+- Catálogo com fonte OFICIAL (IN SEGES/ME 73/2022, texto do gov.br): intervalo mínimo de valor (art. 21 §2º e art. 22 §1º; valor do edital, vale para lances intermediários e para cobrir a melhor oferta); NÃO há intervalo de tempo entre lances na IN (20 s segue confirmada=false, só conservador); modo aberto 10 min + prorrogação de 2 min (art. 23); aberto e fechado 15 min + até 10 min aleatório + lance fechado em até 5 min (art. 24). O Manual do Pregão Eletrônico (PDF) ainda não foi lido. Nenhum comportamento mudou.
+- `supabase/atualizar-robo-pos-disputa.sql` continua fora do Git, como decidido antes (tabela robo_pos_disputa NÃO existe no banco; nada aplicado).

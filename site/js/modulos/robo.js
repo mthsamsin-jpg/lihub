@@ -545,7 +545,7 @@ LH.vistas = LH.vistas || {};
       const campo = (nome, rotulo, valor, extra = '') => `<label class="campo"><span class="campo__rotulo">${rotulo}</span>
         <input name="${nome}" inputmode="decimal" value="${valor == null ? '' : esc(String(valor).replace('.', ','))}" ${extra}></label>`;
       // Etapa 3: regras do PORTAL (catálogo + sobrescrita do edital com fonte). Separadas da política interna.
-      const ROTULO_REGRA = { intervalo_minimo_valor: 'Intervalo mínimo em relação ao melhor valor', tempo_entre_lances_proprios: 'Tempo entre lances do mesmo licitante', modo_disputa: 'Modo de disputa' };
+      const ROTULO_REGRA = { intervalo_minimo_valor: 'Intervalo mínimo em relação ao melhor valor', tempo_entre_lances_proprios: 'Tempo entre lances do mesmo licitante', modo_disputa: 'Modo de disputa', prorrogacao_modo_aberto: 'Prorrogação no modo aberto', etapas_modo_aberto_fechado: 'Etapas do modo aberto e fechado' };
       const regrasPortalHtml = (portal, regrasEdital) => {
         const R = LH.robo?.regras;
         if (!R) return '';

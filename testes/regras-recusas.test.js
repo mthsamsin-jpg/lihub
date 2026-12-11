@@ -27,6 +27,10 @@ test('catálogo: toda regra tem valor, unidade, fonte, confirmada e data', () =>
   assert.match(iv.fonte, /336 e 337/);
   assert.equal(PORTAIS_CATALOGO.comprasnet.tempo_entre_lances_proprios.confirmada, false);
   assert.equal(PORTAIS_CATALOGO.comprasnet.tempo_entre_lances_proprios.valor, 20);
+  // Texto oficial da IN 73/2022: não há intervalo de TEMPO entre lances; prorrogação de 2 min no aberto.
+  assert.match(PORTAIS_CATALOGO.comprasnet.tempo_entre_lances_proprios.fonte, /NÃO prevê intervalo de tempo/);
+  assert.equal(PORTAIS_CATALOGO.comprasnet.prorrogacao_modo_aberto.valor, 120);
+  assert.match(iv.fonteNormativa, /art\. 21 §2º/);
   for (const k of Object.keys(PORTAIS_CATALOGO.bll)) assert.equal(PORTAIS_CATALOGO.bll[k].confirmada, false, `bll.${k}`);
 });
 

@@ -2703,3 +2703,18 @@ alter table public.robo_itens add column if not exists link_processo text check 
 alter table public.robo_itens add column if not exists disputa_em timestamptz;
 alter table public.robo_itens add column if not exists piso_confirmado boolean not null default false;
 comment on column public.robo_itens.piso_confirmado is 'O usuário confirmou o piso (menor valor aceito). Sem isso o robô não dá lances.';
+
+-- Etapa 3 do robô (espelho de atualizar-robo-regras-edital.sql, aplicada em 11/12/2026).
+-- Formato: { "tempo_entre_lances_proprios": { "valor": 3, "fonte": "Edital, item 7.5" }, ... }
+alter table public.robo_itens add column if not exists regras_edital jsonb;
+
+do $$ begin
+  if not exists (select 1 from pg_constraint where conname = 'robo_itens_regras_edital_objeto') then
+    alter table public.robo_itens add constraint robo_itens_regras_edital_objeto
+      check (regras_edital is null or jsonb_typeof(regras_edital) = 'object');
+  end if;
+end $$;
+
+comment on column public.robo_itens.regras_edital is
+  'Regras do edital por item (sobrescrevem o catálogo do portal só com "fonte"). Política interna fica em intervalo_seg.';
+

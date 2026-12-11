@@ -81,6 +81,7 @@ window.LH = window.LH || {};
   /** Erro do banco em português (sem detalhes técnicos para o usuário). */
   // Regras (CHECK) do banco com mensagem útil para quem usa.
   const REGRAS = {
+    robo_itens_regras_edital_objeto: 'As regras do edital estão em formato inválido. Preencha de novo os campos "Edital".',
     robo_itens_max_price_check: 'O preço teto precisa ser maior que zero.',
     robo_itens_min_floor_price_check: 'O preço mínimo (piso) precisa ser maior que zero.',
     robo_itens_piso_teto: 'O piso não pode ser maior que o preço teto.',
@@ -98,6 +99,10 @@ window.LH = window.LH || {};
       const regra = Object.keys(REGRAS).find((r) => msg.includes(`"${r}"`));
       if (regra) return new Error(REGRAS[regra]);
       return new Error(`${contexto}: algum valor está fora do permitido. Confira os campos.`);
+    }
+    // Coluna nova ainda não criada neste ambiente (ex.: regras_edital antes da migração).
+    if ((error?.code === 'PGRST204' || error?.code === '42703') && /regras_edital/.test(msg)) {
+      return new Error('As regras do edital ainda não estão disponíveis neste ambiente (falta atualizar o banco). Apague os campos "Edital" e salve de novo: o resto do item funciona normalmente.');
     }
     if (error?.code === '23505') return new Error('Esse registro já existe.');
     if (error?.code === '42501') return new Error('Você não tem permissão para fazer isso nesta organização.');
@@ -822,7 +827,13 @@ window.LH = window.LH || {};
       const { data, error } = await (item.id
         ? db().from('robo_itens').update(linha).eq('id', item.id).select('*').single()
         : db().from('robo_itens').insert({ ...linha, organizacao_id: ctx().organizacao.id }).select('*').single());
-      if (error) throw erroBanco(error, 'Não consegui salvar o item');
+      if (error) {
+        // Sem a coluna regras_edital e sem regra a gravar (só apagando): salva o resto do item.
+        if ((error.code === 'PGRST204' || error.code === '42703') && /regras_edital/.test(String(error.message)) && linha.regras_edital == null && 'regras_edital' in linha) {
+          return this.salvarRoboItem({ ...item, regrasEdital: undefined });
+        }
+        throw erroBanco(error, 'Não consegui salvar o item');
+      }
       return roboParaTela(data);
     },
     async roboEstado(id, { status, nossoLance, melhorLance, fase }) {

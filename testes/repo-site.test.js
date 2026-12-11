@@ -42,3 +42,10 @@ test('erroBanco: regra do robô vira mensagem útil e o detalhe vai para o conso
   assert.equal(erroBanco({ code: '42501', message: 'rls' }).message, 'Você não tem permissão para fazer isso nesta organização.');
   assert.match(erroBanco({ code: 'XX000', message: 'boom' }, 'Não consegui salvar o item').message, /Tente de novo em instantes/);
 });
+
+test('regras_edital: coluna ausente vira aviso amigável (não quebra a tela)', () => {
+  const { erroBanco } = carregar();
+  const e = erroBanco({ code: 'PGRST204', message: "Could not find the 'regras_edital' column of 'robo_itens' in the schema cache" }, 'Não consegui salvar o item');
+  assert.match(e.message, /regras do edital ainda não estão disponíveis/);
+  assert.match(erroBanco({ code: '23514', message: 'violates check constraint "robo_itens_regras_edital_objeto"' }).message, /formato inválido/);
+});
