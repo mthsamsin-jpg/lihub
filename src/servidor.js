@@ -134,6 +134,8 @@ if (gerenciadorReal) {
   gerenciadorReal.reconciliarAoIniciar()
     .then((n) => { if (n) log.aviso(`Robô: ${n} sessão(ões) interrompida(s) por reinício foram reconciliadas.`); })
     .catch((e) => log.erro(`Robô (reconciliar no boot): ${e.message}`));
+  // Flags do robô no boot (só 0/1 e nomes; nenhum segredo): confere o que está ligado após cada deploy.
+  log.info(`Robô flags: ${['ROBO_LEITURA_V2', 'ROBO_EXECUTOR_V2', 'ROBO_LEASE_V2', 'ROBO_MOTOR_V2', 'ROBO_RETENTATIVA_V2', 'ROBO_COMPARAR_MOTORES'].map((k) => `${k}=${process.env[k] === '1' ? '1' : '0'}`).join(' ')}`);
   // Etapa 6 (ROBO_LEASE_V2=1): renova o lease das sessões deste servidor e varre órfãs de lease vencido
   // (sessões de um servidor que morreu). Sem a flag, os timers não fazem nada.
   setInterval(() => { gerenciadorReal.renovarLeases().catch(() => {}); }, 15_000).unref?.();
