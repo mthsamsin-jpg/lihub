@@ -512,7 +512,7 @@ Um teste externo na plataforma (sem credencial no cofre, sem lance) apontou 5 pr
 - `site/js/robo-motor-v2.js` (+ `src/robo/motor-v2.js`): `decidirV2` puro (só decide em DECIDINDO, com confiança 'alta', sem comando em voo; SOMBRA devolve 'daria'), `TRANSICOES`/`transicionar` (não prevista -> PAUSADO_SEGURANCA + alerta; pausa manual/segurança/ação humana só saem por ação do operador), `simular` (redutor puro para testes).
 - Flag: `ROBO_MOTOR_V2=1` (servidor) / `LH.config.motorV2` (navegador). **Padrão: desligada** — decide o motor antigo. Em SOMBRA os dois rodam juntos e a divergência vai para `robo_eventos` (decisao='divergencia_motor'); kill switch `ROBO_COMPARAR_MOTORES=0`.
 - Equivalência (`testes/motor-v2-equivalencia.test.js`): cenários atuais + 20.000 praças (seed 20261211). Diferenças, todas justificadas: C2 (valor lido não numérico), fase nula, intervalo mínimo no piso (antigo cobria 90,01 com 90,00 com decremento 0,05), teto na fuga LC 123 (antigo podia dar lance acima do teto se o nosso lance já estava acima — achado pelo fast-check, virou teste fixo).
-- Replay de 09/12: não há gravação no repositório ainda (Etapa 9).
+- Replay de 09/12: feito na Etapa 9 (testes/replay-0912.test.js).
 - Não mexido: leitura, executor, lease. fast-check ^4.11 só em devDependencies.
 - Rollback: deixar a flag desligada (padrão) ou `git revert`.
 - Testes: 460/460.
@@ -567,3 +567,8 @@ Um teste externo na plataforma (sem credencial no cofre, sem lance) apontou 5 pr
 - PARAR TUDO agora trava TODAS as sessões ao mesmo tempo (antes: uma por vez, esperando o banco de cada). Medido em teste: 30 sessões com banco de 300 ms → < 1 s no total, todas travadas em < 50 ms; falha de uma não segura as outras; comando na fila é cancelado e não chega ao PC.
 - Modos inalterados: SOMBRA (monitorar, nunca cria comando — ensaio), ASSISTIDO (lances + confirmar cada lance, só lanceManual), AUTOMÁTICO (motor; bloqueado no Compras.gov enquanto a fase aberta é PENDENTE_CAPTURA; fase fechada nunca automática).
 - Limite conhecido: comando JÁ entregue ao PC (janela de milissegundos até o clique) não é recolhido; o PC recusa se vencido (8 s) ou com token antigo.
+
+## Robô · Etapa 9 (essencial): replay de 09/12 e quedas (11/12/2026)
+- `testes/replay-0912.test.js`, com as flags novas LIGADAS, reproduz 09/12 (auction_live_bids 313–346, só fases/valores): fase aberta só com o nosso valor → não repete "ninguém deu lance" e não dá lance; prorrogação com melhor 15,95 → comando ≤ 15,90 (cobre com o intervalo), com token e dupla leitura; encerrado para.
+- Queda da ponte: silêncio → aviso de queda/watchdog e 0 comandos. Queda do servidor: no PC, comando de servidor antigo (token menor) e comando atrasado (> 8 s) são recusados.
+- Adiado (combinado): caos extra e relatório pós-pregão.
