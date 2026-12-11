@@ -105,3 +105,22 @@ export function criarLimitadorManual(porMin = LIMITE_MANUAL_POR_MIN) {
     },
   };
 }
+
+/**
+ * Alerta de tela/telemetria quando a fase muda (V3). null = sem alerta.
+ * [PENDENTE] "apto SIM/NÃO" e o prazo da fechada: falta seletor real (só há captura de tela).
+ */
+export function alertaDeFase(anterior, atual, { piso = null, melhor = null } = {}) {
+  if (!atual || atual === anterior) return null;
+  if (atual === 'aberta_aleatorio') return '⏳ Etapa aberta em tempo ALEATÓRIO: pode encerrar a qualquer momento (até 10 min). Lance com confirmação continua valendo.';
+  if (atual === 'fechada') {
+    const lim = melhor != null ? ` Melhor da etapa aberta: R$ ${reais(melhor)} (quem está até 10% acima pode dar o lance final).` : '';
+    return `🔒 Etapa FECHADA: 1 lance único e sigiloso, entre o piso${piso != null ? ` (R$ ${reais(piso)})` : ''} e o teto.${lim} O robô não dá lance automático aqui.`;
+  }
+  if (atual === 'encerrada') return '🏁 Disputa encerrada. Nenhum lance a partir de agora.';
+  if (atual === 'desconhecida') return '⚠ Fase da sala não reconhecida: o robô fica em DESCONHECIDO (nenhum lance) até reconhecer.';
+  return null;
+}
+
+/** ✔ texto do portal confirmando o lance da fechada. */
+export const lanceUnicoRegistrado = (texto) => /lance\s+[uú]nico\s+registrado/i.test(String(texto || ''));

@@ -11,7 +11,7 @@ import { ErroAdaptador, PortalAdapter } from './base.js';
 import { criarDiferenciador } from './playwright.js';
 import { LINK_DOWNLOAD, VERSAO_MINIMA_LANCES, VERSAO_MINIMA_DUPLA_LEITURA, versaoAtende } from '../robo-local-protocolo.js';
 import { validarObservacao, criarWatchdog, WATCHDOG_MS, FASES_ATIVAS, CADEIA_SELETORES } from '../leitura-confiavel.js';
-import { validarLanceManual, manualV3Servidor, normalizarFase, VALIDADE_MANUAL_MS } from '../lance-regras.js';
+import { validarLanceManual, manualV3Servidor, normalizarFase, VALIDADE_MANUAL_MS, alertaDeFase, lanceUnicoRegistrado } from '../lance-regras.js';
 
 const FASES = ['aberta', 'prorrogacao', 'desempate', 'negociacao', 'habilitacao', 'encerrada'];
 // ROBO_LANCE_MANUAL_V3: o robô do PC também manda estas (83/2026: "fechada" derrubava a leitura).
@@ -120,6 +120,14 @@ export class PonteLocalAdapter extends PortalAdapter {
     // V3: aleatório segue como fase aberta para o motor (o texto fica em faseTexto); aguardando e
     // desconhecida não são fase de lance (null -> pelo texto, DESCONHECIDO se houver lances).
     if (manualV3Servidor()) {
+      const fn = normalizarFase(resto.fase, resto.faseTexto);
+      const outros = resto.lances.filter((l) => !l.nosso).map((l) => l.valor);
+      const alerta = alertaDeFase(this.faseV3, fn, { piso: this.limites?.piso, melhor: outros.length ? Math.min(...outros) : null });
+      if (fn !== this.faseV3) { this.faseV3 = fn; if (alerta) this.avisoPendente = alerta; }
+      if (!this.lanceFechadoDado && fn === 'fechada' && lanceUnicoRegistrado(`${resto.textoBruto || ''} ${resto.aviso || aviso || ''}`)) {
+        this.lanceFechadoDado = true;
+        this.avisoPendente = '✔ LANCE ÚNICO REGISTRADO na etapa fechada.';
+      }
       if (resto.fase === 'aberta_aleatorio') resto.fase = 'aberta';
       else if (resto.fase === 'aguardando' || resto.fase === 'desconhecida') resto.fase = null;
     }

@@ -1,0 +1,34 @@
+{
+  "_origem": "Pregão SRP 83/2026 (Compras.gov.br), item 1, 11/12/2026. Sanitizado: sem nome, CPF ou CNPJ. [FATO] textos/valores vistos na sala e na telemetria robo_eventos.",
+  "limites": { "piso": 3100, "teto": 3500, "intervalo": 0.01 },
+  "textos": {
+    "abas": ["Aguardando disputa", "Em disputa (1)", "Encerrados"],
+    "intervalo": "Intervalo mínimo entre lances: R$ 0,0100",
+    "fases": {
+      "Etapa aberta": "aberta",
+      "Etapa aberta (aleatório)": "aberta_aleatorio",
+      "Etapa fechada": "fechada",
+      "Disputa Encerrada": "encerrada",
+      "Aguardando disputa": "aguardando"
+    },
+    "fechada": {
+      "melhorRotulo": "Melhor valor da etapa aberta (unitário)",
+      "meuRotulo": "Meu valor (unitário)",
+      "lanceUnico": "LANCE ÚNICO REGISTRADO",
+      "botao": "Enviar lance único"
+    },
+    "textoBruto": "melhor=\"R$ 3.099,9900\" nosso=\"R$ 3.500,0000\""
+  },
+  "linhaDoTempo": [
+    { "hora": "10:01:08", "fase": "aberta", "faseTexto": "Etapa aberta", "melhor": 3099.99, "nosso": 3500 },
+    { "hora": "10:07:00", "acao": "lance", "valor": 3400, "esperado": { "ok": true, "classe": "intermediario" }, "portal": "ACEITO", "ms": 15600 },
+    { "hora": "10:07:30", "fase": "aberta", "faseTexto": "Etapa aberta", "melhor": 3099.99, "nosso": 3400 },
+    { "hora": "10:08:00", "evento": "toast de sucesso cobriu o botão de mensagens; robô saiu da sala ~60 s" },
+    { "hora": "10:15:17", "fase": "aberta", "faseTexto": "Etapa aberta", "melhor": 3099.86, "nosso": 3400 },
+    { "hora": "10:17:00", "fase": "aberta_aleatorio", "faseTexto": "Etapa aberta (aleatório)", "melhor": 3092.57, "nosso": 3400 },
+    { "hora": "10:18:00", "fase": "fechada", "faseTexto": "Etapa fechada", "melhor": 3091.30, "nosso": 3400, "apto": true },
+    { "hora": "10:19:00", "acao": "lance", "valor": 3100, "esperado": { "ok": true, "classe": "fechado" }, "portal": "ACEITO", "ms": 15400 },
+    { "hora": "10:19:30", "acao": "lance", "valor": 3100, "esperado": { "ok": false }, "nota": "2º lance fechado: deve ser bloqueado" },
+    { "hora": "10:2x", "fase": "encerrada", "faseTexto": "Disputa Encerrada", "melhor": 2669.99, "nosso": 3100 }
+  ]
+}
