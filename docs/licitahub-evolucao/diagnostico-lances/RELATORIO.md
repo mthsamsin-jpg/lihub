@@ -92,3 +92,27 @@ Mínimo proposto por tentativa (`robo_tentativas` ou evento `decisao` com JSON):
 
 ## Arquivos desta etapa
 Só este relatório. Nenhum log temporário ou arquivo de teste foi criado.
+
+## Correções pós-83/2026
+**Resultado do pregão** [FATO]: Disputa encerrada. Melhor valor R$ 2.669,99; o nosso, R$ 3.100,00 (não vencemos). Os dois lances do dia (3.400 intermediário e 3.100 na fechada) foram ACEITOS, mas os dois saíram pelo script de emergência, não pela tela.
+
+| # | Problema do dia | Correção | Teste | Flag |
+|---|---|---|---|---|
+| 1 | O servidor exigia cobrir o melhor e bloqueou o intermediário (3.400) | Regra única `validarLanceManual` (servidor, PC e tela) | lance-regras, lance-manual-v3, replay-83 | ROBO_LANCE_MANUAL_V3 / LANCE_MANUAL_V3 |
+| 2 | A fase "fechada" derrubava a leitura ("Invalid option") | Esquema aceita as fases novas; fase desconhecida = DESCONHECIDO | lance-manual-v3 (B) | ROBO_LANCE_MANUAL_V3 |
+| 3 | Fase aleatório/fechada sem aviso na tela | Alertas ⏳ 🔒 🏁 ✔ | replay-83 | ROBO_LANCE_MANUAL_V3 |
+| 4 | O toast das 10:08 tirou o robô da sala por ~60 s | Espera o toast sumir e pula as mensagens; reentrada em 5–10 s | reentrada-toast | LANCE_MANUAL_V3 |
+| 5 | Lance levava ~15 s | Espera por evento; tempos por passo no log | ensaio V3 (simulador: 3,6 s → 1,0 s) | LANCE_MANUAL_V3 |
+| 6 | A tela só propunha cobrir o melhor | Valor editável, cobre/intermediário, 2ª confirmação na fechada | cópia idêntica testada | ROBO_LANCE_MANUAL_V3 |
+| 7 | Emergência era um script avulso | `exe emergencia …` com a mesma regra e log | lance-manual-v3 (E) | — |
+| 8 | Proponente PF/empresa trocado ao salvar | Confirmação explícita | propostas-regras | — |
+| 9 | Modelo cortado em 50 caracteres | Pendência na conferência | propostas-regras | — |
+| 10 | Chave copiada/colada (vazou 2x) | Código de 2 min, 1 uso | pareamento | ROBO_PAREAMENTO |
+| 11 | Extensão antiga mostrava "desatualizado" | Aviso para remover | — | ROBO_PAREAMENTO |
+
+Os tempos são [INFERÊNCIA]. Os ~15 s do dia somavam três partes:
+- a fila atrás da leitura de mensagens;
+- a espera fixa de 3 s pela janela de confirmação;
+- a releitura a cada 500 ms.
+
+O simulador mede só a parte do PC, com o portal simulado em 400 ms. A latência real do portal só se mede ao vivo.

@@ -590,3 +590,27 @@ Um teste externo na plataforma (sem credencial no cofre, sem lance) apontou 5 pr
 - Feito: Auto-Deploy → **no**; env (uma por vez) ROBO_LEITURA_V2=1, ROBO_EXECUTOR_V2=1, ROBO_LEASE_V2=1 (lista de nomes: 38 → 41, só as 3 novas); Manual Deploy dep-dcdrt7dg1s2s73f7m5q0 (commit 3a32a8f) **live**. Log do boot: `Robô flags: ROBO_LEITURA_V2=1 ROBO_EXECUTOR_V2=1 ROBO_LEASE_V2=1 ROBO_MOTOR_V2=0 ROBO_RETENTATIVA_V2=0 ROBO_COMPARAR_MOTORES=0`.
 - Publicar daqui em diante: `node --env-file-if-exists=.env scripts/deploy-seguro.js --push` + Manual Deploy (push não publica mais sozinho).
 - **Reverter:** pôr 0 (ou remover) nas 3 variáveis (`PUT /services/srv-dbtiqnd9fdbs73bcldl0/env-vars/<NOME>` com `{"value":"0"}` ou painel → Environment) e Manual Deploy do commit 4060c8c (`POST /services/…/deploys` com `{"commitId":"4060c8c…"}`, ou painel → Manual Deploy → Deploy a specific commit). Auto-Deploy fica em No.
+
+## Correções pós-83/2026 (11/12/2026, tarde) — robô de lance manual V3
+Princípio: o lance MANUAL é decisão da pessoa; o robô só confere a segurança (piso, teto, sala e item certos, regra do portal). O AUTOMÁTICO continua conservador e desligado. Na dúvida, não envia.
+- Commits locais (sem push): 9bc975a (A/B), 8d58a96 (B fixtures/alertas), 95ab483 (C), d2a5542 (D/H), 677165b (E), 3dc7286 (F), [G], 9e9c935 (exe 1.6.0). Testes: 528 → 564, 0 vermelhos.
+- **Flags novas (todas desligadas por padrão):**
+  - Servidor `ROBO_LANCE_MANUAL_V3=1`: regra única `worker/lance-regras.js` (`validarLanceManual`) no lance manual. Intermediário vale; na fechada só 1 lance; 20 lances manuais/min; comando manual vale 15 s. A leitura com fase `fechada`/`aberta_aleatorio`/desconhecida não é mais recusada: fase desconhecida = DESCONHECIDO. Alertas ⏳ 🔒 🏁 ✔. A tela abre "Lance com confirmação" com valor editável e mostra se o valor cobre o melhor ou é intermediário.
+  - Servidor `ROBO_PAREAMENTO=1`: código de 6 caracteres na tela (vale 2 min, 1 uso) que o robô troca pela chave. Também avisa da extensão antiga do Chrome.
+  - PC `LANCE_MANUAL_V3=1` (variável no PC, não no Render): mesma regra com dupla leitura no PC. Também espera o toast sumir (não sai da sala), reentrada em 5–10 s (máx. 10/min; antes 60 s), espera por evento no lugar dos 3 s fixos e tempos de cada passo no log.
+- **Sem flag:**
+  - proposta: trocar o proponente salvo (empresa ↔ CPF) pede confirmação;
+  - aviso de modelo com mais de 50 caracteres no Compras.gov.br;
+  - comando `LicitaHub-Robo.exe emergencia <compra> <item> <valor> <piso> <teto> [--seco]` (pede "SIM").
+- **exe 1.6.0** (local, NÃO publicado): `site/downloads/LicitaHub-Robo-1.6.0.exe` sha256 26281a1b32900b08…; `ensaio` APROVADO: SOMBRA + LANCES + V3 8/8, 0 lances reais, Chrome sem rede.
+- **Reverter:**
+  - servidor: remover (ou pôr 0) `ROBO_LANCE_MANUAL_V3` e `ROBO_PAREAMENTO` e fazer Manual Deploy de 779703d;
+  - PC: abrir sem `LANCE_MANUAL_V3` (volta ao comportamento 1.5.x), ou usar o exe 1.5.1 (`LicitaHub-Robo-1.5.1.exe`).
+  - Nenhuma migração de banco.
+- **PENDENTE:**
+  - seletor real de "apto SIM/NÃO" e do prazo da fechada (só existe captura de tela);
+  - texto "LANCE ÚNICO REGISTRADO": em qual elemento ele aparece;
+  - conferência do CPF/CNPJ logado (sem seletor confiável);
+  - PDF da proposta sem o diálogo de impressão (precisa de uma biblioteca de PDF no navegador; não foi feito);
+  - T-2 min "a cada 5 s" (o piso de 5 s vale sempre; o horário do pregão ainda não chega ao loop);
+  - canal push (websocket/SSE). O comando já chega por long-poll; o ganho medido veio do PC.
