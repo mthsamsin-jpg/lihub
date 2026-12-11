@@ -593,7 +593,7 @@ Um teste externo na plataforma (sem credencial no cofre, sem lance) apontou 5 pr
 
 ## Correções pós-83/2026 (11/12/2026, tarde) — robô de lance manual V3
 Princípio: o lance MANUAL é decisão da pessoa; o robô só confere a segurança (piso, teto, sala e item certos, regra do portal). O AUTOMÁTICO continua conservador e desligado. Na dúvida, não envia.
-- Commits locais (sem push): 9bc975a (A/B), 8d58a96 (B fixtures/alertas), 95ab483 (C), d2a5542 (D/H), 677165b (E), 3dc7286 (F), [G], 9e9c935 (exe 1.6.0). Testes: 528 → 564, 0 vermelhos.
+- Commits locais (sem push): 9bc975a (A/B), 8d58a96 (B fixtures/alertas), 95ab483 (C), d2a5542 (D/H), 677165b (E), 3dc7286 (F), 43dd9bf (G), 9e9c935 (exe 1.6.0). Testes: 528 → 564, 0 vermelhos.
 - **Flags novas (todas desligadas por padrão):**
   - Servidor `ROBO_LANCE_MANUAL_V3=1`: regra única `worker/lance-regras.js` (`validarLanceManual`) no lance manual. Intermediário vale; na fechada só 1 lance; 20 lances manuais/min; comando manual vale 15 s. A leitura com fase `fechada`/`aberta_aleatorio`/desconhecida não é mais recusada: fase desconhecida = DESCONHECIDO. Alertas ⏳ 🔒 🏁 ✔. A tela abre "Lance com confirmação" com valor editável e mostra se o valor cobre o melhor ou é intermediário.
   - Servidor `ROBO_PAREAMENTO=1`: código de 6 caracteres na tela (vale 2 min, 1 uso) que o robô troca pela chave. Também avisa da extensão antiga do Chrome.
