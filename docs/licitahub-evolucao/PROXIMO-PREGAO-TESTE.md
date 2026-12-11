@@ -52,7 +52,11 @@ Se algo não bater com a sala do portal, **não confirme**. Use o lance pelo pr�
 
 ## f) Desligar tudo e voltar ao 1.5.1
 1. Feche a janela do robô 1.6.1.
-2. Abra o `LicitaHub-Robo-1.5.1.exe` (está em `site\downloads` no seu PC) sem nenhum `set`.
+2. Volte ao robô **1.5.1** (reserva), aberto sem nenhum `set`:
+   - no seu PC: `site\downloads\LicitaHub-Robo-1.5.1.exe`;
+   - ou baixe a reserva: https://lstyjthunravkwdszbwi.supabase.co/storage/v1/object/public/downloads/LicitaHub-Robo-1.5.1.zip
+     (sha256 do zip `93b95713f180efe4…`, do exe `72347ef0b93434bf…`). Extraia, abra o `LicitaHub-Robo.exe` e confira que a 1ª linha diz `versão 1.5.1`.
+   - O servidor continua aceitando o 1.5.1 (a versão mínima não mudou). A sessão conecta igual; cole a chave ou digite o código.
 3. Render: volte as 4 variáveis para `0` (uma por vez) e faça Manual Deploy.
 4. Emergência (1 lance): `LicitaHub-Robo.exe emergencia <compra> <item> <valor> <piso> <teto>`. Use `--seco` antes, para só conferir. Ele pede "SIM" antes de clicar.
 
