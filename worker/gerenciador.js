@@ -277,7 +277,7 @@ export function criarGerenciador({
       // Chave do robô local: só vale para ESTA sessão, só envia leituras e morre com ela.
       const segredo = local ? segredoDe(usuario?.id, linhaItem.id) : null;
       const chaveLocal = local ? `${sessao.id}.${segredo}` : null;
-      if (local) locais.set(sessao.id, { chave: chaveLocal, adaptador, segredo });
+      if (local) { adaptador.disputaEm = linhaItem.disputa_em ?? null; locais.set(sessao.id, { chave: chaveLocal, adaptador, segredo }); }
       const fim = s.encerrar.bind(s);
       s.encerrar = async (...args) => { try { await fim(...args); } finally { ativas.delete(sessao.id); locais.delete(sessao.id); pareamento.revogarSessao(sessao.id); } };
       s.iniciar(); // segue em segundo plano; o andamento chega pela tabela robo_sessoes

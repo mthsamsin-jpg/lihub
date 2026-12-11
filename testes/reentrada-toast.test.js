@@ -47,3 +47,15 @@ test('toast: sem a opção V3, comportamento antigo (erro sobe)', async () => {
   a.pagina = { ...pagina(true), keyboard: { press: async () => {} } };
   await assert.rejects(a.lerMensagens({ agora: 1 }), /coberto/);
 });
+
+test('5a: a partir de T-2 min tenta a sala a cada 5 s (máx. 10/min)', async () => {
+  const { pertoDaAbertura } = await import('../worker/lance-regras.js');
+  const t = Date.parse('2026-12-15T13:00:00Z');
+  assert.equal(pertoDaAbertura('2026-12-15T13:00:00Z', t - 121_000), false);
+  assert.equal(pertoDaAbertura('2026-12-15T13:00:00Z', t - 119_000), true);
+  assert.equal(pertoDaAbertura('2026-12-15T13:00:00Z', t + 30 * 60_000), true);
+  assert.equal(pertoDaAbertura(null, t), false);
+  assert.equal(esperaReentradaMs(4, { perto: true, recentes: [], agora: t }), 5_000);
+  const cheio = Array.from({ length: 10 }, (_, i) => t - 30_000 + i);
+  assert.ok(esperaReentradaMs(1, { perto: true, recentes: cheio, agora: t }) > 5_000);
+});

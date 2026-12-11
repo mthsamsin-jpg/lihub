@@ -137,3 +137,10 @@ export function esperaReentradaMs(tentativa, { perto = false, rand = Math.random
   const base = Math.min(10_000, 5_000 * 2 ** Math.max(0, tentativa - 1));
   return Math.round(Math.min(10_000, Math.max(5_000, base - 2_500 * rand())));
 }
+
+/** 5a: de T-2 min até 60 min depois do horário da disputa = "perto" (tenta a sala a cada 5 s). */
+export function pertoDaAbertura(disputaEm, agora = Date.now()) {
+  const t = Date.parse(disputaEm || '');
+  if (!Number.isFinite(t)) return false;
+  return agora >= t - 120_000 && agora <= t + 3_600_000;
+}
