@@ -232,6 +232,7 @@ window.LH = window.LH || {};
         intervaloMs: Math.min(i.intervaloSeg * 1000, INTERVALO_SIMULACAO_MS), nossoLance: null,
         nossoPorte: i.nossoPorte || 'demais', fugirEmpate: !!i.fugirEmpate,
         sniperMs: (i.sniperSeg || 0) * 1000, margemMinPct: i.margemMinPct ?? null,
+        motorV2: !!(LH.config && LH.config.motorV2), // flag da Etapa 2 (padrão: desligada)
         // "Monitorar" (feed) ou piso = teto: a sala simulada roda, mas o robô não dá lances.
         observar: monitorando,
         aoFase: (fase, ev) => {

@@ -121,7 +121,7 @@
    *          aoAlerta(texto), aoMensagem({ autor, texto, hora })
    */
   class Disputa {
-    constructor({ sala, piso, teto, custo = null, decremento = 0.01, reducaoTipo = 'minima', reducaoValor = null, intervaloMs = 0, nossoLance = null, nossoPorte = 'demais', fugirEmpate = false, observar = false, sniperMs = 0, margemMinPct = null, agora = () => Date.now(), esperar, ...eventos }) {
+    constructor({ sala, piso, teto, custo = null, decremento = 0.01, reducaoTipo = 'minima', reducaoValor = null, intervaloMs = 0, nossoLance = null, nossoPorte = 'demais', fugirEmpate = false, observar = false, sniperMs = 0, margemMinPct = null, agora = () => Date.now(), esperar, motorV2 = false, compararMotores = false, modo = 'automatico', ...eventos }) {
       const erros = validarLimites({ teto, custo, piso, decremento });
       if (erros.length) throw new Error(erros[0]);
       // observar: só acompanha a sala (lances, fases, chat) e nunca decide nem envia lance.
@@ -130,6 +130,11 @@
       // margemMinPct: margem de lucro mínima sobre o custo; vira um piso efetivo
       //   (o maior entre o piso e custo × (1 + margem)) que nenhum lance fura.
       Object.assign(this, { sala, piso, teto, custo, decremento, reducaoTipo, reducaoValor, intervaloMs, nossoLance, nossoPorte, fugirEmpate, observar, sniperMs: Math.max(0, Number(sniperMs) || 0), margemMinPct, agora, eventos });
+      // Etapa 2: motorV2 (flag, desligada por padrão) troca a decisão pelo motor V2;
+      // compararMotores roda os dois e avisa (aoDivergencia) quando discordam, sem mudar nada.
+      this.motorV2 = !!motorV2;
+      this.compararMotores = !!compararMotores;
+      this.modo = modo;
       this.fimEm = null;
       this.timerSniper = null;
       this.cadeia = Promise.resolve();
@@ -187,7 +192,26 @@
       return reais(Math.max(centavos(this.piso), comMargem));
     }
 
-    decisao() { return decidir({ ...this, piso: this.pisoEfetivo() }); }
+    decisao() {
+      const velho = decidir({ ...this, piso: this.pisoEfetivo() });
+      const v2 = raiz.LHRoboV2;
+      if (!v2 || (!this.motorV2 && !this.compararMotores)) return velho;
+      let novo;
+      try {
+        novo = v2.decidirV2({
+          melhorConcorrente: this.melhorConcorrente, nossoLance: this.nossoLance, piso: this.pisoEfetivo(), teto: this.teto,
+          decremento: this.decremento, fase: this.fase, nossoPorte: this.nossoPorte, melhorMeEpp: this.melhorMeEpp,
+          fugirEmpate: this.fugirEmpate, reducaoTipo: this.reducaoTipo, reducaoValor: this.reducaoValor,
+          estado: 'DECIDINDO', confianca: this.confianca ?? 'alta', modo: this.modo,
+        });
+      } catch (e) {
+        // Falha no motor novo nunca vira lance: com V2 ligado, aguarda; só comparando, segue o antigo.
+        this.eventos.aoDivergencia?.({ velho, novo: null, erro: e?.message });
+        return this.motorV2 ? { acao: 'aguardar', motivo: 'erro_motor' } : velho;
+      }
+      if (!v2.mesmaDecisao(velho, novo)) this.eventos.aoDivergencia?.({ velho, novo });
+      return this.motorV2 ? novo : velho;
+    }
 
     /** Avaliações uma por vez (laço da sala e disparo do sniper nunca correm juntos). */
     serial() {
@@ -212,6 +236,11 @@
         this.eventos.aoAlerta?.(d.motivo === 'piso'
           ? `Robô parado por segurança: cobrir o lance de ${moeda(this.melhorConcorrente)} exigiria ficar abaixo do piso de ${moeda(this.pisoEfetivo())}.`
           : 'Robô parado: confira o preço teto e o preço mínimo.');
+        return;
+      }
+      if (d.acao === 'daria') {
+        // Motor V2 em SOMBRA: só registra o lance que daria (uma vez por valor), nunca envia.
+        if (this.ultimaDaria !== d.valor) { this.ultimaDaria = d.valor; this.eventos.aoRecusa?.('SOMBRA', d.valor); }
         return;
       }
       if (d.acao !== 'lance') {

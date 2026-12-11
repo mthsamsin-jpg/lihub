@@ -24,6 +24,15 @@ import { MonitorPreditivo } from '../src/robo/analise.js';
 import { ErroAdaptador } from './adaptadores/base.js';
 import { TELEMETRIA_NULA } from './telemetria.js';
 
+// Etapa 2: motor V2 só com ROBO_MOTOR_V2=1 (padrão: desligado, decide o motor antigo).
+// Em SOMBRA, os dois motores rodam juntos e a divergência vai para a telemetria
+// (desliga com ROBO_COMPARAR_MOTORES=0). Nada disso envia lance.
+const env = (n) => globalThis.process?.env?.[n];
+export const flagsMotor = (modo) => ({
+  motorV2: env('ROBO_MOTOR_V2') === '1',
+  compararMotores: modo !== 'lances' && env('ROBO_COMPARAR_MOTORES') !== '0',
+});
+
 const BLOQUEIOS = ['trava', 'leitura_falhando', 'reconciliando', 'parado', 'somente_monitorar'];
 
 /** Ponte entre o adaptador (que empurra eventos) e o motor (que puxa com proximoEvento). */
@@ -289,6 +298,12 @@ export class SessaoReal {
       nossoLance: nossos.length ? Math.min(...nossos) : null,
       nossoPorte: item.nossoPorte || 'demais', fugirEmpate: !!item.fugirEmpate,
       sniperMs: Math.max(0, (item.sniperSeg ?? 0) * 1000), margemMinPct: item.margemMinPct ?? null,
+      ...flagsMotor(this.sessao.modo), modo: this.sessao.modo === 'lances' ? 'automatico' : 'sombra',
+      aoDivergencia: ({ velho, novo, erro }) => this.t({
+        decisao: 'divergencia_motor',
+        motivo: erro ? `motor V2 falhou: ${erro}` : `antigo=${velho.acao}${velho.valor != null ? ' ' + velho.valor : ''}/${velho.motivo ?? ''} v2=${novo.acao}${novo.valor != null ? ' ' + novo.valor : ''}/${novo.motivo ?? ''}`,
+        regra_aplicada: novo?.regra ?? null, valor_calculado: novo?.valor ?? null, valor_lido: this.disputa?.melhorConcorrente ?? null,
+      }),
       aoSniper: (ms, valor) => {
         // Avisa uma vez por espera (não a cada lance da praça).
         if (this.sniperAvisado) return;
