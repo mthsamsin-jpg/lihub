@@ -80,7 +80,7 @@ test('F03 CORRIGIDO (Etapa A): o nosso lance na LISTA é reconhecido como nosso'
   assert.equal(nosso.nosso, true);
 });
 
-test('F04 (P0): ranking com nome abreviado/mascarado não é reconhecido como nosso', () => {
+test('F04 CORRIGIDO (Etapa A): nome abreviado/mascarado vira DÚVIDA (quem: desconhecido), não concorrente', () => {
   const r = lerRankingBll([{ autor: 'EMPRESA EXEMPLO COMERCIO', valorTexto: '9,50' }, { autor: 'Licitante 2', valorTexto: '9,60' }], NOSSA);
   assert.equal(r[0].nosso, true); // só sufixo (LTDA) é ignorado...
   const r2 = lerRankingBll([{ autor: 'EMPRESA EXEMPLO COM', valorTexto: '9,50' }], NOSSA);
@@ -117,7 +117,7 @@ test('F08 (P1): sem cronômetro, o diferenciador nunca emite "tempo" (motor cego
   assert.equal(eventos.find((e) => e.tipo === 'fase').fimEm, null);
 });
 
-test('F09 (P1): logout ANTES da hora parece "sala ainda fechada" (espera calada, sem reconectar)', () => {
+test('F09 CORRIGIDO no adaptador (Etapa B): a função pura continua igual, mas lerSala detecta o login antes dela (teste "🔑 sessao_caiu")', () => {
   const r = salaAindaFechada({ lotes: [], textoPagina: 'Entrar E-mail Senha', disputaEm: new Date(Date.now() + 3_600_000).toISOString() });
   assert.equal(r.fechada, true);
   const depois = salaAindaFechada({ lotes: [], textoPagina: 'Entrar E-mail Senha', disputaEm: null });
@@ -145,7 +145,8 @@ test('F12 CORRIGIDO (12/12): a trava do AUTOMÁTICO bloqueia a BLL (cadeia PENDE
   assert.equal(automaticoLiberado('comprasnet').ok, false);
 });
 
-test('F13 (P2): a BLL não usa o parser estrito lerValorBR (o "1.234" ambíguo seria recusado lá)', async () => {
+test('F13 CORRIGIDO (Etapa A): a BLL usa lerMoedaBll ("1.234" = 1.234,00 na sala); lerReais/lerValorBR ficam no legado', async () => {
+  assert.equal(lerMoedaBll('1.234'), 123400);
   const { lerValorBR } = await import('../worker/leitura-confiavel.js');
   assert.equal(lerValorBR('1.234').ok, false);
   assert.equal(lerReais('1.234'), 1.23);

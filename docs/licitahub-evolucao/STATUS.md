@@ -672,3 +672,10 @@ Rollback:
 - BllAdapter: sem F5 durante lance (F10), uma ação por vez (fila), intervalo obrigatório e ≥ intervalo abaixo do nosso último,
   "encerrada" só na 2ª leitura, 🔑 sessão caiu = aviso sem relogin, ⚠ fase desconhecida = aviso, batimento ≤ 5 s → robo_sessoes.atualizado_em.
 - Rollback: git revert do commit desta etapa.
+
+## BLL — Etapa E: simulador e ensaio (12/12/2026)
+- testes/apoio/simulador-bll.js: sala BLL HIPOTÉTICA (lotes, modal, Efetuar, captcha, aviso/toast, recusa, logout, fases, 4 casas, nome mascarado/abreviado, concorrentes).
+- testes/bll-ensaio.test.js: 1º manual aprende o apelido; automático sem apelido não lança; automático x 2 concorrentes até o piso
+  (nunca abaixo do piso, nunca cobre a si mesmo, nenhum lance repetido, termina em 1º); captcha = ❓ sem 2º clique; fechada pede confirmação.
+- worker/bll-lance.js: decidirAutomaticoBll (estratégia conservadora: piso, teto, decremento ≥ intervalo, só cobre quando perde o 1º, fechada = sua confirmação).
+- Achados: F01–F07, F10, F12, F13, C1, C3, C6–C8 CORRIGIDOS; F04/F09/C4 parcial; F08 (cronômetro) e C5 (textos aguardando) PENDENTE de captura; C2 (robô do PC) = Etapa C.

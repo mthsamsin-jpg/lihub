@@ -73,13 +73,14 @@ export function quemE(lance, { razao = '', cnpj = '', ultimoEnviado = null, apel
 
 /** O que fazer diante do melhor lance? 'cobrir' | 'esperar' (é nosso) | 'desconhecido' (não lança). */
 export function decidirCobertura({ melhor, ctx }) {
-  const q = quemE(melhor, ctx);
+  // já classificado na leitura (quem) vale; senão, classifica agora
+  const q = ['nosso', 'outro', 'desconhecido'].includes(melhor?.quem) ? melhor.quem : quemE(melhor, ctx);
   if (q === 'nosso') return { acao: 'esperar', motivo: 'O melhor lance já é nosso: não cobrimos a nós mesmos.' };
   if (q === 'outro') return { acao: 'cobrir' };
   return { acao: 'desconhecido', motivo: 'Não dá para saber se o melhor lance é nosso. Nenhum lance enviado.' };
 }
 
-const assinatura = (l) => `${l.unidades}|${norm(l.autor)}|${l.hora ?? ''}`;
+const assinatura = (l) => `${l.unidades}|${norm(l.autorOriginal ?? l.autor)}|${l.hora ?? ''}`;
 
 /**
  * Prova de aceite: compara a foto ANTES com a DEPOIS do envio.
@@ -98,7 +99,7 @@ export function provarAceite({ antes, depois, unidades, enviadoEm, ctx = {} }) {
   const ctxEnvio = { ...ctx, ultimoEnviado: { unidades, em: enviadoEm } };
   const prova = novos.find((l) => l.unidades === unidades
     && (l.hora == null || l.hora >= enviadoEm)
-    && quemE(l, ctxEnvio) === 'nosso');
+    && (l.quem === 'nosso' || quemE({ ...l, autor: l.autorOriginal ?? l.autor }, ctxEnvio) === 'nosso'));
   if (prova) return { estado: 'aceito', prova };
   return { estado: 'desconhecido', motivo: novos.length ? 'Apareceu lance novo, mas não o nosso valor exato.' : 'Nenhum lance novo apareceu.' };
 }
@@ -145,4 +146,30 @@ export class RegistroComandos {
     c.estado = achou ? 'aceito' : 'nao_encontrado';
     return c;
   }
+}
+
+/**
+ * Automático CONSERVADOR da BLL (parâmetros da pessoa). Decide UM passo; nunca envia.
+ * { acao: 'lance', unidades } | { acao: 'esperar' } | { acao: 'confirmar_usuario' } (fechada) |
+ * { acao: 'parar', motivo } (cai para o manual com alerta) | { acao: 'piso', motivo }.
+ */
+export function decidirAutomaticoBll({ fase, melhor = null, meuU = null, pisoU, tetoU, decU, intU, ctx = {}, ultimoComando = null }) {
+  if (!(pisoU > 0) || !(tetoU > 0) || pisoU > tetoU) return { acao: 'parar', motivo: 'Piso/teto não conferidos.' };
+  if (!(intU > 0)) return { acao: 'parar', motivo: 'Intervalo mínimo não lido: automático parado.' };
+  if (!(decU >= intU)) return { acao: 'parar', motivo: 'Decremento menor que o intervalo mínimo da sala.' };
+  if (ultimoComando && ['enviando', 'desconhecido', 'nao_encontrado'].includes(ultimoComando.estado)) return { acao: 'parar', motivo: '❓ Último lance sem prova: automático parado, siga no manual.' };
+  if (fase === 'fechada') return { acao: 'confirmar_usuario', motivo: '🔒 Etapa fechada: o lance único é sempre seu.' };
+  if (!['aberta', 'prorrogacao'].includes(fase)) return fase === 'desconhecida' || fase == null ? { acao: 'parar', motivo: '⚠ Fase desconhecida: automático parado.' } : { acao: 'esperar' };
+  if (!melhor || melhor.unidades == null) return { acao: 'esperar' };
+  const d = decidirCobertura({ melhor, ctx });
+  if (d.acao === 'esperar') return { acao: 'esperar', motivo: d.motivo };
+  if (d.acao !== 'cobrir') return { acao: 'parar', motivo: d.motivo };
+  let alvo = Math.min(melhor.unidades - decU, tetoU);
+  if (meuU != null) alvo = Math.min(alvo, meuU - intU);
+  if (alvo < pisoU) {
+    // vai ao piso exato se ele ainda cobre o melhor pelo intervalo; senão para no piso
+    if (pisoU <= melhor.unidades - intU && (meuU == null || pisoU <= meuU - intU)) alvo = pisoU;
+    else return { acao: 'piso', motivo: 'Cobrir exigiria abaixo do piso: automático parado no piso.' };
+  }
+  return { acao: 'lance', unidades: alvo };
 }

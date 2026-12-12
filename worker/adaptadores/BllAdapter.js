@@ -88,7 +88,7 @@ export function salaDoLote(lotes, lote, ctx = {}) {
   if (alvo?.melhorLance != null) {
     const l = { valor: alvo.melhorLance, unidades: alvo.melhorUnidades, autor: alvo.primeiroColocado || '', porte: 'demais', hora: null };
     const quem = quemE(l, ctx);
-    lances.push({ ...l, autor: quem === 'nosso' ? 'nos' : (l.autor || 'Concorrente'), nosso: quem === 'nosso', quem });
+    lances.push({ ...l, autor: quem === 'nosso' ? 'nos' : (l.autor || 'Concorrente'), ...(quem === 'nosso' ? { autorOriginal: l.autor } : {}), nosso: quem === 'nosso', quem });
   }
   return { fase: alvo?.fase ?? null, faseTexto: alvo?.faseTexto ?? null, fimEm: null, lances, mensagens: [], lote: alvo, lotes };
 }
@@ -114,7 +114,7 @@ export function lerRankingBll(linhas, razaoSocial, ctx = {}, casas = 2) {
       ...(typeof l.marcadoNosso === 'boolean' ? { marcadoNosso: l.marcadoNosso } : {}) };
     const quem = quemE(lance, { razao: razaoSocial, ...ctx });
     return { ...lance, quem, nosso: quem === 'nosso' };
-  }).filter((l) => l.valor != null && l.autor).map((l) => (l.nosso ? { ...l, autor: 'nos' } : l));
+  }).filter((l) => l.valor != null && l.autor).map((l) => (l.nosso ? { ...l, autorOriginal: l.autor, autor: 'nos' } : l));
 }
 
 /** Roda DENTRO da página: ranking do modal do lote, se estiver aberto. */
@@ -499,7 +499,8 @@ export class BllAdapter extends AdaptadorPorSeletores {
     if (prova.estado === 'aceito') {
       this.comandos.aceito(cmd.chave);
       this.ultimoLanceConferido = true;
-      if (eMascarado(prova.prova.autor)) this.apelido = prova.prova.autor; // "PARTICIPANTE N" = nós, daqui em diante
+      const autorProva = prova.prova.autorOriginal ?? prova.prova.autor;
+      if (eMascarado(autorProva)) this.apelido = autorProva; // "PARTICIPANTE N" = nós, daqui em diante
       return { status: 'aceito', conferido: true, unidades, enviadoEm };
     }
     this.comandos.desconhecido(cmd.chave);

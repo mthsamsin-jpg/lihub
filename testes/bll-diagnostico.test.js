@@ -21,15 +21,16 @@ test('C2: robô do PC não atende a BLL; o lance BLL só pode sair do servidor (
   assert.deepEqual([...PORTAIS_ROBO_LOCAL], ['comprasnet']);
 });
 
-test('C3: lista de lotes nunca marca o NOSSO lance (primeiro colocado = nossa razão social -> nosso:false)', () => {
+test('C3 CORRIGIDO (Etapa A): lista de lotes marca o NOSSO lance (razão social ou apelido aprendido)', () => {
   const lotes = lerLotesBll([{ lote: '1', descricao: 'X', faseTexto: 'DISPUTA', primeiroColocado: 'EMPRESA EXEMPLO LTDA', melhorLanceTexto: '10,00' }], fases);
-  const sala = salaDoLote(lotes, '1');
+  const sala = salaDoLote(lotes, '1', { razao: 'EMPRESA EXEMPLO LTDA' });
   assert.equal(sala.fase, 'aberta');
-  assert.equal(sala.lances.length, 1);
-  assert.equal(sala.lances[0].nosso, false); // mesmo sendo nós: o motor acha que há concorrente na frente
+  assert.equal(sala.lances[0].nosso, true);
+  const m = salaDoLote(lerLotesBll([{ lote: '1', faseTexto: 'DISPUTA', primeiroColocado: 'PARTICIPANTE 397', melhorLanceTexto: '10,00' }], fases), '1', { apelido: 'PARTICIPANTE 397' });
+  assert.equal(m.lances[0].nosso, true);
 });
 
-test('C4: a leitura da sala BLL não devolve intervaloMinimo (o passo do portal nunca é aplicado)', () => {
+test('C4 PARCIAL (Etapa B): o intervalo é lido do modal no placeBid (obrigatório); a LISTA segue sem intervalo e sem cronômetro (PENDENTE captura)', () => {
   const sala = salaDoLote(lerLotesBll([{ lote: '1', faseTexto: 'DISPUTA', melhorLanceTexto: '10,00' }], fases), '1');
   assert.equal('intervaloMinimo' in sala, false);
   assert.equal(sala.fimEm, null); // cronômetro também não é lido
@@ -56,7 +57,9 @@ test('C6 CORRIGIDO (Etapa B) [HIPÓTESE de texto]: fechada NÃO encerra a sessã
   assert.equal(FASES_DE_LANCE_BLL.includes('fechada'), false);
 });
 
-test('C7: valor do lance vai com 2 casas (processo BLL pode ter 4 casas: 1,2345 -> "1,23")', () => {
+test('C7 CORRIGIDO (Etapa A): o lance da BLL respeita 4 casas (formatarMoedaBll); reaisParaCampo fica no legado', async () => {
+  const { formatarMoedaBll } = await import('../worker/bll-lance.js');
+  assert.equal(formatarMoedaBll(12345, 4), '1,2345');
   assert.equal(reaisParaCampo(1.2345), '1,23');
 });
 
