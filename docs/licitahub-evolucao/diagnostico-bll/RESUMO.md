@@ -34,3 +34,27 @@
 - decidir PC × servidor e PF × empresa.
 
 Detalhes: `RELATORIO.md`.
+
+---
+
+## Atualização: auditoria do código (12/12/2026, `AUDITORIA-CODIGO.md`)
+
+**Risco imediato [FATO, teste F12]:** a trava do modo AUTOMÁTICO bloqueia o Compras.gov, mas **libera a BLL**, porque ela não está na cadeia de seletores. Uma sessão BLL automática criada hoje daria lances sozinha, com seletores não testados. Desligar com segurança (só apontado):
+- `bll.validado: false` e `etapa: 'leitura'`; **ou**
+- pôr a BLL na cadeia como PENDENTE.
+
+**P0 (lance errado ou duplicado):**
+1. O automático é liberado (F12).
+2. O nosso lance na lista conta como concorrente: o robô cobre a si mesmo (F03).
+3. O "nosso" no ranking só é reconhecido com o nome exato (F04).
+4. Tempo de 15 s (captcha ou BLL lenta) vira reenvio: lance duplicado (F01).
+5. `conferido:false` é registrado como "aceito" (F02).
+6. A releitura aceita um lance nosso antigo.
+7. `validado` sem prova (C8).
+8. "1.234" é lido como 1,23 (F05).
+
+**P1:** sem intervalo mínimo, sem cronômetro, fases fechada e aleatório, lote "01", reload no meio do lance, logout antes da hora parece "sala fechada", 5 logins na reconexão, Chrome zumbi, memória no Render, captcha não detectado.
+
+**Arquitetura recomendada:** **(b)** robô do PC, no Chrome e com o login da pessoa, com lance confirmado por ela (ela resolve o desafio, se aparecer). Como degrau, **(c)** assistido. Não **(a)** headless no Render.
+
+Testes: 582 → **595** (F01–F13), todos verdes.
