@@ -22,13 +22,13 @@ PARAR TUDO: **Ctrl+Shift+P** no robô do PC (ou o botão PARAR TUDO no painel BL
 
 Pasta: `C:\Users\Samsung\Documents\Pregao-Itaipulandia-2026\` (fichas técnicas + checklist de habilitação). PDF oficial: "Baixar PDF" na PROP-2026-019.
 
-**Domingo 13/12 — proposta pelo robô 1.7.1 (só a proposta; lances de segunda no 1.7.0 ou 1.7.1, ensaios iguais):**
-1. No LicitaHub: PROP-2026-019 → "Enviar ao portal" → **BLL Compras (robô no seu computador)** → "Gerar chave".
+**Domingo 13/12 — proposta pelo robô 1.7.2 (só a proposta; lances de segunda no 1.7.0 ou 1.7.1, ensaios iguais):**
+1. No LicitaHub: PROP-2026-019 → "Enviar ao portal" → **BLL Compras (robô no seu computador)** → desmarque o lote que ficar fora (ex.: rótulo com sulfato) → "Gerar chave". Se desmarcar, regere o PDF da proposta sem o lote.
 2. No Prompt, na pasta do 1.7.1: `set BLL_PROPOSTA=1` e depois `LicitaHub-Robo.exe` → cole a chave (pr_...).
 3. No Chrome do robô: entre VOCÊ na BLL e abra a tela de **Proposta** do processo de Itaipulândia. O robô confere os campos (se não baterem, não preenche nada) e preenche valor/marca/modelo dos lotes 1–3.
-4. Confira na tela. Clique VOCÊ: **ME/EPP → Salvar → declarações**. Anexos: o campo de anexo da BLL ainda não foi mapeado (PENDENTE) — o robô lista os arquivos da pasta, mas não anexa.
+4. Confira na tela. Clique VOCÊ: **ME/EPP → Salvar → declarações**. Anexos: o robô captura os campos de arquivo e mostra; se reconhecer 1 campo de anexo com segurança, pergunta "Anexar N arquivo(s)? (s/n)" e anexa os PDFs da pasta (não os de _trabalho) um por um, conferindo nome e tamanho. Senão, lista para você anexar.
 5. Aperte Enter no robô: ele recarrega, relê e mostra ✔/❌ por lote (também aparece no LicitaHub).
-Ensaio antes: `LicitaHub-Robo.exe ensaio-proposta-bll` (tela simulada, 0 cliques em Salvar). Rollback: link 1.7.0 / commit 2ceccf1.
+Ensaio antes: `LicitaHub-Robo.exe ensaio-proposta-bll` (tela simulada, 0 cliques em Salvar). Rollback: link 1.7.1 (commit edadef1). Antes, no domingo: fotos `_trabalho/rotulo-lote-N.jpg` + ANVISA em `_trabalho/domingo.json` → `node _trabalho/gerar-fichas.mjs` regera as fichas.
 **Segunda 14/12:** prazo de proposta 08:59 · T−30 = **08:30** preflight (login, sala, certidões) · 09:00 sessão, lances com intervalo R$ 0,01, pisos acima · plano B na seção 4.
 
 ## 1. O que depende de você (com horário-limite)

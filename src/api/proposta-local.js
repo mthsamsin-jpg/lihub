@@ -27,6 +27,8 @@ const PedidoLocal = z.object({
   pregao: z.string().trim().min(3).max(80).optional(),
   // 1.7.1: 'bll' = o robô do PC só PREENCHE na BLL; ME/EPP, Salvar e declarações são da pessoa.
   portal: z.enum(['comprasnet', 'bll']).optional(),
+  // Lotes condicionais (BLL): só os lotes marcados vão para o robô. Ausente = todos.
+  lotes: z.array(z.string().trim().regex(/^\d{1,4}$/)).min(1).max(200).optional(),
   uasg: z.string().trim().regex(/^\d{6}$/).optional(),
   // Envio automático: se o que o robô preencheu bater com a proposta, salva sem esperar a confirmação na tela.
   automatico: z.boolean().optional(),
@@ -141,7 +143,7 @@ export function ligarPropostaLocal(app, { admin, ambiente = process.env, log = c
     try {
       const proposta = await propostaDoMembro(c);
       const pedido = PedidoLocal.parse(await c.req.json().catch(() => ({})));
-      if (pedido.portal === 'bll') return criarTarefaBll(c, proposta);
+      if (pedido.portal === 'bll') return criarTarefaBll(c, proposta, pedido.lotes);
       if (!pedido.pregao) return c.json({ erro: 'Informe a UASG e o número do pregão.' }, 400);
       if (ambiente.PROPOSTA_ENVIO_REAL !== 'permitir') return c.json({ erro: 'O envio real está desligado neste servidor (PROPOSTA_ENVIO_REAL).' }, 403);
       const idCompra = idCompraComprasnet(pedido.pregao, { uasg: pedido.uasg || null });
@@ -165,11 +167,16 @@ export function ligarPropostaLocal(app, { admin, ambiente = process.env, log = c
 
   // BLL (1.7.1): só preenchimento. Não depende de PROPOSTA_ENVIO_REAL porque o robô nunca salva;
   // a trava fica no PC (BLL_PROPOSTA=1) e os cliques ME/EPP → Salvar → declarações são da pessoa.
-  const criarTarefaBll = async (c, proposta) => {
+  const criarTarefaBll = async (c, proposta, lotes = null) => {
     const link = String(proposta.extras?.linkProcesso || '');
     if (!/^https:\/\/(www\.)?bllcompras\.com\//i.test(link)) return c.json({ erro: 'Falta o link do processo na BLL no cabeçalho da proposta.' }, 400);
     const preparado = prepararEnvio({ numero: proposta.numero, itens: proposta.itens || [] }, regrasBll);
     if (preparado.bloqueios.length) return c.json({ erro: 'A proposta tem pendências antes do envio.', bloqueios: preparado.bloqueios }, 422);
+    if (lotes) {
+      const desconhecidos = lotes.filter((l) => !preparado.itens.some((i) => i.lote === l));
+      if (desconhecidos.length) return c.json({ erro: `Lote(s) ${desconhecidos.join(', ')} não estão na proposta.` }, 400);
+      preparado.itens = preparado.itens.filter((i) => lotes.includes(i.lote));
+    }
     const antiga = tarefas.get(proposta.id);
     if (antiga) porChave.delete(antiga.chave);
     const chave = `pr_${randomBytes(24).toString('base64url')}`;

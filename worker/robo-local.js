@@ -310,7 +310,9 @@ async function modoPropostaBll(chave, t) {
   try {
     await evento({ evento: 'preenchendo' }).catch(() => {});
     const itens = t.itens.map((i) => ({ lote: i.lote || i.numero, valor: i.valor, marca: i.marca, modelo: i.modelo }));
-    const r = await propostaBllNoPc({ pagina, itens, sel, dizer, esperarSalvo, recarregar, evento });
+    const perguntarLinha = (texto) => new Promise((ok) => { process.stdout.write(texto); rl.once('line', ok); });
+    dizer(`Lotes marcados no LicitaHub: ${itens.map((i) => i.lote).join(', ')}.`);
+    const r = await propostaBllNoPc({ pagina, itens, sel, dizer, esperarSalvo, recarregar, evento, perguntar: perguntarLinha });
     registrar(`proposta BLL ${t.numero}: ${r.estado}`);
     if (r.estado === 'campos_divergentes') await evento({ evento: 'falhou', erro: 'A tela de proposta da BLL não bateu com o mapa: nada foi preenchido.' }).catch(() => {});
   } catch (e) {

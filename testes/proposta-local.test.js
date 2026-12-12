@@ -130,3 +130,16 @@ test('proposta BLL (1.7.1): robô só preenche e confere; nunca salva; sem link 
     assert.equal(fim.estado, 'conferido'); assert.equal(fim.resultado.ok, true);
   } finally { delete PROPOSTA.extras; }
 });
+
+test('proposta BLL: lotes condicionais — só os marcados vão ao robô', async () => {
+  PROPOSTA.extras = { linkProcesso: 'https://bllcompras.com/Process/ProcessView?param1=x' };
+  const itens0 = PROPOSTA.itens;
+  PROPOSTA.itens = [1, 2, 3].map((n) => ({ ...itens0[0], numero: String(n) }));
+  try {
+    const { pedir } = montar();
+    assert.equal((await pedir('POST', `/api/propostas/${ID}/enviar-local`, { portal: 'bll', lotes: ['9'] })).status, 400);
+    const { chave } = await (await pedir('POST', `/api/propostas/${ID}/enviar-local`, { portal: 'bll', lotes: ['2', '3'] })).json();
+    const t = await (await pedir('GET', '/api/robo-local/tarefa', null, ROBO(chave))).json();
+    assert.deepEqual(t.itens.map((i) => i.lote), ['2', '3']);
+  } finally { PROPOSTA.itens = itens0; delete PROPOSTA.extras; }
+});

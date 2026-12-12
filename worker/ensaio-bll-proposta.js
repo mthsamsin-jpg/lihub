@@ -3,15 +3,20 @@
 // respeita BLL_PROPOSTA=0 e confere campo a campo depois do "Salvar" feito pela pessoa (simulada).
 import { SELETORES } from './adaptadores/seletores.js';
 import { propostaBllNoPc } from './bll-proposta-pc.js';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
-export function htmlPropostaSimulada({ lotes = 5, semModelo = null } = {}) {
+export function htmlPropostaSimulada({ lotes = 5, semModelo = null, anexos = 'um' } = {}) {
+  const campoAnexo = anexos === 'um' ? '<label for="anexoSim">Anexar documentos da proposta</label><input type="file" id="anexoSim" accept=".pdf" onchange="for(const f of this.files){const li=document.createElement(\'li\');li.textContent=f.name+\' (\'+f.size+\' bytes)\';document.getElementById(\'listaAnexos\').append(li)}"><ul id="listaAnexos"></ul>'
+    : anexos === 'dois' ? '<label for="a1">Anexo</label><input type="file" id="a1"><label for="a2">Documento</label><input type="file" id="a2">' : '';
   const linhas = Array.from({ length: lotes }, (_, i) => `<tr id="batchItemProp${i}"><td>${i + 1}</td><td>650 UN</td><td>Item ${i + 1} (descrição do edital)</td>
     <td><input class="savedControl" name="Items[${i}].ProposalValue" value="0,0000"></td>
     <td><input class="savedControl" name="Items[${i}].Brand"></td>
     ${semModelo === i + 1 ? '<td></td>' : `<td><input class="savedControl" name="Items[${i}].Model"></td>`}</tr>`).join('');
   return `<!doctype html><html><body><p>Nº EDITAL: 139/2026 (SIMULADO)</p>
     <input type="radio" id="optionsRadios1" name="IsMe"> ME/EPP <input type="radio" id="optionsRadios2" name="IsMe"> Outro
-    <table>${linhas}</table><input type="file" id="anexoSimulado">
+    <table>${linhas}</table>${campoAnexo}
     <button id="btnSaveProposal" onclick="window.__salvou=(window.__salvou||0)+1">Salvar</button></body></html>`;
 }
 
@@ -34,6 +39,8 @@ export async function ensaioPropostaBll({ chromium, executablePath, dizer = () =
   };
   const base = (pagina, extra = {}) => ({ pagina, itens: ITENS_ENSAIO, sel, env: { BLL_PROPOSTA: '1' }, dizer: () => {}, pasta: '__nao_existe__', recarregar: async () => {}, ...extra });
   const salvos = (p) => p.evaluate(() => window.__salvou || 0);
+  const pasta = mkdtempSync(join(tmpdir(), 'ensaio-anexos-'));
+  for (const n of ['Proposta SIMULADA.pdf', 'Ficha-tecnica-lote-1.pdf', 'Ficha-tecnica-lote-4.pdf']) writeFileSync(join(pasta, n), `%PDF-1.4 simulado ${n}`);
   try {
     await rodar('preenche os 3 lotes, para antes do Salvar e confere depois do Salvar da pessoa', async (p) => {
       await p.setContent(htmlPropostaSimulada());
@@ -49,6 +56,24 @@ export async function ensaioPropostaBll({ chromium, executablePath, dizer = () =
       const r = await propostaBllNoPc(base(p, { esperarSalvo: async () => { throw new Error('não devia esperar'); } }));
       if (r.estado !== 'campos_divergentes') throw new Error(r.estado);
       if (await p.inputValue('[name="Items[0].Brand"]') !== '') throw new Error('preencheu mesmo assim');
+    });
+    await rodar('anexos: campo reconhecido → anexa 1 a 1 e confere; ficha de lote fora não vai', async (p) => {
+      await p.setContent(htmlPropostaSimulada());
+      const r = await propostaBllNoPc(base(p, { pasta, perguntar: async () => 's', esperarSalvo: async () => { if (await salvos(p)) throw new Error('salvou'); } }));
+      const lista = await p.locator('#listaAnexos li').allInnerTexts();
+      if (lista.length !== 2 || lista.some((t) => /lote-4/.test(t))) throw new Error(JSON.stringify(lista));
+      if (r.estado !== 'conferida') throw new Error(r.estado);
+    });
+    await rodar('anexos: 2 campos ambíguos → não anexa nada', async (p) => {
+      await p.setContent(htmlPropostaSimulada({ anexos: 'dois' }));
+      let perguntou = false;
+      await propostaBllNoPc(base(p, { pasta, perguntar: async () => { perguntou = true; return 's'; }, esperarSalvo: async () => {} }));
+      if (perguntou) throw new Error('anexou com campo ambíguo');
+    });
+    await rodar('anexos: resposta "n" → não anexa', async (p) => {
+      await p.setContent(htmlPropostaSimulada());
+      await propostaBllNoPc(base(p, { pasta, perguntar: async () => 'n', esperarSalvo: async () => {} }));
+      if (await p.locator('#listaAnexos li').count()) throw new Error('anexou');
     });
     await rodar('BLL_PROPOSTA=0 → não toca na tela', async (p) => {
       await p.setContent(htmlPropostaSimulada());

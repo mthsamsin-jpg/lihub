@@ -718,7 +718,7 @@ LH.vistas = LH.vistas || {};
        * o que ficou nos campos e confirma digitando o número; 4) só então o robô salva.
        */
       const enviarComprasLocal = (bll = false) => {
-        const DOWNLOAD = 'https://lstyjthunravkwdszbwi.supabase.co/storage/v1/object/public/downloads/LicitaHub-Robo-1.7.1.zip';
+        const DOWNLOAD = 'https://lstyjthunravkwdszbwi.supabase.co/storage/v1/object/public/downloads/LicitaHub-Robo-1.7.2.zip';
         const E = LH.dominio?.envioPortal;
         let relogio = null;
         const parar = () => { clearInterval(relogio); relogio = null; };
@@ -726,6 +726,9 @@ LH.vistas = LH.vistas || {};
           titulo: bll ? 'Preencher na BLL (robô no seu computador)' : 'Enviar ao Compras.gov.br (robô no seu computador)',
           html: bll ? `<div data-cl data-cl-bll>
             <p class="fraco">O <b>LicitaHub Robô</b> preenche valor, marca e modelo de cada lote na tela de Proposta da BLL, no Chrome do robô, e <b>para</b>. Os cliques <b>ME/EPP → Salvar → declarações</b> são seus. Depois ele relê e confere.</p>
+            <fieldset class="campo"><legend class="campo__rotulo">Lotes que o robô vai preencher (desmarque o que ficar fora)</legend>
+              ${(atual?.itens || []).filter((it) => String(it.descricao || '').trim()).map((it) => { const l = esc(String(it.lote || it.numero)); return `<label class="campo--check"><input type="checkbox" data-cl-lote value="${l}" checked> <span>Lote ${l}: ${esc(it.marca || '')} ${esc(it.modelo || '')}</span></label>`; }).join('')}
+            </fieldset>
             <p class="fraco">Link do processo: ${atual?.extras?.linkProcesso ? 'vindo do cabeçalho da proposta.' : '<b class="texto-perigo">falta no cabeçalho da proposta.</b>'}</p>
             <p><button type="button" class="btn btn--primario" data-cl-gerar>${icone('enviar')} Gerar chave para o robô</button></p>
             <div data-cl-estado aria-live="polite"></div>
@@ -777,8 +780,9 @@ LH.vistas = LH.vistas || {};
           if (ev.target.closest('[data-cl-gerar]')) {
             const pregao = jan.querySelector('[data-cl-pregao]')?.value.trim();
             if (!bll && !pregao) { LH.aviso('Informe a UASG e o número do pregão.', 'alerta'); return; }
+            if (bll && !jan.querySelector('[data-cl-lote]:checked')) { LH.aviso('Marque pelo menos um lote.', 'alerta'); return; }
             try {
-              const r = await LH.nuvem.api(`/api/propostas/${atual.id}/enviar-local`, { metodo: 'POST', corpo: bll ? { portal: 'bll' } : { pregao, automatico: !!jan.querySelector('[data-cl-auto]')?.checked } });
+              const r = await LH.nuvem.api(`/api/propostas/${atual.id}/enviar-local`, { metodo: 'POST', corpo: bll ? { portal: 'bll', lotes: [...jan.querySelectorAll('[data-cl-lote]:checked')].map((x) => x.value) } : { pregao, automatico: !!jan.querySelector('[data-cl-auto]')?.checked } });
               caixa.innerHTML = `<ol class="robo-local__passos">
                   <li><a class="btn" href="${DOWNLOAD}" download>Baixar o LicitaHub Robô (Windows)</a> (só na 1ª vez), extraia o .zip e abra o <b>LicitaHub-Robo.exe</b>.</li>
                   <li>Cole esta chave e aperte Enter: <pre class="robo-local__comando" style="white-space:pre-wrap;word-break:break-all;user-select:all">${esc(r.chave)}</pre><button type="button" class="btn btn--pequeno" data-cl-copiar="${esc(r.chave)}">Copiar chave</button></li>

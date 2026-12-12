@@ -62,10 +62,49 @@ export const PASTA_PADRAO = 'C:\\Users\\Samsung\\Documents\\Pregao-Itaipulandia-
 export const MSG_CLIQUES = 'Tudo preenchido. Confira e clique: [ME/EPP] → [Salvar] → [declarações]. Esses 3 cliques são seus.';
 
 /** Arquivos da pasta (nome + tamanho) — só lista; o campo de anexo da BLL ainda não foi mapeado. */
-export function arquivosDaPasta(pasta) {
+/** PDFs da pasta (só o nível de cima; _trabalho fica fora). Ficha de lote desmarcado não vai. */
+export function arquivosDaPasta(pasta, lotes = null) {
   try {
-    return readdirSync(pasta).filter((n) => /\.(pdf|png|jpe?g)$/i.test(n)).map((nome) => ({ nome, bytes: statSync(join(pasta, nome)).size }));
+    return readdirSync(pasta).filter((n) => /\.pdf$/i.test(n) && statSync(join(pasta, n)).isFile())
+      .filter((n) => { const m = n.match(/lote-(\d+)/i); return !m || !lotes || lotes.includes(m[1]); })
+      .map((nome) => ({ nome, caminho: join(pasta, nome), bytes: statSync(join(pasta, nome)).size }));
   } catch { return []; }
+}
+
+/** Captura: todos os campos de arquivo da tela, com o texto em volta. */
+export async function camposDeArquivo(pagina) {
+  return pagina.evaluate(() => [...document.querySelectorAll('input[type=file]')].map((el, idx) => {
+    const lab = (el.id && document.querySelector(`label[for="${el.id}"]`)?.innerText) || el.closest('label')?.innerText || el.parentElement?.innerText || '';
+    const r = el.getBoundingClientRect();
+    return { idx, id: el.id || '', name: el.name || '', accept: el.accept || '', multiple: !!el.multiple, rotulo: lab.replace(/\s+/g, ' ').trim().slice(0, 120), visivel: !el.disabled && (r.width > 0 || el.offsetParent !== null || getComputedStyle(el).display !== 'none') };
+  }));
+}
+
+/** Reconhecido com segurança = exatamente 1 campo que fala de anexo/documento e aceita PDF. */
+export function campoAnexoSeguro(campos) {
+  const c = campos.filter((x) => !(x.accept && !/pdf|\*|application/i.test(x.accept)) && /anex|document|arquivo|upload|attach/i.test(`${x.rotulo} ${x.name} ${x.id}`));
+  return c.length === 1 ? c[0] : null;
+}
+
+/** Anexa um por um e confere: nome/tamanho no campo e o nome aparecendo na lista da tela. */
+export async function anexarArquivos(pagina, campo, arquivos, { dizer = () => {}, esperaMs = 30_000 } = {}) {
+  const feitos = [];
+  for (const a of arquivos) {
+    const loc = pagina.locator('input[type=file]').nth(campo.idx);
+    await loc.setInputFiles(a.caminho);
+    const noCampo = await loc.evaluate((el) => (el.files?.[0] ? { nome: el.files[0].name, bytes: el.files[0].size } : null)).catch(() => null);
+    const okCampo = !noCampo || (noCampo.nome === a.nome && noCampo.bytes === a.bytes); // null = a tela já trocou o campo depois do envio
+    let naLista = false;
+    for (const fim = Date.now() + esperaMs; Date.now() < fim && !naLista;) {
+      naLista = (await pagina.locator('body').innerText().catch(() => '')).includes(a.nome);
+      if (!naLista) await pagina.waitForTimeout(500);
+    }
+    const ok = okCampo && naLista;
+    dizer(`${ok ? '✔' : '❌'} Anexo ${a.nome} (${(a.bytes / 1024).toFixed(0)} KB)${ok ? '' : okCampo ? ' — não apareceu na lista da BLL' : ` — o campo recebeu ${noCampo?.nome} (${noCampo?.bytes} bytes)`}`);
+    feitos.push({ ...a, ok });
+    if (!ok) { dizer('Parei de anexar: confira na tela antes de continuar.'); break; }
+  }
+  return feitos;
 }
 
 /** "Modo captura": lê a tela real e confirma que cada lote pedido tem as 3 caixas. Nada é preenchido aqui. */
@@ -115,7 +154,7 @@ export async function lerSalvaNaTela(pagina, sel) {
  * esperarSalvo(): resolve quando a pessoa avisa (Enter) que clicou ME/EPP → Salvar → declarações.
  * recarregar(): relê a tela (F5 autorizado). Nunca clica Salvar/declarações/ME-EPP.
  */
-export async function propostaBllNoPc({ pagina, itens, sel, env = process.env, dizer = () => {}, esperarSalvo, recarregar, pasta = PASTA_PADRAO, evento = async () => {} }) {
+export async function propostaBllNoPc({ pagina, itens, sel, env = process.env, dizer = () => {}, esperarSalvo, recarregar, pasta = PASTA_PADRAO, evento = async () => {}, perguntar = async () => 'n' }) {
   if (!bllPropostaLigada(env)) { dizer('Preenchimento da proposta na BLL DESLIGADO. Feche, rode "set BLL_PROPOSTA=1" e abra o robô de novo.'); return { estado: 'desligado' }; }
   const tela = await inspecionarTela(pagina, itens, sel);
   dizer(`Captura da tela de proposta: ${tela.linhas} lote(s) na BLL, botão Salvar ${tela.salvar ? 'encontrado (o robô NÃO clica)' : 'não encontrado'}, ${tela.arquivos} campo(s) de arquivo.`);
@@ -129,10 +168,22 @@ export async function propostaBllNoPc({ pagina, itens, sel, env = process.env, d
   for (const p of preenchidos) dizer(`${p.ok ? '✔' : '❌'} Lote ${p.lote}: ${p.ficou.valor} · ${p.ficou.marca} · ${p.ficou.modelo}${p.ok ? '' : ` (pedido: ${p.pedido.valor} · ${p.pedido.marca} · ${p.pedido.modelo})`}`);
   await evento({ evento: 'preenchido', lidos: preenchidos.map((p) => ({ numero: p.lote, valor: lerValor(p.ficou.valor), marca: p.ficou.marca, modelo: p.ficou.modelo })), pendentes: ['ME/EPP', 'Salvar', 'declarações'] });
   if (preenchidos.some((p) => !p.ok)) { dizer('Algum campo ficou diferente: NÃO salve. Corrija na tela ou rode de novo.'); }
-  const arqs = arquivosDaPasta(pasta);
+  const arqs = arquivosDaPasta(pasta, itens.map((i) => String(i.lote)));
+  let anexados = [];
   if (arqs.length) {
-    dizer(`Anexos (${arqs.length} na pasta): o campo de anexo da proposta da BLL ainda NÃO foi mapeado (PENDENTE) — o robô não anexa. ${tela.arquivos ? `A tela tem ${tela.arquivos} campo(s) de arquivo: anexe estes:` : 'Esta tela não mostra campo de arquivo:'}`);
-    for (const a of arqs) dizer(`   · ${a.nome} (${(a.bytes / 1024).toFixed(0)} KB)`);
+    const campos = await camposDeArquivo(pagina);
+    dizer(`Captura dos anexos: ${campos.length} campo(s) de arquivo na tela.`);
+    for (const c of campos) dizer(`   · campo ${c.idx + 1}: "${c.rotulo || '(sem texto)'}" name=${c.name || '-'} accept=${c.accept || '-'}${c.multiple ? ' (vários)' : ''}`);
+    const campo = campoAnexoSeguro(campos);
+    if (!campo) {
+      dizer('Campo de anexo NÃO reconhecido com segurança: não anexei nada. Anexe à mão:');
+      for (const a of arqs) dizer(`   · ${a.nome} (${(a.bytes / 1024).toFixed(0)} KB)`);
+    } else {
+      dizer(`Campo reconhecido: "${campo.rotulo}". Arquivos: ${arqs.map((a) => a.nome).join(', ')}.`);
+      const resp = String(await perguntar(`Anexar ${arqs.length} arquivo(s) neste campo? (s/n) `)).trim().toLowerCase();
+      if (resp === 's') anexados = await anexarArquivos(pagina, campo, arqs, { dizer });
+      else dizer('Anexos não enviados (resposta diferente de "s").');
+    }
   }
   dizer(MSG_CLIQUES);
   await esperarSalvo();
@@ -142,6 +193,10 @@ export async function propostaBllNoPc({ pagina, itens, sel, env = process.env, d
   for (const c of conf) dizer(`${c.ok ? '✔' : '❌'} Lote ${c.lote} salvo${c.ok ? ' igual ao LicitaHub' : `: ${c.motivo || c.dif.join('; ')}`}`);
   const extras = lidos.filter((l) => !itens.some((i) => String(i.lote) === String(l.numero)));
   for (const e of extras) dizer(`❌ Lote ${e.numero} aparece salvo na BLL mas não está na proposta do LicitaHub.`);
+  if (anexados.length) {
+    const texto = await pagina.locator('body').innerText().catch(() => '');
+    for (const a of anexados) dizer(`${texto.includes(a.nome) ? '✔' : '❌'} Anexo ${a.nome} ${texto.includes(a.nome) ? 'aparece na proposta salva' : 'NÃO aparece depois de salvar'}`);
+  }
   const ok = conf.every((c) => c.ok) && !extras.length;
   await evento({ evento: 'conferido', resultado: conf.map((c) => ({ numero: c.lote, ok: c.ok, texto: c.ok ? 'igual ao LicitaHub' : (c.motivo || c.dif.join('; ')).slice(0, 300) })) });
   dizer(ok ? '✔ Proposta salva e conferida campo a campo.' : '❌ Há diferença: confira na BLL antes de 08:59 de segunda.');
