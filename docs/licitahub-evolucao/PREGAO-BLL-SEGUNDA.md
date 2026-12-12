@@ -22,8 +22,13 @@ PARAR TUDO: **Ctrl+Shift+P** no robô do PC (ou o botão PARAR TUDO no painel BL
 
 Pasta: `C:\Users\Samsung\Documents\Pregao-Itaipulandia-2026\` (fichas técnicas + checklist de habilitação). PDF oficial: "Baixar PDF" na PROP-2026-019.
 
-**Domingo 13/12:** 10h aprovação final (custos/ANVISA) → 12h proposta pronta → até 20h VOCÊ cadastra na BLL e clica Salvar/declarações → `LicitaHub-Robo.exe ensaio-bll`.
-Preenchimento assistido (quando o exe 1.7.1 sair): `set BLL_PROPOSTA=1` → o robô preenche valor/marca/modelo e PARA antes do Salvar; campo não achado = ele mostra o valor para você digitar; depois do seu Salvar ele relê e compara.
+**Domingo 13/12 — proposta pelo robô 1.7.1 (só a proposta; lances de segunda no 1.7.0 ou 1.7.1, ensaios iguais):**
+1. No LicitaHub: PROP-2026-019 → "Enviar ao portal" → **BLL Compras (robô no seu computador)** → "Gerar chave".
+2. No Prompt, na pasta do 1.7.1: `set BLL_PROPOSTA=1` e depois `LicitaHub-Robo.exe` → cole a chave (pr_...).
+3. No Chrome do robô: entre VOCÊ na BLL e abra a tela de **Proposta** do processo de Itaipulândia. O robô confere os campos (se não baterem, não preenche nada) e preenche valor/marca/modelo dos lotes 1–3.
+4. Confira na tela. Clique VOCÊ: **ME/EPP → Salvar → declarações**. Anexos: o campo de anexo da BLL ainda não foi mapeado (PENDENTE) — o robô lista os arquivos da pasta, mas não anexa.
+5. Aperte Enter no robô: ele recarrega, relê e mostra ✔/❌ por lote (também aparece no LicitaHub).
+Ensaio antes: `LicitaHub-Robo.exe ensaio-proposta-bll` (tela simulada, 0 cliques em Salvar). Rollback: link 1.7.0 / commit 2ceccf1.
 **Segunda 14/12:** prazo de proposta 08:59 · T−30 = **08:30** preflight (login, sala, certidões) · 09:00 sessão, lances com intervalo R$ 0,01, pisos acima · plano B na seção 4.
 
 ## 1. O que depende de você (com horário-limite)

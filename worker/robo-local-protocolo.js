@@ -6,14 +6,14 @@
 //   aceita UM robô por vez: um segundo programa aberto com a mesma chave é recusado (409),
 //   senão o mesmo lance poderia sair duas vezes. Se o dono ficar mudo (PC travou), outro assume.
 
-export const VERSAO_ROBO_LOCAL = '1.7.0'; // 1.7.0 (12/12/2026): modo BLL (leitura no Chrome da pessoa + lance com confirmação; BLL_LANCE=0 e BLL_AUTO=0 por padrão)
+export const VERSAO_ROBO_LOCAL = '1.7.1'; // 1.7.1 (12/12/2026): proposta da BLL preenchida pelo LicitaHub (BLL_PROPOSTA=0 por padrão; nunca clica Salvar). // 1.7.0 (12/12/2026): modo BLL (leitura no Chrome da pessoa + lance com confirmação; BLL_LANCE=0 e BLL_AUTO=0 por padrão)
 export const VERSAO_MINIMA = '1.3.0';
 // Lances (assistido/automático) exigem o robô que confere a leitura da sala (Etapa 0.5).
 export const VERSAO_MINIMA_LANCES = '1.4.0';
 // Etapa 4 (flag ROBO_LEITURA_V2): dupla leitura no PC antes do clique. Exe 1.5.0 publicado em 11/12/2026.
 export const VERSAO_MINIMA_DUPLA_LEITURA = '1.5.0';
 // Zip versionado (o da 1.3.x, LicitaHub-Robo-Windows.zip, fica no Storage para rollback).
-export const LINK_DOWNLOAD = 'https://lstyjthunravkwdszbwi.supabase.co/storage/v1/object/public/downloads/LicitaHub-Robo-1.7.0.zip'; // 1.6.1 e 1.5.1 ficam no Storage (rollback = voltar este link)
+export const LINK_DOWNLOAD = 'https://lstyjthunravkwdszbwi.supabase.co/storage/v1/object/public/downloads/LicitaHub-Robo-1.7.1.zip'; // 1.7.0, 1.6.1 e 1.5.1 ficam no Storage (rollback = voltar este link)
 
 const partes = (v) => String(v || '0').split('.').map((n) => Number(n) || 0);
 export function versaoAtende(v, minima = VERSAO_MINIMA) {

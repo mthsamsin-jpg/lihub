@@ -277,11 +277,57 @@ async function modoBll(info, chave) {
 }
 
 /**
+ * PROPOSTA DA BLL (1.7.1, BLL_PROPOSTA=1): a pessoa entra na BLL no Chrome do robô e abre a tela de
+ * Proposta do processo; o robô confere os campos, preenche valor/marca/modelo vindos do LicitaHub e
+ * PARA. ME/EPP → Salvar → declarações são da pessoa. Depois do Enter, relê e confere campo a campo.
+ */
+async function modoPropostaBll(chave, t) {
+  const { propostaBllNoPc } = await import('./bll-proposta-pc.js');
+  const { SELETORES } = await import('./adaptadores/seletores.js');
+  const sel = SELETORES.bll.proposta;
+  dizer(`Proposta ${t.numero} · BLL · ${t.itens.length} lote(s) · preenchimento ${process.env.BLL_PROPOSTA === '1' ? 'LIGADO (sem Salvar)' : 'DESLIGADO'}.`);
+  const evento = (corpo) => api(chave, '/api/robo-local/tarefa', corpo);
+  const { chromium } = await import('playwright-core');
+  const navegador = await conectarChrome(chromium);
+  const contexto = navegador.contexts()[0];
+  const acharTela = async () => {
+    for (const p of contexto.pages()) {
+      if (!/bllcompras\.com/i.test(p.url())) continue;
+      if (await p.locator(sel.linhaItem).count().catch(() => 0)) return p;
+    }
+    return null;
+  };
+  let pagina = await acharTela();
+  if (!pagina && !contexto.pages().some((p) => /bllcompras\.com/i.test(p.url()))) {
+    const nova = await contexto.newPage();
+    await nova.goto('https://bllcompras.com/Home/Login', { waitUntil: 'domcontentloaded' }).catch(() => {});
+  }
+  if (!pagina) dizer('Entre VOCÊ na BLL neste Chrome e abra a tela de Proposta do processo. Esperando...');
+  while (!pagina) { await esperar(3_000); pagina = await acharTela(); }
+  const rl = createInterface({ input: process.stdin });
+  const esperarSalvo = () => new Promise((r) => { process.stdout.write('Depois de clicar ME/EPP → Salvar → declarações, aperte Enter aqui para o robô conferir: '); rl.once('line', () => r()); });
+  const recarregar = async () => { await pagina.reload({ waitUntil: 'domcontentloaded' }); await pagina.locator(sel.linhaItem).first().waitFor({ state: 'attached', timeout: 60_000 }); };
+  try {
+    await evento({ evento: 'preenchendo' }).catch(() => {});
+    const itens = t.itens.map((i) => ({ lote: i.lote || i.numero, valor: i.valor, marca: i.marca, modelo: i.modelo }));
+    const r = await propostaBllNoPc({ pagina, itens, sel, dizer, esperarSalvo, recarregar, evento });
+    registrar(`proposta BLL ${t.numero}: ${r.estado}`);
+    if (r.estado === 'campos_divergentes') await evento({ evento: 'falhou', erro: 'A tela de proposta da BLL não bateu com o mapa: nada foi preenchido.' }).catch(() => {});
+  } catch (e) {
+    if (e.status === 401) { dizer('A tarefa foi cancelada ou expirou no LicitaHub.'); return; }
+    if (ehFatal(e)) throw e;
+    dizer(`Problema: ${e.message}`);
+    await evento({ evento: 'falhou', erro: String(e.message).slice(0, 400) }).catch(() => {});
+  } finally { rl.close(); }
+}
+
+/**
  * PROPOSTA (chave pr_...): preenche os campos, PARA, espera a confirmação no LicitaHub e só
  * então salva. Termo e declarações: a pessoa marca no Chrome do robô (o robô só confere).
  */
 async function modoProposta(chave) {
   let t = await api(chave, '/api/robo-local/tarefa');
+  if (t.tipo === 'proposta_bll') return modoPropostaBll(chave, t);
   dizer(`Proposta ${t.numero} · pregão ${t.pregao} · ${t.itens.length} item(ns).`);
   let pagina = await abrirChromeDoRobo();
   const adaptador = new ComprasnetAdapter({ credencial: null, log: { info: dizer, aviso: dizer } });
@@ -442,6 +488,15 @@ async function principal() {
   if (chave.startsWith('pr_')) return modoProposta(chave);
   if (chave === 'manter') return manterLogado();
   if (chave === 'emergencia') return lanceEmergencia(process.argv.slice(3));
+  if (chave === 'ensaio-proposta-bll') {
+    const { ensaioPropostaBll } = await import('./ensaio-bll-proposta.js');
+    const { chromium } = await import('playwright-core');
+    dizer('ENSAIO da PROPOSTA da BLL (tela SIMULADA, Chrome SEM rede, o robô nunca clica Salvar)...');
+    const r = await ensaioPropostaBll({ dizer, chromium, executablePath: acharChrome() || undefined });
+    if (!r.passou) throw new Error('Ensaio da proposta BLL REPROVADO.');
+    dizer(`Ensaio da proposta BLL APROVADO: ${r.cenarios.length}/${r.cenarios.length}, Salvar clicado pelo robô: 0.`);
+    return;
+  }
   if (chave === 'ensaio-bll') {
     // Ensaio da BLL: sala SIMULADA (HIPOTÉTICA), sem rede, sem portal, sem Chrome: 0 lances reais.
     const { ensaioBll } = await import('./ensaio-bll.js');

@@ -589,7 +589,7 @@ LH.vistas = LH.vistas || {};
         const fechar = LH.modal({
           titulo: 'Enviar ao portal',
           html: `<div data-envio>
-            <label class="campo"><span class="campo__rotulo">Portal</span><select data-envio-portal><option value="bll">BLL Compras</option>${real ? '<option value="comprasnet">Compras.gov.br (robô no seu computador)</option>' : ''}</select></label>
+            <label class="campo"><span class="campo__rotulo">Portal</span><select data-envio-portal><option value="bll">BLL Compras</option>${real ? '<option value="bll_local">BLL Compras (robô no seu computador: preenche, você salva)</option><option value="comprasnet">Compras.gov.br (robô no seu computador)</option>' : ''}</select></label>
             <fieldset class="campo envio-modo"><legend class="campo__rotulo">Modo</legend>
               <label class="campo--check"><input type="radio" name="envio-modo" value="simulacao" checked> <span><b>Simulação</b>: nada vai ao portal; mostra o que seria enviado e confere campo a campo.</span></label>
               <label class="campo--check"><input type="radio" name="envio-modo" value="real" ${bll?.real ? '' : 'disabled'}> <span><b>Real</b>${bll?.real ? '' : ' <span class="selo selo--alerta">bloqueado</span>'}</span></label>
@@ -625,6 +625,7 @@ LH.vistas = LH.vistas || {};
         const janelaEnvio = document.querySelector('.modal-fundo:last-of-type');
         janelaEnvio?.addEventListener('change', (ev) => {
           if (ev.target.matches('[data-envio-portal]') && ev.target.value === 'comprasnet') { fechar?.(); enviarComprasLocal(); return; }
+          if (ev.target.matches('[data-envio-portal]') && ev.target.value === 'bll_local') { fechar?.(); enviarComprasLocal(true); return; }
           if (ev.target.name !== 'envio-modo') return;
           const ehReal = ev.target.value === 'real';
           const area = janelaEnvio.querySelector('[data-envio-real]'); if (area) area.hidden = !ehReal;
@@ -716,14 +717,19 @@ LH.vistas = LH.vistas || {};
        * 1) gera a chave; 2) o LicitaHub Robô preenche no PC (sem salvar); 3) a pessoa confere
        * o que ficou nos campos e confirma digitando o número; 4) só então o robô salva.
        */
-      const enviarComprasLocal = () => {
-        const DOWNLOAD = 'https://lstyjthunravkwdszbwi.supabase.co/storage/v1/object/public/downloads/LicitaHub-Robo-1.5.0.zip';
+      const enviarComprasLocal = (bll = false) => {
+        const DOWNLOAD = 'https://lstyjthunravkwdszbwi.supabase.co/storage/v1/object/public/downloads/LicitaHub-Robo-1.7.1.zip';
         const E = LH.dominio?.envioPortal;
         let relogio = null;
         const parar = () => { clearInterval(relogio); relogio = null; };
         LH.modal({
-          titulo: 'Enviar ao Compras.gov.br (robô no seu computador)',
-          html: `<div data-cl>
+          titulo: bll ? 'Preencher na BLL (robô no seu computador)' : 'Enviar ao Compras.gov.br (robô no seu computador)',
+          html: bll ? `<div data-cl data-cl-bll>
+            <p class="fraco">O <b>LicitaHub Robô</b> preenche valor, marca e modelo de cada lote na tela de Proposta da BLL, no Chrome do robô, e <b>para</b>. Os cliques <b>ME/EPP → Salvar → declarações</b> são seus. Depois ele relê e confere.</p>
+            <p class="fraco">Link do processo: ${atual?.extras?.linkProcesso ? 'vindo do cabeçalho da proposta.' : '<b class="texto-perigo">falta no cabeçalho da proposta.</b>'}</p>
+            <p><button type="button" class="btn btn--primario" data-cl-gerar>${icone('enviar')} Gerar chave para o robô</button></p>
+            <div data-cl-estado aria-live="polite"></div>
+          </div>` : `<div data-cl>
             <p class="fraco">O gov.br não aceita login feito pelo servidor. Quem preenche é o <b>LicitaHub Robô</b> no seu computador, e ele <b>só salva depois que você conferir e confirmar aqui</b>.</p>
             <label class="campo"><span class="campo__rotulo">Pregão no Compras.gov.br (UASG e número)</span><input data-cl-pregao value="${esc(atual?.extras?.pregaoComprasnet || '')}" placeholder="UASG 102314 54/2026" autocomplete="off"></label>
             <label class="campo--check"><input type="checkbox" data-cl-auto checked><span><b>Enviar automaticamente</b>: o robô aceita o termo de aceitação do portal, responde "Não" nas declarações de desempate (art. 60) e, se o que o robô preencher for <b>igual</b> à proposta, ele salva sozinho, sem pedir confirmação aqui. Se algo ficar diferente, ele para e não salva.</span></label>
@@ -738,6 +744,8 @@ LH.vistas = LH.vistas || {};
         const caixa = jan.querySelector('[data-cl-estado]');
         const tabela = (conferencia) => `<div class="tabela-rolagem envio-conferencia"><table class="tabela"><thead><tr><th>Item</th><th>Campo</th><th>Na proposta</th><th>No portal (preenchido)</th><th></th></tr></thead><tbody>${conferencia.itens.flatMap((it) => it.campos.filter((c) => c.campo !== 'descricao').map((c) => `<tr class="${c.ok ? '' : 'envio-dif'}"><td>${esc(it.numero)}</td><td>${esc(c.campo)}</td><td>${esc(c.enviado ?? '—')}</td><td>${esc(c.lido ?? '—')}</td><td>${c.ok ? `<span class="selo selo--sucesso">${icone('check')} igual</span>` : `<span class="selo selo--perigo">${icone('fechar')} diferente</span>`}</td></tr>`)).join('')}</tbody></table></div>`;
         const desenhar = (v) => {
+          if (bll && v.estado === 'preenchido') { caixa.querySelector('[data-cl-andamento]').innerHTML = `<p class="nota">${icone('check')} Preenchido (ainda não salvo). No Chrome do robô: <b>ME/EPP → Salvar → declarações</b>; depois aperte Enter no robô.</p>${tabela(v.preenchido.conferencia)}`; return; }
+          if (v.estado === 'conferido') { parar(); caixa.querySelector('[data-cl-andamento]').innerHTML = `<p class="${v.resultado?.ok ? 'nota' : 'nota nota--alerta'}">${icone(v.resultado?.ok ? 'check' : 'alerta')} <b>${v.resultado?.ok ? 'Proposta salva na BLL e conferida campo a campo.' : 'Há diferença entre a BLL e o LicitaHub: confira no portal.'}</b></p><ul>${(v.resultado?.itens || []).map((i) => `<li>${i.ok ? '✔' : '❌'} Lote ${esc(i.numero)}: ${esc(i.texto)}</li>`).join('')}</ul>`; return; }
           const passos = { aguardando_robo: 'Esperando o LicitaHub Robô (abra o programa e cole a chave).', preenchendo: 'O robô está preenchendo a proposta no Compras.gov.br (nada é salvo ainda)...', confirmado: 'Conferido e confirmado. O robô vai salvar agora...', salvando: 'O robô está salvando no Compras.gov.br...' };
           if (passos[v.estado]) { caixa.querySelector('[data-cl-andamento]').innerHTML = LH.carregando(passos[v.estado]); return; }
           parar();
@@ -767,14 +775,14 @@ LH.vistas = LH.vistas || {};
         };
         jan.addEventListener('click', async (ev) => {
           if (ev.target.closest('[data-cl-gerar]')) {
-            const pregao = jan.querySelector('[data-cl-pregao]').value.trim();
-            if (!pregao) { LH.aviso('Informe a UASG e o número do pregão.', 'alerta'); return; }
+            const pregao = jan.querySelector('[data-cl-pregao]')?.value.trim();
+            if (!bll && !pregao) { LH.aviso('Informe a UASG e o número do pregão.', 'alerta'); return; }
             try {
-              const r = await LH.nuvem.api(`/api/propostas/${atual.id}/enviar-local`, { metodo: 'POST', corpo: { pregao, automatico: !!jan.querySelector('[data-cl-auto]')?.checked } });
+              const r = await LH.nuvem.api(`/api/propostas/${atual.id}/enviar-local`, { metodo: 'POST', corpo: bll ? { portal: 'bll' } : { pregao, automatico: !!jan.querySelector('[data-cl-auto]')?.checked } });
               caixa.innerHTML = `<ol class="robo-local__passos">
                   <li><a class="btn" href="${DOWNLOAD}" download>Baixar o LicitaHub Robô (Windows)</a> (só na 1ª vez), extraia o .zip e abra o <b>LicitaHub-Robo.exe</b>.</li>
                   <li>Cole esta chave e aperte Enter: <pre class="robo-local__comando" style="white-space:pre-wrap;word-break:break-all;user-select:all">${esc(r.chave)}</pre><button type="button" class="btn btn--pequeno" data-cl-copiar="${esc(r.chave)}">Copiar chave</button></li>
-                  <li>No Chrome do robô, entre no gov.br (CPF e senha, QR code ou <b>Seu certificado digital</b>).</li>
+                  <li>${bll ? 'Antes, no Prompt: <code>set BLL_PROPOSTA=1</code>. No Chrome do robô, entre VOCÊ na BLL e abra a tela de <b>Proposta</b> do processo.' : 'No Chrome do robô, entre no gov.br (CPF e senha, QR code ou <b>Seu certificado digital</b>).'}</li>
                 </ol><div data-cl-andamento></div>`;
               desenhar(r);
               acompanhar();

@@ -106,3 +106,27 @@ test('proposta local: robô desatualizado e programa aberto duas vezes são recu
   assert.equal((await pedir('GET', '/api/robo-local/tarefa', null, ROBO(chave, 'pc-a'))).status, 200);
   assert.equal((await pedir('GET', '/api/robo-local/tarefa', null, ROBO(chave, 'pc-b'))).status, 409);
 });
+
+test('proposta BLL (1.7.1): robô só preenche e confere; nunca salva; sem link → 400', async () => {
+  PROPOSTA.extras = {};
+  assert.equal((await montar({ desligado: true }).pedir('POST', `/api/propostas/${ID}/enviar-local`, { portal: 'bll' })).status, 400);
+  PROPOSTA.extras = { linkProcesso: 'https://bllcompras.com/Process/ProcessView?param1=x' };
+  try {
+    const { pedir } = montar({ desligado: true }); // não depende de PROPOSTA_ENVIO_REAL: não salva
+    let r = await pedir('POST', `/api/propostas/${ID}/enviar-local`, { portal: 'bll' });
+    assert.equal(r.status, 201);
+    const { chave, tipo } = await r.json();
+    assert.equal(tipo, 'proposta_bll');
+    const t = await (await pedir('GET', '/api/robo-local/tarefa', null, ROBO(chave))).json();
+    assert.deepEqual(t.itens, [{ numero: '1', lote: '1', valor: 4.5, marca: 'Copobras', modelo: 'CP200' }]);
+    assert.match(t.linkProcesso, /bllcompras/);
+    r = await pedir('POST', '/api/robo-local/tarefa', { evento: 'preenchido', lidos: [{ numero: '1', valor: 4.5, marca: 'Copobras', modelo: 'CP200' }], pendentes: ['ME/EPP', 'Salvar', 'declarações'] }, ROBO(chave));
+    assert.equal(r.status, 200);
+    assert.equal((await pedir('POST', `/api/propostas/${ID}/local/confirmar`, { confirmacao: '2026-0042' })).status, 409);
+    assert.equal((await pedir('POST', '/api/robo-local/tarefa', { evento: 'salvando' }, ROBO(chave))).status, 409);
+    r = await pedir('POST', '/api/robo-local/tarefa', { evento: 'conferido', resultado: [{ numero: '1', ok: true, texto: 'igual' }] }, ROBO(chave));
+    assert.equal(r.status, 200);
+    const fim = await (await pedir('GET', `/api/propostas/${ID}/local`)).json();
+    assert.equal(fim.estado, 'conferido'); assert.equal(fim.resultado.ok, true);
+  } finally { delete PROPOSTA.extras; }
+});

@@ -695,3 +695,8 @@ Rollback:
 - worker/ensaio-bll.js (exe: `LicitaHub-Robo.exe ensaio-bll`): 12/12 cenários no simulador HIPOTÉTICO, 0 lances reais.
 - VERSAO_ROBO_LOCAL 1.7.0 (VERSAO_MINIMA* intactas). LINK_DOWNLOAD continua 1.6.1 até o upload do zip 1.7.0.
 - Rollback: servidor = git revert deste commit; PC = voltar para o exe 1.6.1 (BLL some do robô local).
+
+## 1.7.1 — proposta da BLL pelo LicitaHub (12/12/2026)
+- Flag no PC `BLL_PROPOSTA` (padrão 0). Tarefa `pr_` com `portal:'bll'` (`src/api/proposta-local.js`): o robô só preenche (`worker/bll-proposta-pc.js`), nunca clica Salvar/ME-EPP/declarações; servidor recusa `salvando`/`concluido`/confirmar para tarefa BLL; evento novo `conferido`.
+- Ensaio `ensaio-proposta-bll` (tela simulada, Chrome sem rede). Anexos: PENDENTE (seletor não mapeado).
+- Zip 1.7.1 sha256 `7c78b1b3c668022ebf15e4f153bfc1e46afed78457cd57021fe6c45702113a76`. Rollback: LINK_DOWNLOAD e links do site para 1.7.0; código em 2ceccf1.

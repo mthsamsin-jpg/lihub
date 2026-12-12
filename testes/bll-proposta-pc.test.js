@@ -43,3 +43,13 @@ test('conferirSalva compara campo a campo', () => {
   const r = conferirSalva(pedidos, [{ numero: '1', valor: 21.52, marca: 'A', modelo: 'B' }, { numero: '2', valor: 21.6, marca: 'C', modelo: 'D' }]);
   assert.equal(r[0].ok, true); assert.equal(r[1].ok, false); assert.match(r[1].dif[0], /valor/); assert.equal(r[2].ok, false);
 });
+
+test('ensaio da proposta BLL na tela simulada (Chrome sem rede)', async (t) => {
+  const { acharChrome } = await import('../worker/robo-local.js').catch(() => ({}));
+  const { chromium } = await import('playwright-core');
+  const exe = acharChrome?.();
+  if (!exe) return t.skip('Chrome não encontrado');
+  const { ensaioPropostaBll } = await import('../worker/ensaio-bll-proposta.js');
+  const r = await ensaioPropostaBll({ chromium, executablePath: exe });
+  assert.equal(r.passou, true, JSON.stringify(r.cenarios));
+});

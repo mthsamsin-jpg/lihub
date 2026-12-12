@@ -24,7 +24,9 @@ const VALIDADE_MS = 2 * 3600_000;
 const ESTADOS_ABERTOS = new Set(['aguardando_robo', 'preenchendo', 'preenchido', 'confirmado', 'salvando']);
 
 const PedidoLocal = z.object({
-  pregao: z.string().trim().min(3).max(80),
+  pregao: z.string().trim().min(3).max(80).optional(),
+  // 1.7.1: 'bll' = o robô do PC só PREENCHE na BLL; ME/EPP, Salvar e declarações são da pessoa.
+  portal: z.enum(['comprasnet', 'bll']).optional(),
   uasg: z.string().trim().regex(/^\d{6}$/).optional(),
   // Envio automático: se o que o robô preencheu bater com a proposta, salva sem esperar a confirmação na tela.
   automatico: z.boolean().optional(),
@@ -51,6 +53,10 @@ const EventoRobo = z.discriminatedUnion('evento', [
     resultado: z.array(z.object({ numero: z.union([z.string(), z.number()]), ok: z.boolean(), texto: z.string().max(300) })).max(200),
     lidos: z.array(z.object({ numero: z.union([z.string(), z.number()]), valor: z.number().nullable() })).max(200).default([]),
   }),
+  z.object({
+    evento: z.literal('conferido'),
+    resultado: z.array(z.object({ numero: z.union([z.string(), z.number()]), ok: z.boolean(), texto: z.string().max(300) })).max(200),
+  }),
   z.object({ evento: z.literal('falhou'), erro: z.string().max(400), codigo: z.string().max(40).optional() }),
 ]);
 
@@ -58,7 +64,7 @@ const EventoRobo = z.discriminatedUnion('evento', [
 export function vistaDaTarefa(t) {
   if (!t) return { estado: null };
   return {
-    estado: t.estado, pregao: t.pregao, idCompra: t.idCompra, itens: t.itens.map(({ numero, valorTexto, marca, modelo }) => ({ numero, valorTexto, marca, modelo })),
+    tipo: t.tipo || 'proposta', estado: t.estado, pregao: t.pregao, idCompra: t.idCompra, itens: t.itens.map(({ numero, valorTexto, marca, modelo }) => ({ numero, valorTexto, marca, modelo })),
     preenchido: t.preenchido || null, resultado: t.resultado || null, erro: t.erro || null, criadaEm: t.criadaEm, atualizadaEm: t.atualizadaEm,
   };
 }
@@ -70,6 +76,7 @@ export function aplicarEvento(t, ev, regras, agora = Date.now()) {
     preenchido: ['aguardando_robo', 'preenchendo'],
     salvando: ['confirmado'],
     concluido: ['salvando', 'confirmado'],
+    conferido: ['preenchido'],
     falhou: [...ESTADOS_ABERTOS],
   }[ev.evento];
   if (!pode.includes(t.estado)) throw Object.assign(new Error(`Evento "${ev.evento}" fora de hora (tarefa ${t.estado}).`), { status: 409 });
@@ -82,6 +89,10 @@ export function aplicarEvento(t, ev, regras, agora = Date.now()) {
     const todos = ev.resultado.length === t.itens.length && ev.resultado.every((r) => r.ok);
     const valoresOk = t.itens.every((i) => { const l = lidos.find((x) => x.numero === String(i.numero)); return l && Math.round(Number(l.valor) * 100) === i.valorUnidades; });
     t.resultado = { itens: ev.resultado, lidos, ok: todos && valoresOk, conferidoPelaReleitura: valoresOk };
+  }
+  if (ev.evento === 'conferido') {
+    if (t.tipo !== 'proposta_bll') throw Object.assign(new Error('Evento "conferido" é só da proposta da BLL.'), { status: 409 });
+    t.resultado = { itens: ev.resultado, lidos: [], ok: ev.resultado.length === t.itens.length && ev.resultado.every((r) => r.ok), conferidoPelaReleitura: true };
   }
   if (ev.evento === 'falhou') t.erro = { texto: ev.erro, codigo: ev.codigo || null, depoisDoSalvar: t.estado === 'salvando' };
   t.estado = ev.evento;
@@ -116,7 +127,7 @@ export function ligarPropostaLocal(app, { admin, ambiente = process.env, log = c
   const propostaDoMembro = async (c) => {
     const id = c.req.param('id');
     if (!/^[0-9a-f-]{36}$/i.test(id)) throw Object.assign(new Error('Proposta inválida.'), { status: 400 });
-    const { data: proposta } = await admin.from('propostas').select('id, numero, organizacao_id, itens').eq('id', id).maybeSingle();
+    const { data: proposta } = await admin.from('propostas').select('id, numero, organizacao_id, itens, extras').eq('id', id).maybeSingle();
     if (!proposta) throw Object.assign(new Error('Proposta não encontrada.'), { status: 404 });
     const { data: membro } = await admin.from('membros').select('user_id').eq('organizacao_id', proposta.organizacao_id).eq('user_id', c.get('usuario').id).maybeSingle();
     if (!membro) throw Object.assign(new Error('Proposta não encontrada.'), { status: 404 });
@@ -124,11 +135,14 @@ export function ligarPropostaLocal(app, { admin, ambiente = process.env, log = c
   };
   const responder = (c, e) => c.json({ erro: e.message, ...(e.codigo ? { codigo: e.codigo } : {}), ...(e.bloqueios ? { bloqueios: e.bloqueios } : {}) }, e.status || 500);
   const regras = regrasDo('comprasnet');
+  const regrasBll = regrasDo('bll');
 
   app.post('/api/propostas/:id/enviar-local', async (c) => {
     try {
       const proposta = await propostaDoMembro(c);
       const pedido = PedidoLocal.parse(await c.req.json().catch(() => ({})));
+      if (pedido.portal === 'bll') return criarTarefaBll(c, proposta);
+      if (!pedido.pregao) return c.json({ erro: 'Informe a UASG e o número do pregão.' }, 400);
       if (ambiente.PROPOSTA_ENVIO_REAL !== 'permitir') return c.json({ erro: 'O envio real está desligado neste servidor (PROPOSTA_ENVIO_REAL).' }, 403);
       const idCompra = idCompraComprasnet(pedido.pregao, { uasg: pedido.uasg || null });
       if (!idCompra) return c.json({ erro: `Não entendi o pregão "${pedido.pregao}". Informe a UASG e o número, ex.: "UASG 102314 54/2026".` }, 400);
@@ -149,6 +163,26 @@ export function ligarPropostaLocal(app, { admin, ambiente = process.env, log = c
     } catch (e) { return responder(c, e); }
   });
 
+  // BLL (1.7.1): só preenchimento. Não depende de PROPOSTA_ENVIO_REAL porque o robô nunca salva;
+  // a trava fica no PC (BLL_PROPOSTA=1) e os cliques ME/EPP → Salvar → declarações são da pessoa.
+  const criarTarefaBll = async (c, proposta) => {
+    const link = String(proposta.extras?.linkProcesso || '');
+    if (!/^https:\/\/(www\.)?bllcompras\.com\//i.test(link)) return c.json({ erro: 'Falta o link do processo na BLL no cabeçalho da proposta.' }, 400);
+    const preparado = prepararEnvio({ numero: proposta.numero, itens: proposta.itens || [] }, regrasBll);
+    if (preparado.bloqueios.length) return c.json({ erro: 'A proposta tem pendências antes do envio.', bloqueios: preparado.bloqueios }, 422);
+    const antiga = tarefas.get(proposta.id);
+    if (antiga) porChave.delete(antiga.chave);
+    const chave = `pr_${randomBytes(24).toString('base64url')}`;
+    const t = {
+      tipo: 'proposta_bll', chave, propostaId: proposta.id, numero: proposta.numero, organizacaoId: proposta.organizacao_id, usuario: c.get('usuario').id,
+      pregao: 'BLL', idCompra: null, linkProcesso: link, itens: preparado.itens, automatico: false, estado: 'aguardando_robo', criadaEm: agora(), atualizadaEm: agora(),
+    };
+    tarefas.set(proposta.id, t);
+    porChave.set(chave, proposta.id);
+    await registrar(t, 'proposta_local_criada', { proposta: t.numero, portal: 'bll', itens: t.itens.length });
+    return c.json({ chave, ...vistaDaTarefa(t) }, 201);
+  };
+
   app.get('/api/propostas/:id/local', async (c) => {
     try { const p = await propostaDoMembro(c); limpar(); return c.json(vistaDaTarefa(tarefas.get(p.id))); } catch (e) { return responder(c, e); }
   });
@@ -158,6 +192,7 @@ export function ligarPropostaLocal(app, { admin, ambiente = process.env, log = c
       const p = await propostaDoMembro(c);
       const t = tarefas.get(p.id);
       if (!t) return c.json({ erro: 'Não há envio em andamento para esta proposta.' }, 404);
+      if (t.tipo === 'proposta_bll') return c.json({ erro: 'Na BLL quem salva é você, no Chrome (ME/EPP → Salvar → declarações).' }, 409);
       const { confirmacao } = await c.req.json().catch(() => ({}));
       if (t.estado !== 'preenchido') return c.json({ erro: 'O robô ainda não terminou de preencher. Confira o resumo antes de confirmar.' }, 409);
       if (String(confirmacao || '').trim() !== String(t.numero)) return c.json({ erro: 'Confirme digitando o número da proposta.' }, 400);
@@ -183,6 +218,7 @@ export function ligarPropostaLocal(app, { admin, ambiente = process.env, log = c
   app.get('/api/robo-local/tarefa', (c) => {
     try {
       const t = tarefaDaChave(c);
+      if (t.tipo === 'proposta_bll') return c.json({ tipo: 'proposta_bll', estado: t.estado, numero: t.numero, linkProcesso: t.linkProcesso, itens: t.itens.map(({ numero, lote, valorUnidades, marca, modelo }) => ({ numero, lote, valor: valorUnidades / 100, marca, modelo })) });
       return c.json({ tipo: 'proposta', automatico: !!t.automatico, estado: t.estado, numero: t.numero, pregao: t.pregao, idCompra: t.idCompra, itens: t.itens.map(({ numero, valorUnidades, marca, modelo }) => ({ numero, valorUnidades, marca, modelo })) });
     } catch (e) { return responder(c, e); }
   });
@@ -191,10 +227,11 @@ export function ligarPropostaLocal(app, { admin, ambiente = process.env, log = c
     try {
       const t = tarefaDaChave(c);
       const ev = EventoRobo.parse(await c.req.json().catch(() => ({})));
-      aplicarEvento(t, ev, regras, agora());
+      if (t.tipo === 'proposta_bll' && ['salvando', 'concluido'].includes(ev.evento)) throw Object.assign(new Error('Na BLL o robô não salva.'), { status: 409 });
+      aplicarEvento(t, ev, t.tipo === 'proposta_bll' ? regrasBll : regras, agora());
       if (autoConfirmar(t, agora())) await registrar(t, 'proposta_local_confirmada', { proposta: t.numero, pregao: t.pregao, automatico: true });
-      if (['concluido', 'falhou'].includes(ev.evento)) {
-        await registrar(t, ev.evento === 'concluido' ? 'proposta_local_salva' : 'proposta_local_falhou', { proposta: t.numero, pregao: t.pregao, resultado: t.resultado, erro: t.erro });
+      if (['concluido', 'falhou', 'conferido'].includes(ev.evento)) {
+        await registrar(t, ev.evento === 'conferido' ? 'proposta_bll_conferida' : ev.evento === 'concluido' ? 'proposta_local_salva' : 'proposta_local_falhou', { proposta: t.numero, pregao: t.pregao, resultado: t.resultado, erro: t.erro });
         log.info?.(`Proposta ${t.numero} (robô local): ${ev.evento}.`);
       }
       return c.json({ ok: true, estado: t.estado });
