@@ -679,3 +679,8 @@ Rollback:
   (nunca abaixo do piso, nunca cobre a si mesmo, nenhum lance repetido, termina em 1º); captcha = ❓ sem 2º clique; fechada pede confirmação.
 - worker/bll-lance.js: decidirAutomaticoBll (estratégia conservadora: piso, teto, decremento ≥ intervalo, só cobre quando perde o 1º, fechada = sua confirmação).
 - Achados: F01–F07, F10, F12, F13, C1, C3, C6–C8 CORRIGIDOS; F04/F09/C4 parcial; F08 (cronômetro) e C5 (textos aguardando) PENDENTE de captura; C2 (robô do PC) = Etapa C.
+
+## BLL — trava do servidor ROBO_BLL_SERVIDOR (12/12/2026)
+- Padrão 0: o servidor NUNCA abre navegador nem loga na BLL (sessão SOMBRA/leitura/lances, "Testar login", envio de proposta, vigia).
+  Código: worker/bll-flags.js (travaSessaoBll, 1ª linha) e worker/adaptadores/BllAdapter.js (abrir/login → travaServidor). Teste: testes/bll-flags.test.js.
+- Leitura e lance da BLL só pelo robô do PC (Chrome da pessoa). Rollback: ROBO_BLL_SERVIDOR=1 no Render (volta a permitir login do servidor).

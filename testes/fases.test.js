@@ -125,8 +125,8 @@ test('teste de login: portal sem login mapeado é recusado antes de abrir o nave
 test('conexão: BLL com conta pendente ou login não testado não conecta; nada vai ao banco', async () => {
   const item = { id: 'i1', organizacao_id: 'o1', plataforma: 'bll', descricao: 'X', max_price: 10, min_floor_price: 5, quantidade: 1 };
   for (const [situacao, modo, codigo] of [
-    ['aguardando_validacao', 'monitorar', 'conta_pendente'],
-    ['nao_testada', 'lances', 'bll_servidor_sem_lance'], // 12/12: lance BLL nunca pelo servidor
+    ['aguardando_validacao', 'monitorar', 'bll_servidor_desligado'], // a trava do servidor vem antes da situação da conta
+    ['nao_testada', 'lances', 'bll_servidor_desligado'], // 12/12: servidor nunca entra na BLL (ROBO_BLL_SERVIDOR=0)
   ]) {
     const banco = bancoFalso({ id: 'c1', segredo_cifrado: 'x', situacao });
     const g = criarGerenciador({ admin: banco.admin, cofre: cofreFalso, fabricaAdaptador: adaptadorFalso(null), log: {} });

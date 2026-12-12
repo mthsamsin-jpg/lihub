@@ -12,6 +12,7 @@ import { ErroAdaptador } from './base.js';
 import { AdaptadorPorSeletores, criarDiferenciador, lerFase, lerReais, reaisParaCampo } from './playwright.js';
 import { SELETORES } from './seletores.js';
 import { cnpjNaPagina } from '../fases.js';
+import { bllServidor, MSG_BLL_SERVIDOR } from '../bll-flags.js';
 import { lerDadosLote, intervaloEfetivo, faseBll, ConfirmaEncerramento, pareceLogout, MSG_LOGOUT, FilaAcoes } from '../bll-sala.js';
 import { lerMoedaBll, formatarMoedaBll, reaisParaUnidades, eMascarado, quemE, decidirCobertura, provarAceite, RegistroComandos } from '../bll-lance.js';
 
@@ -204,6 +205,7 @@ export class BllAdapter extends AdaptadorPorSeletores {
     this.razaoSocial = deps.razaoSocial || null; // reconhece a NOSSA linha no ranking (a BLL mostra o nome)
     this.cnpjEsperado = deps.cnpjEsperado || null; // CNPJ do Cadastro de Fornecedor (escolha do perfil de operador)
     this.perfil = null; // 'operador' | 'representante' (definido no login)
+    this.env = deps.env || process.env; // ROBO_BLL_SERVIDOR
     this.casas = deps.casas || 2; // casas decimais da sala (2 ou 4, pelo edital)
     this.comandos = new RegistroComandos(); // idempotência: sessão+lote+valor+nonce
     this.sessaoId = deps.sessaoId || 'bll';
@@ -216,9 +218,17 @@ export class BllAdapter extends AdaptadorPorSeletores {
     this.lancando = false;
   }
 
+  /** Trava (ROBO_BLL_SERVIDOR): o navegador do SERVIDOR nunca abre nem loga na BLL com a flag em 0. */
+  travaServidor() {
+    if (!bllServidor(this.env)) throw new ErroAdaptador(MSG_BLL_SERVIDOR, 'bll_servidor_desligado');
+  }
+
+  async abrir(...a) { this.travaServidor(); return super.abrir(...a); }
+
   ctxNosso() { return { razao: this.razaoSocial, cnpj: this.cnpjEsperado, ultimoEnviado: this.ultimoEnviado, apelido: this.apelido || null }; }
 
   async login() {
+    this.travaServidor();
     if (this.credencial?.tipo === 'certificado') return super.login();
     // O login da BLL usa o teclado virtual: confere só os campos que ele usa.
     this.exigir([], 'login');
