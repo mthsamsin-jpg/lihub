@@ -15,10 +15,10 @@ test('etapas: ordem e compatibilidade com validado: true', () => {
   assert.ok(!etapaAtinge('login', 'leitura'));
 });
 
-test('BLL: lances liberados (02/12/2026); Compras.gov.br em leitura (03/12/2026); outros seguem em mapeamento', () => {
+test('BLL de volta à leitura (12/12/2026); Compras.gov.br em lances; outros seguem em mapeamento', () => {
   const bll = situacaoDosPortais().bll;
-  assert.equal(bll.etapa, 'lances');
-  assert.equal(bll.validado, true);
+  assert.equal(bll.etapa, 'leitura');
+  assert.equal(bll.validado, false);
   assert.equal(situacaoDosPortais().comprasnet.etapa, 'lances');
   assert.equal(situacaoDosPortais().licitanet.etapa, 'mapeamento');
 });
@@ -126,7 +126,7 @@ test('conexão: BLL com conta pendente ou login não testado não conecta; nada 
   const item = { id: 'i1', organizacao_id: 'o1', plataforma: 'bll', descricao: 'X', max_price: 10, min_floor_price: 5, quantidade: 1 };
   for (const [situacao, modo, codigo] of [
     ['aguardando_validacao', 'monitorar', 'conta_pendente'],
-    ['nao_testada', 'lances', 'login_nao_testado'],
+    ['nao_testada', 'lances', 'bll_servidor_sem_lance'], // 12/12: lance BLL nunca pelo servidor
   ]) {
     const banco = bancoFalso({ id: 'c1', segredo_cifrado: 'x', situacao });
     const g = criarGerenciador({ admin: banco.admin, cofre: cofreFalso, fabricaAdaptador: adaptadorFalso(null), log: {} });
@@ -135,8 +135,8 @@ test('conexão: BLL com conta pendente ou login não testado não conecta; nada 
   }
 });
 
-test('BLL: com o login testado, monitorar e dar lances podem conectar', () => {
+test('BLL: com o login testado, monitorar conecta; dar lances fica bloqueado (leitura desde 12/12)', () => {
   assert.equal(podeConectar({ etapaPortal: situacaoDosPortais().bll.etapa, situacaoCredencial: 'credencial_ok', modo: 'monitorar' }).ok, true);
-  assert.equal(podeConectar({ etapaPortal: situacaoDosPortais().bll.etapa, situacaoCredencial: 'credencial_ok', modo: 'lances' }).ok, true);
+  assert.equal(podeConectar({ etapaPortal: situacaoDosPortais().bll.etapa, situacaoCredencial: 'credencial_ok', modo: 'lances' }).ok, false);
   assert.equal(podeConectar({ etapaPortal: situacaoDosPortais().comprasnet.etapa, situacaoCredencial: 'credencial_ok', modo: 'lances' }).ok, true);
 });

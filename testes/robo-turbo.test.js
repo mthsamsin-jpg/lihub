@@ -195,7 +195,7 @@ test('BLL: senha pelo teclado virtual (cada botão "a ou b", ordem muda a cada c
   const teclas = ['0 ou 2', '8 ou 6', '3 ou 1', '9 ou 7', '5 ou 4'];
   assert.deepEqual(teclasDaSenha('1234', teclas), [2, 0, 2, 4]);
   assert.throws(() => teclasDaSenha('ab12', teclas), /numérica/);
-  assert.throws(() => teclasDaSenha('1', ['0 ou 2']), /não mostrou o dígito 1/);
+  assert.throws(() => teclasDaSenha('1', ['0 ou 2']), (e) => /não mostrou um dos dígitos/.test(e.message) && !/\d/.test(e.message)); // nunca o dígito
 });
 
 test('Disputa: anuncia a decisão de espera (vencendo) e não repete', async () => {

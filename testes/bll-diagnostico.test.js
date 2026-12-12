@@ -60,8 +60,8 @@ test('C7: valor do lance vai com 2 casas (processo BLL pode ter 4 casas: 1,2345 
   assert.equal(reaisParaCampo(1.2345), '1,23');
 });
 
-test('C8: sala e lance da BLL nunca foram conferidos ao vivo, mas validado: true libera lance', () => {
+test('C8 CORRIGIDO (12/12): sem lance conferido ao vivo, o mapa da BLL fica em leitura (validado: false)', () => {
   assert.equal(SELETORES.bll.conferido.sala, null);
   assert.equal(SELETORES.bll.conferido.lance, null);
-  assert.equal(SELETORES.bll.validado, true);
+  assert.equal(SELETORES.bll.validado, false);
 });

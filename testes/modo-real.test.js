@@ -52,12 +52,12 @@ test('adaptador: leitura de valores, fases, porte e cronômetro', () => {
   assert.equal(lerCronometro('Tempo restante 01:30'), 90_000);
 });
 
-test('adaptadores: BLL tem classe própria e é o único portal liberado; sem navegador nada é enviado', async () => {
+test('adaptadores: BLL tem classe própria (lance bloqueado desde 12/12); sem navegador nada é enviado', async () => {
   assert.ok(criarAdaptador('bll', { credencial: {} }) instanceof BllAdapter);
   assert.ok(criarAdaptador('licitanet', { credencial: {} }) instanceof AdaptadorPorSeletores);
   const s = situacaoDosPortais();
   assert.equal(s.bll.adaptador, 'BllAdapter');
-  assert.ok(Object.entries(s).every(([portal, p]) => p.validado === ['bll', 'comprasnet'].includes(portal)));
+  assert.ok(Object.entries(s).every(([portal, p]) => p.validado === ['comprasnet'].includes(portal)));
   assert.ok(!camposPendentes(SELETORES.bll).includes('sala.lanceNosso'));
   const a = new BllAdapter({ credencial: { tipo: 'senha', login: 'x', senha: 'y' }, carregarPlaywright: async () => { throw new Error('não deve abrir navegador'); } });
   await assert.rejects(a.placeBid(100)); // sem página aberta: falha antes de enviar

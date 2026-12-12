@@ -2,6 +2,7 @@
 // Cria a sessão no banco, abre a credencial do cofre, escolhe o adaptador do
 // portal e liga tudo. As escritas usam o cliente admin (service role): as
 // tabelas do modo real não aceitam escrita vinda do navegador.
+import { travaSessaoBll } from './bll-flags.js';
 import { criarAdaptador, situacaoDosPortais } from './adaptadores/index.js';
 import { criarTelemetria, modoTelemetria } from './telemetria.js';
 import { SessaoReal, leituraV2Ligada, executorV2Ligado } from './sessao.js';
@@ -185,6 +186,10 @@ export function criarGerenciador({
       // Nunca lance sem o piso CONFIRMADO pela pessoa (o piso pode ter vindo de uma sugestão).
       if (modo === 'lances' && !confirmarCada && linhaItem.piso_confirmado === false) {
         throw new ErroModoReal('Confirme o piso deste item (o menor valor que você aceita) antes de deixar o robô dar lances. Edite o item no Robô Turbo 2.0.', 409, 'piso_nao_confirmado');
+      }
+      if (item.plataforma === 'bll') {
+        const bll = travaSessaoBll({ modo, confirmarCada, origem });
+        if (!bll.ok) throw new ErroModoReal(bll.mensagem, 409, bll.codigo);
       }
       if (local) {
         if (!PORTAIS_ROBO_LOCAL.includes(item.plataforma)) throw new ErroModoReal('O robô local só atende o Compras.gov.br por enquanto.', 400, 'portal');

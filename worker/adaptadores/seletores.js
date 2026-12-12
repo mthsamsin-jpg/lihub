@@ -86,10 +86,12 @@ export const SELETORES = {
     },
     // LIBERADO pelo responsável em 02/12/2026 (lances reais e robô de lance autorizados, ciente do
     // reCAPTCHA da BLL), SEM um lance real de teste antes: o 1º lance real é o teste. Proposta segue travada.
-    validado: true,
-    // Login conferido na página pública (e-mail + teclado virtual). A sala ainda
-    // precisa ser mapeada num pregão real, só monitorando.
-    etapa: 'lances',
+    // BLOQUEADO em 12/12/2026 (auditoria do código, docs/licitahub-evolucao/diagnostico-bll): o modal de
+    // lance nunca foi capturado e o caminho tem falhas P0 (cobrir a si mesmo, reenvio, aceite falso).
+    // Volta para 'leitura' (só SOMBRA). Lance na BLL só pelo robô do PC, com captura e pré-voo ARMADO.
+    // Rollback: validado: true + etapa: 'lances' (NÃO fazer sem a Etapa G do plano).
+    validado: false,
+    etapa: 'leitura',
     urlBase: 'https://bllcompras.com',
     login: {
       ...PENDENTE.login,

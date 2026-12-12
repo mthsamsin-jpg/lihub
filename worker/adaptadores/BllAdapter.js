@@ -32,7 +32,7 @@ export function teclasDaSenha(senha, botoes) {
   }
   return [...digitos].map((d) => {
     const i = botoes.findIndex((b) => String(b).split(/\D+/).includes(d));
-    if (i < 0) throw new ErroAdaptador(`O teclado virtual da BLL não mostrou o dígito ${d}. A tela de login pode ter mudado.`, 'seletor_quebrado');
+    if (i < 0) throw new ErroAdaptador('O teclado virtual da BLL não mostrou um dos dígitos da senha. A tela de login pode ter mudado.', 'seletor_quebrado'); // nunca o dígito: é parte da senha
     return i;
   });
 }

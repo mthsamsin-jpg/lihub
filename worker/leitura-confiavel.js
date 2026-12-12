@@ -16,6 +16,12 @@ const SEL_ITEM_COMPRASNET = Object.freeze({
   fase: '[data-test=situacao-item]', tempo: '[data-test=tempo-restante]',
 });
 export const CADEIA_SELETORES = Object.freeze({
+  // BLL (12/12/2026): nenhuma fase de lance capturada (modal do lote nunca gravado). Sem esta entrada a
+  // trava liberava o AUTOMATICO para a BLL (auditoria F12). Fica PENDENTE_CAPTURA até a SOMBRA ao vivo.
+  bll: Object.freeze({
+    aberta: Object.freeze({ status: 'PENDENTE_CAPTURA', seletores: null, fonte: 'Sem captura do modal do lote com a disputa aberta (auditoria 12/12/2026).' }),
+    prorrogacao: Object.freeze({ status: 'PENDENTE_CAPTURA', seletores: null, fonte: 'Sem captura da prorrogação na BLL.' }),
+  }),
   comprasnet: Object.freeze({
     prorrogacao: Object.freeze({
       status: 'CONFIRMADO', seletores: SEL_ITEM_COMPRASNET,

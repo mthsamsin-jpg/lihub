@@ -631,3 +631,20 @@ Princípio: o lance MANUAL é decisão da pessoa; o robô só confere a seguran�
   - 5c bf24c06: PDF direto (servidor PROPOSTA_PDF_DIRETO; Chromium sem JS e sem rede) e documento de pessoa física com nome/CPF. Exemplo fictício: `scripts/pdf-exemplo-pf.js`.
   - Passo 6: modo captura (PC: MODO_CAPTURA=1, só SOMBRA). Página inteira sanitizada 1x por fase + `.mapa.json` dos alvos pendentes.
 - **exe 1.6.1** (local, não publicado) sha256 869873d1a5f64004…: ensaios SOMBRA, LANCES e V3 8/8 APROVADOS, 0 lances reais.
+
+## BLL — Etapa 1: bloqueio imediato (12/12/2026)
+
+Motivo: auditoria do código da BLL (`docs/licitahub-evolucao/diagnostico-bll/AUDITORIA-CODIGO.md`). O caminho de lance nunca rodou e tem falhas P0.
+
+O que mudou:
+- `SELETORES.bll`: `validado: false`, `etapa: 'leitura'`. O lance da BLL fica bloqueado; só SOMBRA/monitorar.
+- `CADEIA_SELETORES.bll`: aberta e prorrogação em `PENDENTE_CAPTURA`. A trava do AUTOMÁTICO passa a bloquear a BLL (F12).
+- Flags por portal (`worker/bll-flags.js`), **padrão desligado**:
+  - servidor: `ROBO_BLL_LANCE`, `ROBO_BLL_AUTO`;
+  - PC: `BLL_LANCE`, `BLL_AUTO`.
+- O Chrome sem tela do servidor **nunca** dá lance na BLL: `travaSessaoBll` recusa `origem !== 'local'` mesmo com as flags em 1.
+- F07: a mensagem do teclado virtual não mostra mais o dígito da senha. Na varredura de vazamentos parecidos, o erro do gov.br já mascarava o CPF, e não achei outro.
+
+Rollback:
+- Mapa: reverter o commit (`validado: true`, `etapa: 'lances'`). **NÃO fazer** sem a Etapa G (pré-voo ARMADO ao vivo).
+- Flags: em 0 ou ausentes, tudo continua bloqueado. Não há nada a desfazer.

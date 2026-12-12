@@ -32,8 +32,9 @@ test('BLL sala: leitura do lote antes da disputa', () => {
   assert.equal(celula('WinnerBidderId'), 'SEM VENCEDOR');
 });
 
-test('BLL: lance liberado (02/12/2026) e proposta conferida num envio real (03/12/2026)', () => {
-  assert.equal(SELETORES.bll.validado, true);
+test('BLL: lance BLOQUEADO (12/12/2026, auditoria) e proposta conferida num envio real (03/12/2026)', () => {
+  assert.equal(SELETORES.bll.validado, false);
+  assert.equal(SELETORES.bll.etapa, 'leitura');
   assert.equal(SELETORES.bll.proposta.validado, true);
   assert.deepEqual(camposPendentes(SELETORES.bll, ['proposta']), []);
   assert.ok(!camposPendentes(SELETORES.bll).includes('sala.lanceNosso')); // reconhecido pelo nome
@@ -208,8 +209,16 @@ test('BLL lance: depois do Efetuar relê a sala e confere se o NOSSO lance apare
   assert.deepEqual(await b.placeBid(10), { conferido: false });
 });
 
-test('BLL lance: com o mapa oficial (liberado) envia pelo modal', async () => {
-  const a = new BllAdapter({ credencial: {} });
+test('BLL lance: com o mapa oficial (bloqueado desde 12/12) NÃO envia nada', async () => {
+  const b = new BllAdapter({ credencial: {} });
+  b.pagina = salaComModal({ modalAberto: true });
+  b.loteAlvo = '1';
+  await assert.rejects(b.placeBid(10), (e) => e.codigo === 'seletores_pendentes');
+  assert.deepEqual(b.pagina.ops, []);
+});
+
+test('BLL lance: com o mapa liberado (só em teste) envia pelo modal', async () => {
+  const a = new BllAdapter({ credencial: {}, seletores: liberada });
   a.pagina = salaComModal({ modalAberto: true });
   a.loteAlvo = '1';
   await a.placeBid(10);

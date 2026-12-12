@@ -39,7 +39,7 @@ function paginaFalsa({ resposta = 'nada', linhas, ranking = [], travou = false }
 }
 
 function adaptador(pagina) {
-  const a = new BllAdapter({ credencial: null, carregarPlaywright: async () => ({}), log: {}, razaoSocial: NOSSA });
+  const a = new BllAdapter({ credencial: null, carregarPlaywright: async () => ({}), log: {}, razaoSocial: NOSSA, seletores: { ...SELETORES.bll, validado: true } }); // mapa liberado SÓ no teste
   a.pagina = pagina;
   a.loteAlvo = '1';
   return a;
@@ -97,8 +97,8 @@ test('F06 (P1): lote "01" não casa com o lote "1" da lista -> lance não sai', 
   await assert.rejects(a.placeBid(9.5), /O lote 01 não apareceu/);
 });
 
-test('F07 (P2/segurança): erro do teclado virtual revela um dígito da senha na mensagem', () => {
-  assert.throws(() => teclasDaSenha('7', ['1 ou 2', '3 ou 4']), (e) => /dígito 7/.test(e.message));
+test('F07 CORRIGIDO (12/12): erro do teclado virtual NÃO revela dígito da senha', () => {
+  assert.throws(() => teclasDaSenha('7', ['1 ou 2', '3 ou 4']), (e) => !/\d/.test(e.message));
 });
 
 test('F08 (P1): sem cronômetro, o diferenciador nunca emite "tempo" (motor cego para prorrogação/fim)', () => {
@@ -131,9 +131,9 @@ test('F11 (P1): fase reconhecida mas fora das de lance -> recusa local com codig
   assert.equal(p.st.cliques, 0);
 });
 
-test('F12 (P0, risco imediato): a trava do AUTOMÁTICO bloqueia o Compras.gov, mas LIBERA a BLL (sem cadeia de seletores)', async () => {
+test('F12 CORRIGIDO (12/12): a trava do AUTOMÁTICO bloqueia a BLL (cadeia PENDENTE_CAPTURA) e o Compras.gov', async () => {
   const { automaticoLiberado } = await import('../worker/leitura-confiavel.js');
-  assert.equal(automaticoLiberado('bll').ok, true);
+  assert.equal(automaticoLiberado('bll').ok, false);
   assert.equal(automaticoLiberado('comprasnet').ok, false);
 });
 
