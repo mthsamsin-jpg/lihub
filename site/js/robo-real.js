@@ -419,11 +419,56 @@ window.LH = window.LH || {};
       this.reenviando = true;
       try { (data || []).forEach((ev) => this.aplicar(ev)); } finally { this.reenviando = false; }
       this.h.mudar(id, { status: 'running', real: { sessaoId: this.sessao.id, modo: this.sessao.modo, status: this.sessao.status } });
+      if (this.item.plataforma === 'bll') this.ligarPainelBll();
+    }
+
+    /** Etapa D: painel BLL (melhor, meu, posição, fase, tempo, intervalo, sugestões, alertas, botões). */
+    ligarPainelBll() {
+      const P = window.LH_PAINEL_BLL; if (!P || this.painelBll) return;
+      const caixa = document.createElement('div');
+      caixa.className = 'painel-bll-caixa';
+      caixa.style.cssText = 'position:fixed;right:16px;bottom:16px;z-index:50;max-width:380px;background:var(--fundo,#fff);border:2px solid #c33;border-radius:8px;padding:10px;box-shadow:0 4px 18px rgba(0,0,0,.25);font-size:14px';
+      document.body.appendChild(caixa);
+      this.painelBll = caixa;
+      this.leituraEm = Date.parse(this.sessao.atualizado_em || '') || null;
+      caixa.addEventListener('click', async (ev) => {
+        const b = ev.target.closest('button'); if (!b || b.disabled) return;
+        const m = this.modeloBll;
+        if (b.hasAttribute('data-bll-copiar') && m?.copiar) { try { await navigator.clipboard.writeText(m.copiar); LH.aviso(`Copiado: ${m.copiar}`, 'ok', 3000); } catch { LH.aviso(`Copie à mão: ${m.copiar}`, 'alerta', 8000); } }
+        else if (b.hasAttribute('data-bll-lance') && m?.melhor != null) { this.ultimaProposta = null; await (window.LH_REGRAS ? this.lanceComConfirmacaoV3(m.melhor, m.intervalo) : this.proporLance(m.melhor)); }
+        else if (b.hasAttribute('data-bll-auto')) LH.aviso('Automático da BLL: só pelo robô do PC (BLL_AUTO=1), depois do 1º lance manual provado no pré-voo (Etapa G).', 'alerta', 9000);
+        else if (b.hasAttribute('data-bll-parar')) { this.parar(); LH.aviso('PARAR TUDO enviado (no PC: Ctrl+Shift+P).', 'perigo', 6000); }
+      });
+      this.tickBll = setInterval(() => this.desenharPainelBll(), 1000);
+      this.desenharPainelBll();
+    }
+
+    desenharPainelBll() {
+      const P = window.LH_PAINEL_BLL; if (!P || !this.painelBll) return;
+      const i = this.item;
+      const lances = [...this.lances.values()].map((x) => ({ valor: x.valor, autor: x.autor, quem: 'outro' }));
+      if (this.nossoLance != null) lances.push({ valor: this.nossoLance, autor: 'nós', quem: 'nosso' });
+      const intervalo = Number(this.sessao.intervalo ?? i.intervalo) > 0 ? Number(this.sessao.intervalo ?? i.intervalo) : null;
+      this.modeloBll = P.modeloPainelBll({
+        agora: Date.now(), leituraEm: this.leituraEm, fase: this.fase ? (window.LH_REGRAS?.normalizarFase(this.fase) || this.fase) : 'desconhecida',
+        fimEm: this.fimEm ?? null, intervalo, piso: i.piso, teto: i.teto, casas: Number(i.casas) === 4 ? 4 : 2,
+        lances, meuUltimo: this.nossoLance, captcha: !!this.captchaBll, logout: !!this.logoutBll, ultimoComando: this.ultimoComandoBll || null,
+      });
+      this.painelBll.innerHTML = P.painelBllHtml(this.modeloBll);
     }
 
     aplicar(ev) {
       if (!ev || this.vistos.has(ev.id)) return;
       this.vistos.add(ev.id);
+      if (this.item.plataforma === 'bll') {
+        this.leituraEm = Math.max(this.leituraEm || 0, Date.parse(ev.criado_em || ev.created_at || '') || Date.now());
+        const t = String(ev.texto || '');
+        if (/🧩|captcha/i.test(t)) this.captchaBll = true;
+        if (/🔑|sess[aã]o BLL caiu/i.test(t)) this.logoutBll = true;
+        if (/DESCONHECIDO/.test(t)) this.ultimoComandoBll = { estado: 'desconhecido', valor: ev.valor ?? null };
+        if (/✅|ACEITO|confirmado na releitura/i.test(t)) { this.ultimoComandoBll = null; this.captchaBll = false; }
+        queueMicrotask(() => this.desenharPainelBll());
+      }
       const id = this.item.id;
       const nome = this.item.descricao;
       const valor = ev.valor == null ? null : Number(ev.valor);
@@ -446,6 +491,7 @@ window.LH = window.LH || {};
         }
       } else if (ev.tipo === 'fase' && ev.fase) {
         this.fase = ev.fase;
+        this.fimEm = Date.parse(ev.fim_em || ev.fimEm || '') || null;
         this.h.mudar(id, { fase: ev.fase, fimEm: null });
       } else if (ev.tipo === 'mensagem') {
         falar(ev.autor || 'Pregoeiro', ev.texto || '', 'robo-chat__msg--oficial', { itemId: id });
@@ -531,6 +577,7 @@ window.LH = window.LH || {};
     sessaoMudou(s) {
       const id = this.item.id;
       this.sessao = { ...this.sessao, ...s };
+      if (this.painelBll) { this.leituraEm = Math.max(this.leituraEm || 0, Date.parse(s.atualizado_em || '') || 0); if (s.status === 'conectado') this.logoutBll = false; }
       const real = { sessaoId: s.id, modo: s.modo, status: s.status };
       if (s.status === 'pausado') { this.status = 'paused'; this.h.mudar(id, { status: 'paused', real }); }
       else if (s.status === 'conectado' || s.status === 'iniciando' || s.status === 'reconectando') { if (this.status !== 'stopped_at_floor') this.status = 'running'; this.h.mudar(id, { status: this.status, real, reconectando: s.status === 'reconectando' }); }
@@ -551,7 +598,11 @@ window.LH = window.LH || {};
     parar() { this.acao('parar'); }
     // O formulário grava os limites no banco logo em seguida: o servidor relê do banco.
     atualizarLimites() { setTimeout(() => this.acao('limites'), 1500); }
-    desligar() { if (this.canal) LH.nuvem.cliente.removeChannel(this.canal); this.canal = null; }
+    desligar() {
+      if (this.canal) LH.nuvem.cliente.removeChannel(this.canal); this.canal = null;
+      if (this.tickBll) clearInterval(this.tickBll); this.tickBll = null;
+      this.painelBll?.remove(); this.painelBll = null;
+    }
   }
 
   /**

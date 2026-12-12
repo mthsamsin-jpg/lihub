@@ -656,3 +656,10 @@ Rollback:
   decidirCobertura (nunca cobre a nós mesmos).
 - BllAdapter.placeBid(valor, _, { manual, nonce }): usa tudo acima; lote "01" = "1".
 - Continua BLOQUEADO em produção (validado:false, etapa leitura, flags 0). Rollback: git revert do commit desta etapa.
+
+## BLL — Etapa D: painel assistido (12/12/2026)
+- site/js/dominio/painel-bll.js (+ -global.js em app.html): melhor, meu, posição, fase, tempo, intervalo, piso/teto,
+  sugestões (cobre o melhor / intermediário), "copiar valor" no formato BLL, alertas ⏳ 🔒 ✔ 🏁 🧩 🔑 ⚠.
+  Leitura > 15 s, logout, captcha, fase desconhecida, intervalo não lido ou lance ❓ = sem sugestão e automático pausado.
+- robo-real.js: só para plataforma 'bll'. "Lance com confirmação" usa a regra única V3; "Ligar automático" só avisa (PC, Etapa G); PARAR TUDO = parar a sessão.
+- Rollback: tirar a linha painel-bll-global.js do app.html (o painel some; nada mais muda).
