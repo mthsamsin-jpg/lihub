@@ -11,6 +11,21 @@ PARAR TUDO: **Ctrl+Shift+P** no robô do PC (ou o botão PARAR TUDO no painel BL
 > Sem proposta cadastrada não há sala para você: o edital diz que só o **licitante** entra na sessão (chave e senha)
 > e só as **propostas classificadas** vão para os lances. "Só SOMBRA" sem proposta não grava nada.
 
+## 0. Itaipulândia PE 139/2026 — proposta PROP-2026-019 (SARAY, Rascunho no LicitaHub)
+
+| Lote | Marca / modelo | Preço unit. (×650) | Piso (robô) |
+|---|---|---|---|
+| 1 Shampoo | Johnson's Baby / Shampoo Regular 200 ml | R$ 21,52 | R$ 19,03 |
+| 2 Sabonete líquido | Baby Dove / Hidratação Glicerinada 200 ml | R$ 21,66 | R$ 20,10 |
+| 3 Lenço umedecido | Natural Baby / Toalhinhas 19x13 cm 100 un | R$ 13,49 | R$ 12,78 |
+| 4 e 5 | fora (custo acima do teto / sem cotação) | — | — |
+
+Pasta: `C:\Users\Samsung\Documents\Pregao-Itaipulandia-2026\` (fichas técnicas + checklist de habilitação). PDF oficial: "Baixar PDF" na PROP-2026-019.
+
+**Domingo 13/12:** 10h aprovação final (custos/ANVISA) → 12h proposta pronta → até 20h VOCÊ cadastra na BLL e clica Salvar/declarações → `LicitaHub-Robo.exe ensaio-bll`.
+Preenchimento assistido (quando o exe 1.7.1 sair): `set BLL_PROPOSTA=1` → o robô preenche valor/marca/modelo e PARA antes do Salvar; campo não achado = ele mostra o valor para você digitar; depois do seu Salvar ele relê e compara.
+**Segunda 14/12:** prazo de proposta 08:59 · T−30 = **08:30** preflight (login, sala, certidões) · 09:00 sessão, lances com intervalo R$ 0,01, pisos acima · plano B na seção 4.
+
 ## 1. O que depende de você (com horário-limite)
 
 | # | Item | Até |
