@@ -281,3 +281,26 @@ Todas as flags ficam desligadas por padrão, e o rollback é desligar a flag (re
 5. Se haverá disputa BLL como **pessoa física** ou só como empresa (SARAY).
 6. Logs do Render da BLL: reconsultar com o helper (ficou na pasta temporária).
 7. Textos reais da etapa fechada e do encerramento aleatório, mensagens de recusa, tempo real do lance.
+
+---
+
+## Etapa 0 — Conformidade (12/12/2026): PERMITIDO COM CONDIÇÕES
+
+Fonte: **Regulamento do Sistema Eletrônico de Licitações — BLL 2025**, https://bll.org.br/wp-content/uploads/2025/08/Regulamento-BLL-2025-.pdf (link "Regulamento - BLL" no rodapé de bll.org.br).
+
+[FATO, leitura do responsável em 12/12/2026] O PDF não tem camada de texto extraível pelas ferramentas permitidas nesta sessão. A leitura foi feita pelo responsável, e os artigos abaixo são os que ele registrou.
+
+| Tema | Regulamento | Consequência no LicitaHub |
+|---|---|---|
+| Robô, automação, captcha, software de terceiros | **Não há menção**, nem proibição | Automação permitida **com condições** |
+| Responsabilidade | Art. 13 §3º e art. 30: o licitante responde por todos os lances e ações feitos com o seu usuário | Cada lance tem prova de releitura e registro; o automático para em qualquer dúvida |
+| Senha | Art. 14: a senha é pessoal e intransferível | Lance **só pelo robô do PC, no Chrome logado pela pessoa**. O servidor nunca guarda nem usa a senha da BLL para lance (`travaSessaoBll`, Etapa 1) |
+| Penalidades | Arts. 34–35: só por declaração falsa e documentação incompleta | Declarações e documentos conferidos pela pessoa antes de cadastrar a proposta |
+| Regras de lance (intervalo, modo, prorrogação) | Vêm do **edital** de cada pregão | O intervalo é lido do edital (obrigatório) ou da sala; sem intervalo conhecido, o lance é bloqueado |
+| Plano e taxa | Arts. 17 em diante: o licitante paga plano/taxa | Checklist: "SARAY com plano BLL ativo" |
+
+**Lance automático nativo (valor final mínimo):** os editais de Itaipulândia (item 3.11) e Chavantes (item 3.10) trazem a cláusula padrão "desde que disponibilizada a funcionalidade no sistema, o licitante poderá parametrizar o seu valor final mínimo". Se a BLL oferecer essa função no cadastro da proposta, ela é o caminho oficial preferido para o automático: o robô só acompanha. **PENDENTE:** confirmar na tela de proposta da BLL (a captura de 03/12 não mostra esse campo).
+
+**Liberação do automático pelo código:** só depois da Etapa G (pré-voo ARMADO + 1º lance manual com prova da releitura), com `ROBO_BLL_AUTO=1` e `BLL_AUTO=1`, e sempre respeitando o edital.
+
+**reCAPTCHA:** nunca contornar, resolver por serviço, esconder automação, falsificar fingerprint nem reaproveitar token. Se aparecer um desafio, o robô para, mostra "🧩 CAPTCHA — resolva na tela" e espera a pessoa resolver.
