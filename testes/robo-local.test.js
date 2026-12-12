@@ -11,7 +11,7 @@ const leitura = (extra = {}) => LeituraLocal.parse({
 });
 
 test('robô local: só o Compras.gov.br', () => {
-  assert.deepEqual([...PORTAIS_ROBO_LOCAL], ['comprasnet']);
+  assert.deepEqual([...PORTAIS_ROBO_LOCAL], ['comprasnet', 'bll']); // BLL desde a Etapa C (12/12): leitura no Chrome da pessoa
 });
 
 test('ponte: a leitura do PC vira a foto da sala', async () => {
@@ -70,7 +70,9 @@ test('gerenciador: robô local só acompanha, só Compras.gov.br, e a chave é c
   const g = criarGerenciador({ admin: {}, cofre: null, log: {} });
   const item = (plataforma) => ({ id: 'i1', organizacao_id: 'o1', plataforma, descricao: 'Copo', max_price: 10, min_floor_price: 5, quantidade: 1 });
   const usuario = { id: 'u1' };
-  await assert.rejects(g.iniciar({ usuario, item: item('bll'), pregao: '1/2026', origem: 'local' }), (e) => e.codigo === 'portal');
+  await assert.rejects(g.iniciar({ usuario, item: item('licitanet'), pregao: '1/2026', origem: 'local' }), (e) => e.codigo === 'portal');
+  // BLL pelo PC: lance pelo LicitaHub segue travado (ROBO_BLL_LANCE=0); o lance com confirmação sai no próprio PC
+  await assert.rejects(g.iniciar({ usuario, item: item('bll'), pregao: '1/2026', modo: 'lances', origem: 'local' }), (e) => e.codigo === 'bll_lance_desligado');
   await assert.rejects(g.iniciar({ usuario, item: item('comprasnet'), pregao: 'UASG 102314 54/2026', modo: 'lances', origem: 'local' }), (e) => e.codigo === 'somente_monitorar');
   assert.throws(() => g.pontePorChave('nada.feito'), (e) => e.codigo === 'sem_sessao' && e.status === 503);
   assert.throws(() => g.pontePorChave(undefined), (e) => e.codigo === 'sem_sessao');
@@ -348,7 +350,7 @@ import { tmpdir } from 'node:os';
 import { join as juntar } from 'node:path';
 
 test('0.5 versão: lances exigem robô 1.4.0; o antigo só SOMBRA e a tela é avisada', () => {
-  assert.equal(VERSAO_PC, '1.6.1');
+  assert.equal(VERSAO_PC, '1.7.0');
   assert.throws(() => conferirVersaoLances('1.3.0'), (e) => e.status === 426 && /só pode ser usado em SOMBRA/.test(e.message));
   conferirVersaoLances('1.4.0');
   const a = new PonteLocalAdapter({ portal: 'comprasnet' });

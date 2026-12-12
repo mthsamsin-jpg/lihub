@@ -33,6 +33,33 @@ PARAR TUDO: **Ctrl+Shift+P** no robô do PC (ou o botão PARAR TUDO no painel BL
 - [ ] No Render: ROBO_BLL_LANCE=0 e ROBO_BLL_AUTO=0 (o servidor nunca dá lance na BLL).
 - [ ] Nenhum deploy marcado para segunda de manhã.
 
+## 2b. Como ligar o robô 1.7.0 na segunda (comandos exatos)
+1. Baixe e descompacte `LicitaHub-Robo-1.7.0.zip` (link na tela do robô no LicitaHub, depois do upload).
+2. Ensaio (domingo, sem rede, 0 lances): abra o **Prompt de Comando** na pasta do exe e rode:
+   ```
+   LicitaHub-Robo.exe ensaio-bll
+   ```
+   Tem de terminar com "Ensaio da BLL APROVADO: 12/12 cenários, 0 lances reais".
+3. No LicitaHub: conecte o item da BLL pelo **robô do PC**, modo **Só monitorar** (o servidor nunca entra na BLL).
+4. Segunda, T−30, no Prompt de Comando (só leitura):
+   ```
+   LicitaHub-Robo.exe
+   ```
+   Digite o código de 6 letras da tela. O robô abre o Chrome dele na BLL: **você** entra (OPERADOR) e abre a sala do pregão ("Lances e informações do lote").
+5. Depois do pré-voo ARMADO (as 6 checagens OK), feche o robô e abra de novo **com o lance ligado** (intervalo do edital: R$ 0,01 na opção 1):
+   ```
+   set BLL_LANCE=1
+   set BLL_INTERVALO=0,01
+   LicitaHub-Robo.exe
+   ```
+   Para dar lance: digite o valor na janela do robô (ex.: `0,44`) e Enter → "Confirmar R$ 0,44 no lote 1? (s/n)" → `s`.
+   Resultado: ✅ ACEITO (provado na releitura) / ❌ recusado com o texto da BLL / ❓ DESCONHECIDO (relê; não reenvia).
+6. Automático (só se combinarmos no pré-voo, depois do 1º ✅): abra com `set BLL_AUTO=1` também e digite `auto` (de novo `auto` desliga).
+7. Parar: `p` + Enter na janela do robô, ou PARAR TUDO / Ctrl+Shift+P na tela do LicitaHub (o robô trava os lances na próxima leitura, em até 5 s).
+
+**Plano B — o robô do PC não lê a sala:** você clica à mão na BLL. No LicitaHub, o painel BLL fica em LEITURA INDISPONÍVEL
+(sem sugestão): anote no papel o melhor lance que a BLL mostra, calcule melhor − R$ 0,01 (nunca abaixo do seu piso) e dê o lance na própria BLL.
+
 ## 3. Segunda-feira
 
 **T−30 (08:30 na opção 2; 09:35 na opção 1): SOMBRA**

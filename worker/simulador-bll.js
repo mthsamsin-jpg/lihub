@@ -1,6 +1,6 @@
 // SIMULADOR DA BLL — HIPOTÉTICO. Não é captura da BLL: reproduz só o que o BllAdapter lê e clica
 // (seletores de worker/adaptadores/seletores.js). Textos de fase/modal são suposições (PENDENTE de captura).
-import { formatarMoedaBll } from '../../worker/bll-lance.js';
+import { formatarMoedaBll } from './bll-lance.js';
 
 const dorme = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -33,7 +33,7 @@ export function criarSalaBll({ casas = 2, intervalo = 1, fase = 'DISPUTA', lote 
     return {
       first() { return this; },
       filter() { return { ...loc('__nada__'), count: async () => 0 }; },
-      count: async () => 0,
+      count: async () => (/recaptcha|hcaptcha|turnstile/.test(s) ? (st.captcha ? 1 : 0) : s.startsWith('tr[id^="row"]') ? linhas().length : 0),
       isVisible: async () => s === '#Value' && st.modal,
       waitFor: async () => { if (s === '#Value' && !st.modal) throw new Error('Timeout'); },
       fill: async (t) => { if (s === '#Value') st.valor = t; },

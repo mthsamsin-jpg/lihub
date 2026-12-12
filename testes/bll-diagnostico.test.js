@@ -17,8 +17,8 @@ test('C1 CORRIGIDO (Etapa A): placeBid da BLL recebe { manual, nonce } (V3 entra
   assert.match(fonte, /\{ manual = false, nonce = null \}/);
 });
 
-test('C2: robô do PC não atende a BLL; o lance BLL só pode sair do servidor (Playwright headless)', () => {
-  assert.deepEqual([...PORTAIS_ROBO_LOCAL], ['comprasnet']);
+test('C2 CORRIGIDO (Etapa C): o robô do PC atende a BLL (leitura no Chrome da pessoa)', () => {
+  assert.ok(PORTAIS_ROBO_LOCAL.includes('bll'));
 });
 
 test('C3 CORRIGIDO (Etapa A): lista de lotes marca o NOSSO lance (razão social ou apelido aprendido)', () => {

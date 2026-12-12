@@ -684,3 +684,14 @@ Rollback:
 - Padrão 0: o servidor NUNCA abre navegador nem loga na BLL (sessão SOMBRA/leitura/lances, "Testar login", envio de proposta, vigia).
   Código: worker/bll-flags.js (travaSessaoBll, 1ª linha) e worker/adaptadores/BllAdapter.js (abrir/login → travaServidor). Teste: testes/bll-flags.test.js.
 - Leitura e lance da BLL só pelo robô do PC (Chrome da pessoa). Rollback: ROBO_BLL_SERVIDOR=1 no Render (volta a permitir login do servidor).
+
+## BLL — Etapa C: robô do PC 1.7.0 (12/12/2026)
+- worker/adaptadores/BllPcAdapter.js: aba da BLL no Chrome do robô (CDP), sem abrir navegador nem digitar senha; lance só com BLL_LANCE=1, automático só com BLL_AUTO=1;
+  🧩 captcha visível = avisa, espera a pessoa e decide pela releitura (sem 2º clique).
+- worker/robo-local-bll.js + robo-local.js (modoBll): leitura a cada 5 s → /api/robo-local/leitura; lance com confirmação digitado na janela (regra única validarLanceManual,
+  piso/teto do item), fechada = 2 confirmações, "auto" só após o 1º lance provado, "p" = PARAR; PARAR TUDO do LicitaHub chega na resposta da leitura (parar:true); MODO_CAPTURA=1 = captura sanitizada.
+- Servidor: PORTAIS_ROBO_LOCAL inclui 'bll' (lance BLL pelo LicitaHub segue travado: ROBO_BLL_LANCE=0 + etapa leitura); /api/robo-local/sessao manda piso/teto/decremento (BLL);
+  PonteLocalAdapter: batimento de 5 s (BLL) e pararPedido no PARAR TUDO.
+- worker/ensaio-bll.js (exe: `LicitaHub-Robo.exe ensaio-bll`): 12/12 cenários no simulador HIPOTÉTICO, 0 lances reais.
+- VERSAO_ROBO_LOCAL 1.7.0 (VERSAO_MINIMA* intactas). LINK_DOWNLOAD continua 1.6.1 até o upload do zip 1.7.0.
+- Rollback: servidor = git revert deste commit; PC = voltar para o exe 1.6.1 (BLL some do robô local).

@@ -1,10 +1,10 @@
-// Etapa E: ensaio no SIMULADOR HIPOTÉTICO da BLL (testes/apoio/simulador-bll.js). Nada aqui toca portal real.
+// Etapa E: ensaio no SIMULADOR HIPOTÉTICO da BLL (worker/simulador-bll.js). Nada aqui toca portal real.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { BllAdapter } from '../worker/adaptadores/BllAdapter.js';
 import { SELETORES } from '../worker/adaptadores/seletores.js';
 import { decidirAutomaticoBll } from '../worker/bll-lance.js';
-import { criarSalaBll } from './apoio/simulador-bll.js';
+import { criarSalaBll } from '../worker/simulador-bll.js';
 
 const NOSSA = 'EMPRESA EXEMPLO COMERCIO LTDA'; // fictícia
 function robo(pagina, extra = {}) {

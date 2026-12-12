@@ -279,6 +279,8 @@ export class PonteLocalAdapter extends PortalAdapter {
       if (this.ultima.em !== visto) {
         if (!this.ultima.sala?.leituraIncompleta) this.watchdogDisparou = false;
         visto = this.ultima.em;
+        // BLL (Etapa C): batimento de leitura viva a cada 5 s -> robo_sessoes.atualizado_em -> painel.
+        if (this.portal === 'bll' && this.ultima.em - (this.batimentoEm || 0) >= 5000) { this.batimentoEm = this.ultima.em; callback({ tipo: 'batimento', em: this.ultima.em }); }
         const iv = this.ultima.sala?.intervaloMinimo;
         if (iv && iv !== this.intervaloVisto) { this.intervaloVisto = iv; callback({ tipo: 'intervalo', valor: iv }); }
         novidade(this.ultima.sala);
@@ -380,6 +382,7 @@ export class PonteLocalAdapter extends PortalAdapter {
    * @returns {number} quantos foram cancelados
    */
   cancelarComandos(motivo = 'Cancelado.') {
+    this.pararPedido = Date.now(); // BLL (Etapa C): o PC vê "parar" na resposta da leitura e trava os lances locais
     const ids = this.comandos.map((c) => c.id);
     this.comandos = [];
     for (const id of ids) {

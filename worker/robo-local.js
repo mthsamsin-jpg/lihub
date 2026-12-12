@@ -19,6 +19,7 @@ import { capturarSala, INTERVALO_CAPTURA_MS, modoCapturaLigado, deveCapturarFase
 import { LINK_DOWNLOAD, VERSAO_ROBO_LOCAL } from './robo-local-protocolo.js';
 import { criarLimitadorManual, esperaReentradaMs, pertoDaAbertura, normalizarFase } from './lance-regras.js';
 import { formatoCodigo } from './pareamento.js';
+import { criarRoboBll, INTERVALO_BLL_MS } from './robo-local-bll.js';
 
 const URL_BASE = (process.env.LICITAHUB_URL || 'https://usolicitahub.com.br').replace(/\/$/, '');
 const PORTA = Number(process.env.CHROME_ROBO_PORTA || 9333);
@@ -234,6 +235,48 @@ async function abrirChromeDoRobo() {
 }
 
 /**
+ * BLL (Etapa C): lê a sala na aba da BLL do Chrome do robô (a pessoa entra na BLL e abre a sala) e
+ * faz o lance COM CONFIRMAÇÃO digitado nesta janela. O robô nunca digita a senha nem abre outro navegador.
+ */
+async function modoBll(info, chave) {
+  const { chromium } = await import('playwright-core');
+  const navegador = await conectarChrome(chromium);
+  const contexto = navegador.contexts()[0];
+  if (!contexto.pages().some((p) => /bllcompras\.com/i.test(p.url()))) {
+    const nova = await contexto.newPage();
+    await nova.goto('https://bllcompras.com/Home/Login', { waitUntil: 'domcontentloaded' }).catch(() => {});
+    dizer('Abri a BLL no Chrome do robô: entre VOCÊ (perfil OPERADOR) e abra a sala do pregão. O robô não digita a senha.');
+  }
+  // Uma entrada só: a resposta de "Confirmar? (s/n)" ou um comando (valor, "auto", "p").
+  const rl = createInterface({ input: process.stdin });
+  let pendente = null;
+  const perguntarBll = (texto) => new Promise((r) => { process.stdout.write(texto); pendente = r; });
+  const robo = criarRoboBll({
+    info, dizer, registrar, perguntar: perguntarBll, paraLeitura,
+    paginas: async () => contexto.pages(),
+    api: (caminho, corpo) => api(chave, caminho, corpo),
+    captura: { ler: lerParaCaptura, deve: deveCapturarFase, salvar: (o) => salvarCapturaFase({ ...o, pasta: PASTA_CAPTURAS }) },
+  });
+  rl.on('line', (linha) => {
+    if (pendente) { const r = pendente; pendente = null; r(linha); return; }
+    robo.digitar(linha).catch((e) => dizer(`Aviso: ${e.message}`));
+  });
+  dizer(`BLL · pregão ${info.pregao} · lote ${info.lote || '1'} · lance ${process.env.BLL_LANCE === '1' ? 'LIGADO (com confirmação)' : 'DESLIGADO (só leitura)'} · automático ${process.env.BLL_AUTO === '1' ? 'permitido (ligue com "auto")' : 'DESLIGADO'}.`);
+  for (;;) {
+    try {
+      await robo.ciclo();
+    } catch (e) {
+      if (e.status === 401) { dizer('A sessão foi encerrada no LicitaHub. Robô parado.'); break; }
+      if (ehFatal(e)) throw e;
+      if (e.rede) dizer(`${e.message} Tentando de novo.`);
+      else dizer(`Aviso: ${e.message}`);
+    }
+    await esperar(INTERVALO_BLL_MS);
+  }
+  rl.close();
+}
+
+/**
  * PROPOSTA (chave pr_...): preenche os campos, PARA, espera a confirmação no LicitaHub e só
  * então salva. Termo e declarações: a pessoa marca no Chrome do robô (o robô só confere).
  */
@@ -390,7 +433,7 @@ export async function trocarCodigoPorChave(codigo, chamar = fetch) {
 }
 
 async function principal() {
-  console.log(`=== LicitaHub Robô · Compras.gov.br · versão ${VERSAO_ROBO_LOCAL}${process.env.LANCE_MANUAL_V2 === "1" ? " · LANCE_MANUAL_V2 ligado" : ""}${process.env.LANCE_MANUAL_V3 === "1" ? " · LANCE_MANUAL_V3 ligado" : ""}${process.env.MODO_CAPTURA === "1" ? " · MODO_CAPTURA (só SOMBRA)" : ""} ===\n`);
+  console.log(`=== LicitaHub Robô · Compras.gov.br e BLL · versão ${VERSAO_ROBO_LOCAL}${process.env.LANCE_MANUAL_V2 === "1" ? " · LANCE_MANUAL_V2 ligado" : ""}${process.env.LANCE_MANUAL_V3 === "1" ? " · LANCE_MANUAL_V3 ligado" : ""}${process.env.MODO_CAPTURA === "1" ? " · MODO_CAPTURA (só SOMBRA)" : ""} ===\n`);
   let chave = process.argv[2] || process.env.ROBO_LOCAL_CHAVE;
   if (!chave) chave = await perguntar('Digite o CÓDIGO de 6 letras da tela do LicitaHub (ou cole a chave) e aperte Enter: ');
   // Etapa G: código curto (2 min, 1 uso) -> a chave vem direto do servidor, sem área de transferência.
@@ -399,6 +442,16 @@ async function principal() {
   if (chave.startsWith('pr_')) return modoProposta(chave);
   if (chave === 'manter') return manterLogado();
   if (chave === 'emergencia') return lanceEmergencia(process.argv.slice(3));
+  if (chave === 'ensaio-bll') {
+    // Ensaio da BLL: sala SIMULADA (HIPOTÉTICA), sem rede, sem portal, sem Chrome: 0 lances reais.
+    const { ensaioBll } = await import('./ensaio-bll.js');
+    dizer('ENSAIO da BLL no simulador (lance com confirmação, prova, captcha, logout, fases, automático até o piso)...');
+    const r = await ensaioBll({ dizer });
+    for (const c of r.cenarios) dizer(`${c.ok ? '✅' : '❌'} ${c.nome}${c.ok ? '' : ` — ${c.erro}`}`);
+    if (!r.passou) throw new Error('Ensaio da BLL REPROVADO.');
+    dizer(`Ensaio da BLL APROVADO: ${r.cenarios.length}/${r.cenarios.length} cenários, ${r.lancesReais} lances reais.`);
+    return;
+  }
   if (chave === 'ensaio') {
     // Ensaio de SOMBRA: sala simulada, sem rede, sem portal, sem Chrome.
     const { ensaioSombra } = await import('./ensaio-sombra.js');
@@ -432,7 +485,8 @@ async function principal() {
       await esperar(15_000);
     }
   }
-  if (info.portal !== 'comprasnet') throw new Error(`Esta sessão é do portal ${info.portal}: o robô local só atende o Compras.gov.br.`);
+  if (info.portal === 'bll') return modoBll(info, chave);
+  if (info.portal !== 'comprasnet') throw new Error(`Esta sessão é do portal ${info.portal}: o robô local só atende o Compras.gov.br e a BLL.`);
   const lances = info.modo === 'lances';
   dizer(`Sessão ${info.sessao_id.slice(0, 8)} · pregão ${info.pregao}${info.lote ? ` · item ${info.lote}` : ''} · ${lances ? 'DANDO LANCES (decididos pelo LicitaHub, com piso e teto conferidos aqui também)' : 'só acompanhando'}.`);
 

@@ -252,6 +252,8 @@ export function ligarModoReal(app, { admin, cofre, gerenciador, navegadorDisponi
         disputa_em: adaptador.disputaEm ?? null, // 5a: o PC tenta a sala a cada 5 s a partir de T-2 min
         sessao_id: sessao.id, portal: sessao.portal, pregao: sessao.pregao_ref, lote: sessao.lote_ref, modo: sessao.modo,
         captura_imagem: !!sessao.captura_imagem, // só o PC usa; a captura nunca sai do PC
+        // BLL (Etapa C): o lance com confirmação sai no PC e confere piso/teto/decremento do item.
+        ...(sessao.portal === 'bll' ? { piso: adaptador.limites?.piso ?? null, teto: adaptador.limites?.teto ?? null, decremento: adaptador.passoMinimo ?? null } : {}),
         id_compra: sessao.portal === 'comprasnet' ? idCompraComprasnet(sessao.pregao_ref) : null, // a extensão abre a sala por ele
       });
     } catch (e) { return responderErro(c, e); }
@@ -260,7 +262,7 @@ export function ligarModoReal(app, { admin, cofre, gerenciador, navegadorDisponi
     try {
       const { adaptador } = ponte(c);
       adaptador.receber(await lerJson(c, LeituraLocal));
-      return c.json({ ok: true });
+      return c.json({ ok: true, ...(adaptador.portal === 'bll' ? { parar: !!adaptador.pararPedido } : {}) });
     } catch (e) { return responderErro(c, e); }
   });
 

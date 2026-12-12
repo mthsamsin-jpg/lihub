@@ -10,7 +10,9 @@ import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { PonteLocalAdapter } from './adaptadores/PonteLocalAdapter.js';
 
 // Portais acompanhados pelo ROBÔ LOCAL (o login do gov.br barra o servidor com captcha).
-export const PORTAIS_ROBO_LOCAL = Object.freeze(['comprasnet']);
+// BLL (Etapa C, 12/12): o robô do PC lê a sala no Chrome da pessoa. Lance BLL pelo servidor segue travado
+// (travaSessaoBll: ROBO_BLL_LANCE=0 e etapa 'leitura'); o lance com confirmação sai no próprio PC (BLL_LANCE=1).
+export const PORTAIS_ROBO_LOCAL = Object.freeze(['comprasnet', 'bll']);
 import { canaisDoAmbiente, criarNotificador } from './notificacoes.js';
 import { criarPareamento } from './pareamento.js';
 import { cautelaInicial, classificarFalhaLogin, conferirFornecedor, podeConectar, snapshotFornecedor } from './fases.js';
@@ -192,7 +194,7 @@ export function criarGerenciador({
         if (!bll.ok) throw new ErroModoReal(bll.mensagem, 409, bll.codigo);
       }
       if (local) {
-        if (!PORTAIS_ROBO_LOCAL.includes(item.plataforma)) throw new ErroModoReal('O robô local só atende o Compras.gov.br por enquanto.', 400, 'portal');
+        if (!PORTAIS_ROBO_LOCAL.includes(item.plataforma)) throw new ErroModoReal('O robô local só atende o Compras.gov.br e a BLL por enquanto.', 400, 'portal');
         if (modo !== 'monitorar' && !lancesLocais) throw new ErroModoReal('Pelo robô local o Compras.gov.br está só acompanhando: lances ainda não autorizados neste servidor (ROBO_LOCAL_LANCES).', 409, 'somente_monitorar');
       }
       // Travas das fases: situação da credencial + etapa do portal (+ cautela nos primeiros lances).
