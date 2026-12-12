@@ -12,10 +12,9 @@ import { PORTAIS_ROBO_LOCAL } from '../worker/gerenciador.js';
 const fases = SELETORES.bll.sala.fases;
 const fonte = readFileSync(new URL('../worker/adaptadores/BllAdapter.js', import.meta.url), 'utf8');
 
-test('C1: placeBid da BLL ignora { manual } e não usa a regra única V3 (validarLanceManual)', () => {
-  assert.equal(BllAdapter.prototype.placeBid.length, 1); // assinatura placeBid(valor)
-  assert.doesNotMatch(fonte, /validarLanceManual|lance-regras/);
-  assert.doesNotMatch(fonte, /manualV3|LANCE_MANUAL_V3|ROBO_LANCE_MANUAL_V3/);
+test('C1 CORRIGIDO (Etapa A): placeBid da BLL recebe { manual, nonce } (V3 entra no robô do PC, Etapa C)', () => {
+  assert.equal(BllAdapter.prototype.placeBid.length, 2); // placeBid(valor, _opcoes, { manual, nonce })
+  assert.match(fonte, /\{ manual = false, nonce = null \}/);
 });
 
 test('C2: robô do PC não atende a BLL; o lance BLL só pode sair do servidor (Playwright headless)', () => {

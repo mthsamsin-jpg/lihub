@@ -12,6 +12,10 @@ import { ErroAdaptador } from './base.js';
 import { AdaptadorPorSeletores, criarDiferenciador, lerFase, lerReais, reaisParaCampo } from './playwright.js';
 import { SELETORES } from './seletores.js';
 import { cnpjNaPagina } from '../fases.js';
+import { lerMoedaBll, formatarMoedaBll, reaisParaUnidades, eMascarado, quemE, decidirCobertura, provarAceite, RegistroComandos } from '../bll-lance.js';
+
+/** Lote "01" e "1" são o mesmo lote. */
+export const mesmoLote = (a, b) => { const n = (x) => String(x ?? '').trim().replace(/^0+(?=\d)/, ''); return n(a) !== '' && n(a) === n(b); };
 
 // Verificação humana VISÍVEL (desafio do reCAPTCHA, caixa "não sou um robô", hCaptcha,
 // Turnstile): o robô para e avisa. O reCAPTCHA v3 invisível (só o selo no canto,
@@ -57,9 +61,10 @@ export function escolherPerfilBll(linhas, cnpjEsperado) {
  * Lotes da sala da BLL a partir das células lidas na página (já como texto).
  * linhas: [{ lote, descricao, inicio, faseTexto, primeiroColocado, melhorLanceTexto }]
  */
-export function lerLotesBll(linhas, fases = SELETORES.bll.sala.fases) {
+export function lerLotesBll(linhas, fases = SELETORES.bll.sala.fases, casas = 2) {
   return (linhas || []).map((l) => {
-    const melhor = lerReais(l.melhorLanceTexto);
+    const unidades = lerMoedaBll(l.melhorLanceTexto, casas);
+    const melhor = unidades == null ? null : unidades / 10 ** casas;
     const colocado = String(l.primeiroColocado || '').trim();
     return {
       lote: String(l.lote || '').trim(),
@@ -68,18 +73,22 @@ export function lerLotesBll(linhas, fases = SELETORES.bll.sala.fases) {
       faseTexto: String(l.faseTexto || '').trim(),
       fase: lerFase(l.faseTexto, fases),
       melhorLance: melhor && melhor > 0 ? melhor : null,
+      melhorUnidades: unidades,
       primeiroColocado: colocado && !/sem vencedor/i.test(colocado) ? colocado : null,
     };
   }).filter((l) => l.lote);
 }
 
 /** Foto da sala no formato do adaptador (lerSala) para o lote pedido (ou o primeiro). */
-export function salaDoLote(lotes, lote) {
+export function salaDoLote(lotes, lote, ctx = {}) {
   // Lote pedido e fora da lista: NÃO cai em outro lote (antes lia o lote 1/3 no lugar do 2).
-  const alvo = lote != null ? (lotes.find((l) => String(l.lote) === String(lote)) || null) : (lotes[0] || null);
-  const lances = alvo?.melhorLance != null
-    ? [{ valor: alvo.melhorLance, autor: alvo.primeiroColocado || 'Concorrente', porte: 'demais', nosso: false, hora: null }]
-    : [];
+  const alvo = lote != null ? (lotes.find((l) => mesmoLote(l.lote, lote)) || null) : (lotes[0] || null);
+  const lances = [];
+  if (alvo?.melhorLance != null) {
+    const l = { valor: alvo.melhorLance, unidades: alvo.melhorUnidades, autor: alvo.primeiroColocado || '', porte: 'demais', hora: null };
+    const quem = quemE(l, ctx);
+    lances.push({ ...l, autor: quem === 'nosso' ? 'nos' : (l.autor || 'Concorrente'), nosso: quem === 'nosso', quem });
+  }
   return { fase: alvo?.fase ?? null, faseTexto: alvo?.faseTexto ?? null, fimEm: null, lances, mensagens: [], lote: alvo, lotes };
 }
 
@@ -97,11 +106,14 @@ export function mesmaEmpresa(a, b) {
 }
 
 /** Ranking do modal do lote -> lances (autor, valor, porte ME, nosso). */
-export function lerRankingBll(linhas, razaoSocial) {
-  return (linhas || []).map((l) => ({
-    valor: lerReais(l.valorTexto), autor: String(l.autor || '').trim(), porte: l.me ? 'me' : 'demais',
-    nosso: mesmaEmpresa(l.autor, razaoSocial), hora: null,
-  })).filter((l) => l.valor != null && l.autor).map((l) => (l.nosso ? { ...l, autor: 'nos' } : l));
+export function lerRankingBll(linhas, razaoSocial, ctx = {}, casas = 2) {
+  return (linhas || []).map((l) => {
+    const unidades = lerMoedaBll(l.valorTexto, casas);
+    const lance = { valor: unidades == null ? null : unidades / 10 ** casas, unidades, autor: String(l.autor || '').trim(), porte: l.me ? 'me' : 'demais', hora: l.hora ?? null,
+      ...(typeof l.marcadoNosso === 'boolean' ? { marcadoNosso: l.marcadoNosso } : {}) };
+    const quem = quemE(lance, { razao: razaoSocial, ...ctx });
+    return { ...lance, quem, nosso: quem === 'nosso' };
+  }).filter((l) => l.valor != null && l.autor).map((l) => (l.nosso ? { ...l, autor: 'nos' } : l));
 }
 
 /** Roda DENTRO da página: ranking do modal do lote, se estiver aberto. */
@@ -191,7 +203,14 @@ export class BllAdapter extends AdaptadorPorSeletores {
     this.razaoSocial = deps.razaoSocial || null; // reconhece a NOSSA linha no ranking (a BLL mostra o nome)
     this.cnpjEsperado = deps.cnpjEsperado || null; // CNPJ do Cadastro de Fornecedor (escolha do perfil de operador)
     this.perfil = null; // 'operador' | 'representante' (definido no login)
+    this.casas = deps.casas || 2; // casas decimais da sala (2 ou 4, pelo edital)
+    this.comandos = new RegistroComandos(); // idempotência: sessão+lote+valor+nonce
+    this.sessaoId = deps.sessaoId || 'bll';
+    this.ultimoEnviado = null;
+    this.fotosAntes = new Map(); // foto do ranking ANTES de cada comando (prova do aceite)
   }
+
+  ctxNosso() { return { razao: this.razaoSocial, cnpj: this.cnpjEsperado, ultimoEnviado: this.ultimoEnviado, apelido: this.apelido || null }; }
 
   async login() {
     if (this.credencial?.tipo === 'certificado') return super.login();
@@ -345,7 +364,7 @@ export class BllAdapter extends AdaptadorPorSeletores {
     const recarregou = await this.recarregarSeTravou();
     let linhas = await this.pagina.evaluate(lerLotesNaPagina, this.sel.sala);
     // As abas da sala (DISPUTA, PRORROGAÇÃO...) filtram os lotes: sem o lote na lista, volta para TODOS.
-    if (this.loteAlvo != null && !linhas.some((l) => String(l.lote) === String(this.loteAlvo))) {
+    if (this.loteAlvo != null && !linhas.some((l) => mesmoLote(l.lote, this.loteAlvo))) {
       const todos = this.pagina.locator('a, button, li').filter({ hasText: /^\s*TODOS\s*$/i }).first();
       if (await todos.count().catch(() => 0)) {
         await todos.click().catch(() => {});
@@ -353,9 +372,9 @@ export class BllAdapter extends AdaptadorPorSeletores {
         linhas = await this.pagina.evaluate(lerLotesNaPagina, this.sel.sala);
       }
     }
-    const sala = salaDoLote(lerLotesBll(linhas, this.sel.sala.fases), this.loteAlvo);
+    const sala = salaDoLote(lerLotesBll(linhas, this.sel.sala.fases, this.casas), this.loteAlvo, this.ctxNosso());
     // Com o modal do lote aberto, o ranking completo substitui o "melhor lance" da lista.
-    const ranking = lerRankingBll(await this.pagina.evaluate(lerRankingNaPagina, this.sel.sala).catch(() => []), this.razaoSocial);
+    const ranking = lerRankingBll(await this.pagina.evaluate(lerRankingNaPagina, this.sel.sala).catch(() => []), this.razaoSocial, this.ctxNosso(), this.casas);
     return { ...sala, ...(ranking.length ? { lances: ranking } : {}), recarregou };
   }
 
@@ -365,54 +384,93 @@ export class BllAdapter extends AdaptadorPorSeletores {
    * confere o que ficou, clica "Efetuar" e espera: campo vazio (aceito), #errorModal
    * (recusado) ou #infoModal (aviso). Nunca usa "Cancelar seu último Lance".
    */
-  async placeBid(valor) {
+  async placeBid(valor, _opcoes, { manual = false, nonce = null } = {}) {
     if (!this.sel.validado) throw new ErroAdaptador('Lance bloqueado na BLL: falta confirmar o primeiro lance real (seletores.js -> bll.validado).', 'seletores_pendentes');
     const s = this.sel.sala;
     const l = this.sel.lance;
     const p = this.pagina;
     const lote = this.loteAlvo ?? '1';
+    const casas = this.casas;
+    const unidades = reaisParaUnidades(valor, casas);
+    const ref = { sessao: this.sessaoId, item: String(lote).replace(/^0+(?=\d)/, '') };
+    const erroR = (msg, codigo) => Object.assign(new ErroAdaptador(msg, codigo), { recuperavel: true });
+    const moeda = (u) => `R$ ${formatarMoedaBll(u, casas)}`;
+    // F01: o último lance ficou DESCONHECIDO? Relê a sala e decide ANTES de qualquer envio novo.
+    let pode = this.comandos.podeEnviar({ ...ref, manual });
+    if (pode.codigo === 'reler_antes') {
+      const ult = this.comandos.ultimo(ref);
+      const agora = await this.lerSala().catch(() => null);
+      if (!agora) throw erroR('❓ O último lance está DESCONHECIDO e a sala não foi lida agora. Nenhum lance novo até reler.', 'lance_desconhecido');
+      const prova = provarAceite({ antes: this.fotosAntes.get(ult.chave) || [], depois: agora.lances, unidades: ult.unidades, enviadoEm: ult.enviadoEm, ctx: this.ctxNosso() });
+      this.comandos.resolverComLeitura({ ...ref, achou: prova.estado === 'aceito' });
+      if (prova.estado === 'aceito') throw erroR(`✅ O lance anterior de ${moeda(ult.unidades)} ESTÁ na sala (confirmado na releitura). Não reenviei.`, 'ja_aceito');
+      pode = this.comandos.podeEnviar({ ...ref, manual });
+    }
+    if (!pode.ok) throw erroR(pode.mensagem, pode.codigo);
     // ANTES do lance: a sala tem de estar lida AGORA, com o lote na tela e em fase de lances.
     const antes = await this.lerSala().catch((e) => { throw new ErroAdaptador(`Não consegui ler a sala antes do lance (${e.message}). Lance não enviado.`, 'lance'); });
-    if (!antes.lote || String(antes.lote.lote) !== String(lote)) throw new ErroAdaptador(`O lote ${lote} não apareceu na lista da sala, nem na aba TODOS (lotes na tela: ${antes.lotes.map((x) => x.lote).join(", ") || "nenhum"}). Lance não enviado.`, 'lance');
+    if (!antes.lote || !mesmoLote(antes.lote.lote, lote)) throw new ErroAdaptador(`O lote ${lote} não apareceu na lista da sala, nem na aba TODOS (lotes na tela: ${antes.lotes.map((x) => x.lote).join(", ") || "nenhum"}). Lance não enviado.`, 'lance');
     if (!FASES_DE_LANCE_BLL.includes(antes.fase)) throw new ErroAdaptador(`Fase lida no lote ${lote}: "${antes.faseTexto || 'desconhecida'}" (interpretada como ${antes.fase || 'sem fase de lances'}). A BLL só aceita lance em DISPUTA, PRORROGAÇÃO, DESEMPATE e REGIONALIDADE. Lance não enviado.`, 'lance');
+    // F03/F04: o automático nunca cobre a nós mesmos e, na dúvida sobre de quem é o melhor, não lança.
+    if (!manual) {
+      const melhor = (antes.lances || []).filter((x) => x.unidades != null).sort((a, b) => a.unidades - b.unidades)[0] || null;
+      if (melhor) {
+        const d = decidirCobertura({ melhor, ctx: this.ctxNosso() });
+        if (d.acao !== 'cobrir') throw erroR(d.motivo, d.acao === 'esperar' ? 'ja_somos_melhor' : 'nosso_desconhecido');
+      }
+    }
     const campo = p.locator(l.campo).first();
     if (!(await campo.isVisible().catch(() => false))) {
-      await p.locator(`tr#row${lote} ${s.abrirLote}`).first().click();
+      await p.locator(`tr#row${antes.lote.lote} ${s.abrirLote}`).first().click();
       await campo.waitFor({ state: 'visible', timeout: 15_000 }).catch(() => {
         throw new ErroAdaptador('O campo de lance da BLL não apareceu (a fase de lances pode não estar aberta). Lance não enviado.', 'lance');
       });
     }
     const dados = await p.locator(s.dadosLote).first().innerText().catch(() => '');
     const loteNaTela = dados.match(/LOTE:\s*(\d+)/i)?.[1];
-    if (loteNaTela !== String(lote)) {
+    if (!mesmoLote(loteNaTela, lote)) {
       throw new ErroAdaptador(`O modal aberto é do lote ${loteNaTela || '?'}, não do ${lote}. Lance não enviado.`, 'lance');
     }
-    const texto = reaisParaCampo(valor);
+    const texto = formatarMoedaBll(unidades, casas).replace(/\./g, '');
     await campo.fill(texto);
-    const ficou = lerReais(await campo.inputValue().catch(() => ''));
-    if (ficou == null || Math.round(ficou * 100) !== Math.round(Number(valor) * 100)) {
+    const ficou = lerMoedaBll(await campo.inputValue().catch(() => ''), casas);
+    if (ficou !== unidades) {
       await campo.fill('').catch(() => {});
-      throw new ErroAdaptador(`O campo de lance ficou com ${ficou ?? 'nada'} em vez de ${texto}: lance não enviado.`, 'lance');
+      throw new ErroAdaptador(`O campo de lance ficou com ${ficou == null ? 'nada' : moeda(ficou)} em vez de ${moeda(unidades)}: lance não enviado.`, 'lance');
     }
+    // Comando novo (nonce único): a partir daqui, o mesmo comando nunca é reenviado.
+    const cmd = this.comandos.abrir({ ...ref, unidades, nonce: nonce || `${Date.now()}-${Math.random().toString(36).slice(2, 10)}` });
+    this.fotosAntes.set(cmd.chave, antes.lances || []);
+    const enviadoEm = Date.now();
+    this.comandos.marcarEnviado(cmd.chave, enviadoEm);
+    this.ultimoEnviado = { unidades, em: enviadoEm };
     await p.locator(l.enviar).first().click();
     const r = await Promise.race([
       p.waitForFunction((q) => document.querySelector(q)?.value === '', l.campo, { timeout: 15_000 }).then(() => 'ok'),
       p.waitForSelector(l.erro, { state: 'visible', timeout: 15_000 }).then(() => 'erro'),
       p.waitForSelector(l.aviso, { state: 'visible', timeout: 15_000 }).then(() => 'aviso'),
     ]).catch(() => 'tempo');
-    if (r === 'ok') {
-      // DEPOIS do lance: relê a sala e confere se o nosso lance apareceu (ranking do modal).
-      const depois = await this.lerSala().catch(() => null);
-      const nosso = depois?.lances?.find((x) => x.nosso && Math.round(x.valor * 100) <= Math.round(Number(valor) * 100));
-      this.ultimoLanceConferido = !!nosso;
-      if (!nosso) this.log?.aviso?.(`BLL: o lance de ${texto} foi aceito, mas ainda não apareceu no ranking lido.`);
-      return { conferido: !!nosso };
+    if (r === 'erro') {
+      const msg = (await p.locator(l.erro).first().innerText().catch(() => '')).replace(/\s+/g, ' ').trim();
+      await this.fecharAvisos();
+      this.comandos.recusado(cmd.chave);
+      throw new ErroAdaptador(`❌ A BLL não aceitou o lance: ${msg || 'sem detalhe'}`, 'lance');
     }
-    const seletor = r === 'erro' ? l.erro : l.aviso;
-    const msg = r === 'tempo' ? '' : (await p.locator(seletor).first().innerText().catch(() => '')).replace(/\s+/g, ' ').trim();
-    await this.fecharAvisos();
-    if (r === 'tempo') throw new ErroAdaptador('A BLL não confirmou o lance a tempo. Confira a sala antes de tentar de novo.', 'lance');
-    throw new ErroAdaptador(`A BLL não aceitou o lance: ${msg || 'sem detalhe'}`, 'lance');
+    const avisoTxt = r === 'aviso' ? (await p.locator(l.aviso).first().innerText().catch(() => '')).replace(/\s+/g, ' ').trim() : '';
+    if (r === 'aviso') await this.fecharAvisos();
+    // F02: "aceito" só com PROVA: entrada nova, nosso valor exato, depois do envio.
+    const depois = await this.lerSala().catch(() => null);
+    const prova = provarAceite({ antes: antes.lances || [], depois: depois?.lances ?? null, unidades, enviadoEm, ctx: this.ctxNosso() });
+    if (prova.estado === 'aceito') {
+      this.comandos.aceito(cmd.chave);
+      this.ultimoLanceConferido = true;
+      if (eMascarado(prova.prova.autor)) this.apelido = prova.prova.autor; // "PARTICIPANTE N" = nós, daqui em diante
+      return { status: 'aceito', conferido: true, unidades, enviadoEm };
+    }
+    this.comandos.desconhecido(cmd.chave);
+    this.ultimoLanceConferido = false;
+    const porque = r === 'tempo' ? 'a BLL não respondeu em 15 s (pode ser captcha ou lentidão)' : r === 'aviso' ? `a BLL mostrou um aviso: ${avisoTxt || 'sem texto'}` : prova.motivo;
+    throw erroR(`❓ DESCONHECIDO: lance de ${moeda(unidades)} no lote ${lote} sem prova na sala (${porque}). NÃO reenvio: vou reler a sala antes de qualquer lance.`, 'lance_desconhecido');
   }
 
   /** A lista de lotes da BLL muda por SignalR: o robô relê a tela a cada intervalo (e recarrega se travar). */

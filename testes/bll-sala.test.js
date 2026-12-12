@@ -60,7 +60,7 @@ test('BLL: lotes lidos da tela (antes e depois da disputa de 02/12)', () => {
 test('BLL: foto da sala no formato do robô', () => {
   const sala = salaDoLote(lerLotesBll([linhaReal, { ...linhaReal, lote: '2', melhorLanceTexto: '10,00' }]), '2');
   assert.equal(sala.lote.lote, '2');
-  assert.deepEqual(sala.lances, [{ valor: 10, autor: 'PARTICIPANTE 397', porte: 'demais', nosso: false, hora: null }]);
+  assert.deepEqual(sala.lances, [{ valor: 10, unidades: 1000, autor: 'PARTICIPANTE 397', porte: 'demais', nosso: false, hora: null, quem: 'desconhecido' }]);
   assert.equal(salaDoLote([], null).lote, null);
 });
 
@@ -202,11 +202,13 @@ test('BLL lance: depois do Efetuar relê a sala e confere se o NOSSO lance apare
   const a = new BllAdapter({ credencial: {}, seletores: liberada, razaoSocial: 'SARAY LIMA GIVIGI' });
   a.pagina = salaComModal({ modalAberto: true });
   a.loteAlvo = '1';
-  assert.deepEqual(await a.placeBid(10), { conferido: true });
+  const ok = await a.placeBid(10);
+  assert.equal(ok.status, 'aceito');
+  assert.equal(ok.conferido, true);
   const b = new BllAdapter({ credencial: {}, seletores: liberada, razaoSocial: 'SARAY LIMA GIVIGI', log: { aviso() {} } });
   b.pagina = salaComModal({ modalAberto: true, rankingDepois: false });
   b.loteAlvo = '1';
-  assert.deepEqual(await b.placeBid(10), { conferido: false });
+  await assert.rejects(b.placeBid(10), (e) => e.codigo === 'lance_desconhecido'); // sem prova = ❓, nunca "enviado"
 });
 
 test('BLL lance: com o mapa oficial (bloqueado desde 12/12) NÃO envia nada', async () => {

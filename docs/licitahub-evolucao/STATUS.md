@@ -648,3 +648,11 @@ O que mudou:
 Rollback:
 - Mapa: reverter o commit (`validado: true`, `etapa: 'lances'`). **NÃO fazer** sem a Etapa G (pré-voo ARMADO ao vivo).
 - Flags: em 0 ou ausentes, tudo continua bloqueado. Não há nada a desfazer.
+
+## BLL — Etapa A: P0 corrigidos (12/12/2026)
+- worker/bll-lance.js: moeda em INTEIRO (lerMoedaBll, 2 ou 4 casas; "R$ 1.234" = 1.234,00; ambíguo = null),
+  RegistroComandos (sessão+lote+valor+nonce; timeout = ❓ DESCONHECIDO; reenvio só após releitura sem prova e, no automático, nunca sem nova confirmação),
+  provarAceite (entrada NOVA, valor exato, nossa, hora ≥ envio), quemE (marca da BLL → último enviado → razão/CNPJ → apelido "PARTICIPANTE N" aprendido no 1º lance provado; dúvida = desconhecido),
+  decidirCobertura (nunca cobre a nós mesmos).
+- BllAdapter.placeBid(valor, _, { manual, nonce }): usa tudo acima; lote "01" = "1".
+- Continua BLOQUEADO em produção (validado:false, etapa leitura, flags 0). Rollback: git revert do commit desta etapa.
