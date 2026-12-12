@@ -425,6 +425,8 @@ export class SessaoReal {
     if (ev.tipo === 'desconhecido') { this.entrarDesconhecido(ev.motivo, ev.textoBruto); return; }
     if (ev.tipo === 'leitura_ok') { this.sairDesconhecido(ev.textoBruto); return; }
     this.leituraOk = true;
+    // Etapa B (BLL): batimento da leitura -> robo_sessoes.atualizado_em (a tela mostra LEITURA INDISPONÍVEL sem ele).
+    if (ev.tipo === 'batimento') { this.atualizarSessao?.({ atualizado_em: new Date(ev.em || Date.now()).toISOString() })?.catch?.(() => {}); return; }
     if (ev.tipo === 'aviso') { this.avisar('status', { texto: ev.texto }); return; }
     if (ev.tipo === 'aguardando') { this.avisar('status', { texto: ev.texto }); return; }
     if (ev.tipo === 'intervalo') { this.aplicarIntervalo(ev.valor); return; }

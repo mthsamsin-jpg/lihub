@@ -45,14 +45,15 @@ test('C5: textos de fase REAIS vistos na BLL (abas, 02/12/2026) mapeiam assim ho
   assert.equal(lerFase('JULGAMENTO', fases), 'habilitacao');
 });
 
-test('C6 [HIPÓTESE de texto]: etapa fechada/aleatória do modo aberto-fechado não vira fase de lance', () => {
-  // Textos NÃO confirmados na BLL (PENDENTE de captura). O teste prova só o que o mapa faria com eles.
-  assert.equal(lerFase('DISPUTA FECHADA', fases), 'encerrada'); // /fechad/ -> sessão seria ENCERRADA
-  assert.equal(lerFase('LANCE FECHADO', fases), 'encerrada');
-  assert.equal(lerFase('TEMPO ALEATÓRIO', fases), null);
-  assert.equal(lerFase('ENCERRAMENTO ALEATÓRIO', fases), null);
+test('C6 CORRIGIDO (Etapa B) [HIPÓTESE de texto]: fechada NÃO encerra a sessão; aleatório é reconhecido', () => {
+  // Textos NÃO confirmados na BLL (PENDENTE de captura).
+  assert.equal(lerFase('DISPUTA FECHADA', fases), 'fechada');
+  assert.equal(lerFase('LANCE FECHADO', fases), 'fechada');
+  assert.equal(lerFase('TEMPO ALEATÓRIO', fases), 'aberta_aleatorio');
+  assert.equal(lerFase('ENCERRAMENTO ALEATÓRIO', fases), 'aberta_aleatorio');
+  assert.equal(lerFase('DISPUTA ENCERRADA', fases), 'encerrada');
+  // conservador até a captura: o automático não lança na fechada nem no aleatório (manual com confirmação)
   assert.equal(FASES_DE_LANCE_BLL.includes('fechada'), false);
-  assert.equal(fases.some(([, f]) => f === 'fechada'), false);
 });
 
 test('C7: valor do lance vai com 2 casas (processo BLL pode ter 4 casas: 1,2345 -> "1,23")', () => {

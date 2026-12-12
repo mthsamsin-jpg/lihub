@@ -172,7 +172,7 @@ function salaComModal({ resposta = 'ok', loteModal = '1', modalAberto = false, f
 const liberada = { ...SELETORES.bll, validado: true };
 
 test('BLL lance: abre o lote certo, digita, confere e clica Efetuar', async () => {
-  const a = new BllAdapter({ credencial: {}, seletores: liberada });
+  const a = new BllAdapter({ credencial: {}, intervaloEdital: 0.01, seletores: liberada });
   a.pagina = salaComModal();
   a.loteAlvo = '1';
   await a.placeBid(255.5);
@@ -180,10 +180,10 @@ test('BLL lance: abre o lote certo, digita, confere e clica Efetuar', async () =
 });
 
 test('BLL lance: recusa da BLL vira erro com a mensagem; lote errado não envia', async () => {
-  const a = new BllAdapter({ credencial: {}, seletores: liberada });
+  const a = new BllAdapter({ credencial: {}, intervaloEdital: 0.01, seletores: liberada });
   a.pagina = salaComModal({ resposta: 'erro', modalAberto: true });
   await assert.rejects(a.placeBid(10), (e) => e.codigo === 'lance' && /Valor acima/.test(e.message));
-  const b = new BllAdapter({ credencial: {}, seletores: liberada });
+  const b = new BllAdapter({ credencial: {}, intervaloEdital: 0.01, seletores: liberada });
   b.pagina = salaComModal({ loteModal: '2', modalAberto: true });
   b.loteAlvo = '1';
   await assert.rejects(b.placeBid(10), /lote 2/);
@@ -191,7 +191,7 @@ test('BLL lance: recusa da BLL vira erro com a mensagem; lote errado não envia'
 });
 
 test('BLL lance: fase sem lance (AGUARDANDO DISPUTA) bloqueia ANTES de digitar', async () => {
-  const a = new BllAdapter({ credencial: {}, seletores: liberada });
+  const a = new BllAdapter({ credencial: {}, intervaloEdital: 0.01, seletores: liberada });
   a.pagina = salaComModal({ faseTexto: 'AGUARDANDO DISPUTA', modalAberto: true });
   a.loteAlvo = '1';
   await assert.rejects(a.placeBid(10), /Fase lida no lote .*AGUARDANDO DISPUTA.*Lance não enviado/);
@@ -199,13 +199,13 @@ test('BLL lance: fase sem lance (AGUARDANDO DISPUTA) bloqueia ANTES de digitar',
 });
 
 test('BLL lance: depois do Efetuar relê a sala e confere se o NOSSO lance apareceu', async () => {
-  const a = new BllAdapter({ credencial: {}, seletores: liberada, razaoSocial: 'SARAY LIMA GIVIGI' });
+  const a = new BllAdapter({ credencial: {}, intervaloEdital: 0.01, seletores: liberada, razaoSocial: 'SARAY LIMA GIVIGI' });
   a.pagina = salaComModal({ modalAberto: true });
   a.loteAlvo = '1';
   const ok = await a.placeBid(10);
   assert.equal(ok.status, 'aceito');
   assert.equal(ok.conferido, true);
-  const b = new BllAdapter({ credencial: {}, seletores: liberada, razaoSocial: 'SARAY LIMA GIVIGI', log: { aviso() {} } });
+  const b = new BllAdapter({ credencial: {}, intervaloEdital: 0.01, seletores: liberada, razaoSocial: 'SARAY LIMA GIVIGI', log: { aviso() {} } });
   b.pagina = salaComModal({ modalAberto: true, rankingDepois: false });
   b.loteAlvo = '1';
   await assert.rejects(b.placeBid(10), (e) => e.codigo === 'lance_desconhecido'); // sem prova = ❓, nunca "enviado"
@@ -220,7 +220,7 @@ test('BLL lance: com o mapa oficial (bloqueado desde 12/12) NÃO envia nada', as
 });
 
 test('BLL lance: com o mapa liberado (só em teste) envia pelo modal', async () => {
-  const a = new BllAdapter({ credencial: {}, seletores: liberada });
+  const a = new BllAdapter({ credencial: {}, intervaloEdital: 0.01, seletores: liberada });
   a.pagina = salaComModal({ modalAberto: true });
   a.loteAlvo = '1';
   await a.placeBid(10);

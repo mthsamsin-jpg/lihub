@@ -12,6 +12,7 @@ import { ErroAdaptador } from './base.js';
 import { AdaptadorPorSeletores, criarDiferenciador, lerFase, lerReais, reaisParaCampo } from './playwright.js';
 import { SELETORES } from './seletores.js';
 import { cnpjNaPagina } from '../fases.js';
+import { lerDadosLote, intervaloEfetivo, faseBll, ConfirmaEncerramento, pareceLogout, MSG_LOGOUT, FilaAcoes } from '../bll-sala.js';
 import { lerMoedaBll, formatarMoedaBll, reaisParaUnidades, eMascarado, quemE, decidirCobertura, provarAceite, RegistroComandos } from '../bll-lance.js';
 
 /** Lote "01" e "1" são o mesmo lote. */
@@ -208,6 +209,11 @@ export class BllAdapter extends AdaptadorPorSeletores {
     this.sessaoId = deps.sessaoId || 'bll';
     this.ultimoEnviado = null;
     this.fotosAntes = new Map(); // foto do ranking ANTES de cada comando (prova do aceite)
+    this.intervaloEdital = deps.intervaloEdital ?? null; // Etapa B: sala -> edital -> digitado
+    this.intervaloDigitado = deps.intervaloDigitado ?? null;
+    this.confEnc = new ConfirmaEncerramento();
+    this.fila = new FilaAcoes(); // uma ação de página por vez nesta aba
+    this.lancando = false;
   }
 
   ctxNosso() { return { razao: this.razaoSocial, cnpj: this.cnpjEsperado, ultimoEnviado: this.ultimoEnviado, apelido: this.apelido || null }; }
@@ -352,6 +358,8 @@ export class BllAdapter extends AdaptadorPorSeletores {
     const p = this.pagina;
     const travou = await p.locator(this.sel.sala.semAtualizacao).count().catch(() => 0);
     if (!travou) return false;
+    // F10: nunca F5 no meio de um lance (o comando ficaria sem prova).
+    if (this.lancando) { this.log?.aviso?.('BLL: a sala pediu F5, mas há um lance em andamento: recarrego depois.'); return false; }
     this.log?.info?.('BLL: a sala parou de atualizar (aviso de F5). Recarregando a página.');
     await p.reload();
     await p.waitForSelector(this.sel.sala.pronta).catch(() => {});
@@ -361,6 +369,7 @@ export class BllAdapter extends AdaptadorPorSeletores {
   }
 
   async lerSala() {
+    const p = this.pagina;
     const recarregou = await this.recarregarSeTravou();
     let linhas = await this.pagina.evaluate(lerLotesNaPagina, this.sel.sala);
     // As abas da sala (DISPUTA, PRORROGAÇÃO...) filtram os lotes: sem o lote na lista, volta para TODOS.
@@ -372,7 +381,18 @@ export class BllAdapter extends AdaptadorPorSeletores {
         linhas = await this.pagina.evaluate(lerLotesNaPagina, this.sel.sala);
       }
     }
+    // Etapa B: sala sem lotes e com tela de login = sessão caiu (nunca reloga sozinho).
+    if (!linhas.length) {
+      const url = (() => { try { return p.url?.() || ''; } catch { return ''; } })();
+      const textoPagina = await p.evaluate?.(() => document.body?.innerText || '').catch?.(() => '') ?? '';
+      if (pareceLogout({ url, textoPagina: typeof textoPagina === 'string' ? textoPagina : '' })) throw new ErroAdaptador(MSG_LOGOUT, 'sessao_caiu');
+    }
     const sala = salaDoLote(lerLotesBll(linhas, this.sel.sala.fases, this.casas), this.loteAlvo, this.ctxNosso());
+    sala.faseBll = faseBll(sala.faseTexto);
+    // "encerrada" só depois de 2 leituras seguidas; uma leitura solta mantém a fase anterior.
+    if (sala.fase === 'encerrada' && !this.confEnc.ler('encerrada')) sala.fase = this.faseAnterior ?? null;
+    else if (sala.fase !== 'encerrada') this.confEnc.ler(sala.fase);
+    this.faseAnterior = sala.fase;
     // Com o modal do lote aberto, o ranking completo substitui o "melhor lance" da lista.
     const ranking = lerRankingBll(await this.pagina.evaluate(lerRankingNaPagina, this.sel.sala).catch(() => []), this.razaoSocial, this.ctxNosso(), this.casas);
     return { ...sala, ...(ranking.length ? { lances: ranking } : {}), recarregou };
@@ -384,7 +404,12 @@ export class BllAdapter extends AdaptadorPorSeletores {
    * confere o que ficou, clica "Efetuar" e espera: campo vazio (aceito), #errorModal
    * (recusado) ou #infoModal (aviso). Nunca usa "Cancelar seu último Lance".
    */
-  async placeBid(valor, _opcoes, { manual = false, nonce = null } = {}) {
+  async placeBid(valor, opcoes, extra = {}) {
+    this.lancando = true;
+    try { return await this.fila.naVez(() => this.placeBidAgora(valor, opcoes, extra)); } finally { this.lancando = false; }
+  }
+
+  async placeBidAgora(valor, _opcoes, { manual = false, nonce = null } = {}) {
     if (!this.sel.validado) throw new ErroAdaptador('Lance bloqueado na BLL: falta confirmar o primeiro lance real (seletores.js -> bll.validado).', 'seletores_pendentes');
     const s = this.sel.sala;
     const l = this.sel.lance;
@@ -431,6 +456,16 @@ export class BllAdapter extends AdaptadorPorSeletores {
     if (!mesmoLote(loteNaTela, lote)) {
       throw new ErroAdaptador(`O modal aberto é do lote ${loteNaTela || '?'}, não do ${lote}. Lance não enviado.`, 'lance');
     }
+    // Etapa B: intervalo mínimo (sala -> edital -> digitado). Sem ele, nenhum lance.
+    const d = lerDadosLote(dados);
+    this.tipoLance = d.tipoLance;
+    const melhorU = Math.min(...(antes.lances || []).map((x) => x.unidades).filter((x) => x != null));
+    const intv = intervaloEfetivo({ sala: d.intervalo, edital: this.intervaloEdital, digitado: this.intervaloDigitado, referencia: Number.isFinite(melhorU) ? melhorU / 10 ** casas : null, casas });
+    if (!intv) throw erroR('⚠ Intervalo mínimo não lido na sala nem informado (edital/digitado): lance não enviado.', 'sem_intervalo');
+    this.intervalo = intv;
+    const intU = reaisParaUnidades(intv.valor, casas);
+    const meuU = (antes.lances || []).filter((x) => x.nosso).map((x) => x.unidades).filter((x) => x != null).sort((a, b) => a - b)[0];
+    if (meuU != null && unidades > meuU - intU) throw erroR(`Lance de ${moeda(unidades)} precisa ser pelo menos ${moeda(intU)} abaixo do seu último (${moeda(meuU)}; intervalo da ${intv.fonte}). Não enviado.`, 'intervalo');
     const texto = formatarMoedaBll(unidades, casas).replace(/\./g, '');
     await campo.fill(texto);
     const ficou = lerMoedaBll(await campo.inputValue().catch(() => ''), casas);
@@ -480,6 +515,9 @@ export class BllAdapter extends AdaptadorPorSeletores {
     let falhas = 0;
     let timer = null;
     let avisoFechada = null;
+    let caiu = false;
+    let ultimoBatimento = 0;
+    let faseDesconhecidaAvisada = null;
     const ciclo = async () => {
       if (parado) return;
       let espera = this.intervaloSegurancaMs;
@@ -497,9 +535,24 @@ export class BllAdapter extends AdaptadorPorSeletores {
           if (!sala.lotes.length) throw new Error('nenhum lote na tela');
           if (avisoFechada) { avisoFechada = null; callback({ tipo: 'aviso', texto: 'A sala da BLL abriu: o robô passou a ler os lances.' }); }
           falhas = 0;
+          if (caiu) { caiu = false; callback({ tipo: 'aviso', texto: '✔ Sessão BLL de volta: o robô voltou a ler a sala.' }); }
+          // Etapa B: fase com texto que o mapa não conhece -> avisa, não derruba.
+          if (sala.fase == null && sala.faseTexto && faseDesconhecidaAvisada !== sala.faseTexto) {
+            faseDesconhecidaAvisada = sala.faseTexto;
+            callback({ tipo: 'aviso', texto: `⚠ Fase desconhecida na BLL: "${sala.faseTexto}". Nenhum lance automático até a fase ser lida.` });
+          }
           novidade(sala);
+          // Batimento (vigia): no máximo a cada 5 s, prova que a leitura está viva.
+          const agora = Date.now();
+          if (agora - ultimoBatimento >= 5000) { ultimoBatimento = agora; callback({ tipo: 'batimento', em: agora }); }
         }
       } catch (e) {
+        if (e?.codigo === 'sessao_caiu') {
+          // 🔑 Nunca reloga sozinho: avisa uma vez e confere de novo com calma (a pessoa entra no Chrome).
+          if (!caiu) { caiu = true; callback({ tipo: 'aviso', texto: MSG_LOGOUT }); }
+          if (!parado) timer = setTimeout(ciclo, Math.max(espera, 10_000));
+          return;
+        }
         falhas += 1;
         if (falhas >= 3) { callback({ tipo: 'queda', motivo: `A leitura da sala da BLL falhou ${falhas} vezes: ${e.message}` }); return; }
         callback({ tipo: 'erro', texto: e.message });

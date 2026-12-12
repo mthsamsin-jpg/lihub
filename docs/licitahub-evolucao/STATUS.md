@@ -663,3 +663,12 @@ Rollback:
   Leitura > 15 s, logout, captcha, fase desconhecida, intervalo não lido ou lance ❓ = sem sugestão e automático pausado.
 - robo-real.js: só para plataforma 'bll'. "Lance com confirmação" usa a regra única V3; "Ligar automático" só avisa (PC, Etapa G); PARAR TUDO = parar a sessão.
 - Rollback: tirar a linha painel-bll-global.js do app.html (o painel some; nada mais muda).
+
+## BLL — Etapa B: robustez da sala (12/12/2026)
+- worker/bll-sala.js: lerDadosLote (lote, TIPO DE LANCE unitário/global, intervalo R$ ou %), intervaloEfetivo (sala → edital → digitado; nenhum = sem lance),
+  faseBll, ConfirmaEncerramento (2 leituras), pareceLogout + MSG_LOGOUT, FilaAcoes, criarBatimento.
+- seletores.js (bll.sala.fases): "fechad" → fechada (não encerra mais a sessão); "aleatóri" → aberta_aleatorio; encerrad/arrematad → encerrada.
+  O automático segue sem lançar em fechada/aleatório (conservador até a captura real).
+- BllAdapter: sem F5 durante lance (F10), uma ação por vez (fila), intervalo obrigatório e ≥ intervalo abaixo do nosso último,
+  "encerrada" só na 2ª leitura, 🔑 sessão caiu = aviso sem relogin, ⚠ fase desconhecida = aviso, batimento ≤ 5 s → robo_sessoes.atualizado_em.
+- Rollback: git revert do commit desta etapa.

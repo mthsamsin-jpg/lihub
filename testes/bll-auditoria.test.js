@@ -40,7 +40,7 @@ function paginaFalsa({ resposta = 'nada', linhas, ranking = [], travou = false }
 }
 
 function adaptador(pagina) {
-  const a = new BllAdapter({ credencial: null, carregarPlaywright: async () => ({}), log: {}, razaoSocial: NOSSA, seletores: { ...SELETORES.bll, validado: true } }); // mapa liberado SÓ no teste
+  const a = new BllAdapter({ credencial: null, carregarPlaywright: async () => ({}), log: {}, razaoSocial: NOSSA, intervaloEdital: 0.01, seletores: { ...SELETORES.bll, validado: true } }); // mapa liberado SÓ no teste
   a.pagina = pagina;
   a.loteAlvo = '1';
   return a;
@@ -124,10 +124,10 @@ test('F09 (P1): logout ANTES da hora parece "sala ainda fechada" (espera calada,
   assert.equal(depois.fechada, false); // sem data: vira erro "nenhum lote" e, na 3ª, queda
 });
 
-test('F10 (P1): placeBid pode RECARREGAR a página (F5) no meio da preparação do lance', async () => {
+test('F10 CORRIGIDO (Etapa B): placeBid NUNCA recarrega a página (F5) no meio do lance', async () => {
   const p = paginaFalsa({ resposta: 'esvazia', travou: true });
   await adaptador(p).placeBid(9.5).catch(() => {});
-  assert.equal(p.st.recargas, 1);
+  assert.equal(p.st.recargas, 0);
 });
 
 test('F11 (P1): fase reconhecida mas fora das de lance -> recusa local com codigo "lance" (recuperável na sala)', async () => {
@@ -149,4 +149,27 @@ test('F13 (P2): a BLL não usa o parser estrito lerValorBR (o "1.234" ambíguo s
   const { lerValorBR } = await import('../worker/leitura-confiavel.js');
   assert.equal(lerValorBR('1.234').ok, false);
   assert.equal(lerReais('1.234'), 1.23);
+});
+
+test('Etapa B: sem intervalo (sala/edital/digitado) o lance NÃO sai', async () => {
+  const p = paginaFalsa({ resposta: 'esvazia' });
+  const a = adaptador(p);
+  a.intervaloEdital = null;
+  await assert.rejects(a.placeBid(9.5), (e) => e.codigo === 'sem_intervalo');
+  assert.equal(p.st.cliques, 0);
+});
+
+test('Etapa B: sala sem lotes com tela de login -> 🔑 sessao_caiu (sem relogar)', async () => {
+  const p = paginaFalsa({ linhas: [] });
+  p.url = () => 'https://bllcompras.com/Home/Login';
+  await assert.rejects(adaptador(p).lerSala(), (e) => e.codigo === 'sessao_caiu' && /🔑/.test(e.message));
+});
+
+test('Etapa B: "encerrada" só depois de 2 leituras seguidas', async () => {
+  const p = paginaFalsa({ linhas: [{ lote: '1', faseTexto: 'DISPUTA', melhorLanceTexto: '10,00' }] });
+  const a = adaptador(p);
+  assert.equal((await a.lerSala()).fase, 'aberta');
+  p.st.linhas = [{ lote: '1', faseTexto: 'DISPUTA ENCERRADA', melhorLanceTexto: '10,00' }];
+  assert.equal((await a.lerSala()).fase, 'aberta'); // 1ª leitura: mantém
+  assert.equal((await a.lerSala()).fase, 'encerrada'); // 2ª: confirma
 });

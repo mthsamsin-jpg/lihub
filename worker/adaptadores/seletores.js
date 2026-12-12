@@ -141,7 +141,7 @@ export const SELETORES = {
       // HOMOLOGADO, CANCELADO, FRACASSADO). JULGAMENTO = lances encerrados, pregoeiro analisando.
       // Fases da BLL (abas da sala): RECEPÇÃO DE PROPOSTAS (sem lance), DISPUTA, PRORROGAÇÃO AUTOMÁTICA, DESEMPATE FINAL,
       // DESEMPATE, REGIONALIDADE (lance), JULGAMENTO, HABILITAÇÃO, ADJUDICAÇÃO... (sem lance). 'DISPUTA' sozinha é fase de lances.
-      fases: [[/julgamento/i, 'habilitacao'], [/adjudica|homologad|cancelad|fracassad|desert/i, 'encerrada'], ...FASES_COMUNS, [/regionalidade/i, 'desempate'], [/^\s*(em\s+)?disputa\s*$/i, 'aberta']],
+      fases: [[/julgamento/i, 'habilitacao'], [/adjudica|homologad|cancelad|fracassad|desert|encerrad|arrematad/i, 'encerrada'], [/fechad/i, 'fechada'], [/aleat[oó]ri/i, 'aberta_aleatorio'], ...FASES_COMUNS, [/regionalidade/i, 'desempate'], [/^\s*(em\s+)?disputa\s*$/i, 'aberta']],
       // Modal do lote, lido em 02/12/2026 (aberto pelo RESPONSÁVEL, à mão; o botão usa
       // reCAPTCHA v3 "genAction"). Ranking: tabela Razão Social | Melhor Lance | ME (checkbox).
       // Mostra o NOME da empresa: o "nosso" lance é a linha com a razão social do fornecedor
