@@ -34,7 +34,10 @@ PARAR TUDO: **Ctrl+Shift+P** no robô do PC (ou o botão PARAR TUDO no painel BL
 - [ ] Nenhum deploy marcado para segunda de manhã.
 
 ## 2b. Como ligar o robô 1.7.0 na segunda (comandos exatos)
-1. Baixe e descompacte `LicitaHub-Robo-1.7.0.zip` (link na tela do robô no LicitaHub, depois do upload).
+1. Baixe e descompacte o 1.7.0: https://lstyjthunravkwdszbwi.supabase.co/storage/v1/object/public/downloads/LicitaHub-Robo-1.7.0.zip
+   sha256 do zip: `134faf84561e33831df10549fba928c389919359fbb94f53adbcfb2a332e9e91` (confira: `certutil -hashfile LicitaHub-Robo-1.7.0.zip SHA256`).
+   **Voltar ao 1.6.1** (só Compras.gov; BLL some do robô): baixe https://lstyjthunravkwdszbwi.supabase.co/storage/v1/object/public/downloads/LicitaHub-Robo-1.6.1.zip
+   (o 1.5.1 também continua no Storage). No servidor, o link volta em worker/robo-local-protocolo.js (LINK_DOWNLOAD) e site/js/robo-real.js.
 2. Ensaio (domingo, sem rede, 0 lances): abra o **Prompt de Comando** na pasta do exe e rode:
    ```
    LicitaHub-Robo.exe ensaio-bll
