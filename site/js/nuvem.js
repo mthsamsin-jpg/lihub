@@ -10,7 +10,7 @@
 window.LH = window.LH || {};
 
 (function () {
-  const VERSAO_TERMOS = '2026-11';
+  const VERSAO_TERMOS = '2026-12-14'; // mudou = novo aceite no próximo login
   const CHAVE_EMPRESA = 'licitahub:empresa-atual';
 
   const esperar = (ms) => new Promise((ok) => setTimeout(ok, ms));
@@ -168,7 +168,7 @@ window.LH = window.LH || {};
         db.from('membros').select('papel').eq('organizacao_id', orgId).eq('user_id', uid).maybeSingle(),
         db.from('empresas').select('*').eq('organizacao_id', orgId).eq('ativo', true).order('criado_em'),
         db.from('kanban_etapas').select('id, nome, cor, posicao, tipo').eq('organizacao_id', orgId).order('posicao'),
-        db.from('assinaturas').select('status, plano, ciclo, periodo_fim, cancelar_no_fim, forma, mp_assinatura_id, status_pagamento, falhas_pagamento, proxima_cobranca').eq('organizacao_id', orgId).maybeSingle(),
+        db.from('assinaturas').select('status, plano, ciclo, periodo_fim, cancelar_no_fim, forma, mp_assinatura_id, status_pagamento, falhas_pagamento, proxima_cobranca, criado_em').eq('organizacao_id', orgId).maybeSingle(),
       ]);
       for (const r of [org, empresas, etapas]) if (r.error) throw new Error(`Não consegui ler os dados da organização: ${r.error.message}`);
 

@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Uso LicitaHub (CNPJ 56.582.179/0001-97). Todos os direitos reservados. Software proprietário: cópia e distribuição proibidas.
 // Servidor do Uso LicitaHub: API de análise de editais (Claude) + sincronização
 // automática com o PNCP. Rode com: npm run servidor
 import { serve } from '@hono/node-server';
@@ -37,7 +38,7 @@ import { canaisDoAmbiente } from '../worker/notificacoes.js';
 import { coletarResultados } from './mercado/coletar.js';
 import { descobrirRetro, dentroDaJanela, termosRetro } from './mercado/retro.js';
 import { avisarRadares, enviadorDoAmbiente } from './radar/avisos.js';
-import { canaisDoAmbiente as canaisDeEmail } from '../worker/notificacoes.js';
+import { canaisDoAmbiente as canaisDeEmail, enviarEmail } from '../worker/notificacoes.js';
 import { lerEditaisAutomaticamente } from './ia/leitura-automatica.js';
 
 const log = criarLog('servidor');
@@ -98,6 +99,8 @@ const app = criarApp({
     pdfMaxBytes: maxBytesPdf(),
   },
   log: criarLog('api'),
+  // Comprovante de cancelamento por e-mail (só se o Resend estiver configurado).
+  enviarRecibo: canaisDeEmail().email ? (m) => enviarEmail(m, canaisDeEmail().email) : null,
 });
 
 // O site (pasta site/) sai pelo mesmo endereço da API.
@@ -230,7 +233,8 @@ app.post('/api/admin/coleta', async (c) => {
   return c.json({ iniciada: true, ...situacaoColeta() }, 202);
 });
 
-ligarSite(app, { publico: { supabaseUrl: config.supabase.url, supabaseChave: config.supabase.chavePublica, siteUrl: config.site.url, assinatura: configCiclo() } });
+ligarSite(app, { publico: { supabaseUrl: config.supabase.url, supabaseChave: config.supabase.chavePublica, siteUrl: config.site.url, assinatura: configCiclo() },
+  registrarCookies: async (r) => { const { error } = await admin.from('consentimentos_cookies').insert(r); if (error) throw error; } });
 
 // No Render (variável RENDER=true), localhost nos links é sempre engano.
 if (process.env.RENDER && /localhost|127\.0\.0\.1/.test(config.site.url)) {

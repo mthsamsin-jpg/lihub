@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Uso LicitaHub (CNPJ 56.582.179/0001-97). Todos os direitos reservados. Software proprietário: cópia e distribuição proibidas.
 // API HTTP do Uso LicitaHub (Hono). Rotas:
 //   GET  /saude                         verificação simples (sem login)
 //   POST /api/editais/analisar          inicia a leitura de um edital pela IA
@@ -58,7 +59,7 @@ const PedidoAnalise = z
  * @param {ReturnType<import('../pncp/detalhes.js').criarDetalhes>|null} [deps.detalhes]  documentos e itens do PNCP
  * @param {object} [deps.opcoes]
  */
-export function criarApp({ repositorio, analisar, obterEdital, pagamentos = null, detalhes = null, opcoes = {}, log = criarLog('api') }) {
+export function criarApp({ repositorio, analisar, obterEdital, pagamentos = null, detalhes = null, opcoes = {}, log = criarLog('api'), enviarRecibo = null }) {
   const {
     origens = ['*'],
     analisesSimultaneas = 2,
@@ -268,7 +269,66 @@ export function criarApp({ repositorio, analisar, obterEdital, pagamentos = null
     if (resposta) return resposta;
     const organizacao = await organizacaoGerenciavel(c, pedido.organizacao_id);
     if (!organizacao) return soDonoOuAdmin(c);
-    return c.json(await pagamentos.cancelar({ organizacao }));
+    const r = await pagamentos.cancelar({ organizacao });
+    const recibo = reciboCancelamento({ organizacao, ate: r.ate });
+    await enviarRecibo?.({ para: c.get('usuario').email, ...recibo }).catch((e) => log.aviso?.(`recibo.cancelamento.falhou: ${e.message}`));
+    return c.json({ ...r, recibo: recibo.protocolo });
+  });
+
+  /** Comprovante de cancelamento (vai por e-mail; o protocolo aparece também na tela). */
+  function reciboCancelamento({ organizacao, ate, arrependimento = false }) {
+    const agora = new Date();
+    const protocolo = `CANC-${agora.toISOString().slice(0, 10).replace(/-/g, '')}-${String(organizacao.id).slice(0, 8)}`;
+    const quando = agora.toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' });
+    const fim = ate ? new Date(ate).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' }) : null;
+    const texto = arrependimento
+      ? `Recebemos seu pedido de desistência (arrependimento em 7 dias, CDC art. 49) em ${quando}. A renovação foi cancelada e o valor será devolvido pelo mesmo meio de pagamento. Protocolo: ${protocolo}.`
+      : `Sua assinatura foi cancelada em ${quando}. Não haverá novas cobranças.${fim ? ` Seu acesso continua até ${fim}.` : ''} Protocolo: ${protocolo}.`;
+    return { protocolo, assunto: arrependimento ? 'Pedido de reembolso recebido' : 'Assinatura cancelada', texto, html: `<p>${texto}</p>` };
+  }
+
+  // --- Aceites (LGPD / Marco Civil) -------------------------------------------
+  // Versão atual dos termos: mudou aqui = a pessoa aceita de novo no próximo login,
+  // MAS nunca no meio de uma disputa (robô ativo): aí fica para depois.
+  const VERSAO_TERMOS_ATUAL = '2026-12-14';
+  const ipDe = (c) => (c.req.header('x-forwarded-for') ?? '').split(',')[0].trim().slice(0, 64) || null;
+  app.get('/api/consentimentos/pendente', async (c) => {
+    const id = c.get('usuario').id;
+    const aceita = await repositorio.versaoTermosAceita?.(id);
+    const desatualizado = aceita !== VERSAO_TERMOS_ATUAL;
+    const roboAtivo = desatualizado ? Boolean(await repositorio.roboAtivoDoUsuario?.(id)) : false;
+    return c.json({ pendente: desatualizado && !roboAtivo, adiado: desatualizado && roboAtivo, versao: VERSAO_TERMOS_ATUAL, aceita });
+  });
+  app.get('/api/consentimentos', async (c) => c.json({ consentimentos: await repositorio.consentimentosDoUsuario(c.get('usuario').id) }));
+  app.post('/api/consentimentos', async (c) => {
+    let corpo = {};
+    try { corpo = await c.req.json(); } catch { return c.json({ erro: 'JSON inválido' }, 400); }
+    const tipos = ['termos_uso', 'politica_privacidade', 'processamento_ia', 'comunicacoes_marketing'];
+    const linhas = (Array.isArray(corpo?.aceites) ? corpo.aceites : [])
+      .filter((a) => tipos.includes(a?.tipo) && typeof a?.aceito === 'boolean')
+      .map((a) => ({ tipo: a.tipo, aceito: a.aceito, versao: VERSAO_TERMOS_ATUAL }));
+    if (!linhas.length) return c.json({ erro: 'Nenhum aceite válido.' }, 400);
+    await repositorio.registrarConsentimentos(c.get('usuario').id, linhas, { ip: ipDe(c), userAgent: (c.req.header('user-agent') ?? '').slice(0, 300) });
+    return c.json({ ok: true, versao: VERSAO_TERMOS_ATUAL });
+  });
+
+  // Arrependimento (CDC art. 49): até 7 dias da 1ª contratação. Cancela a renovação na hora e
+  // registra o pedido; a DEVOLUÇÃO do dinheiro é feita pelo dono no Mercado Pago (nada de dinheiro automático).
+  app.post('/api/assinaturas/arrependimento', async (c) => {
+    if (!pagamentos) return semPagamentos(c);
+    const { pedido, resposta } = await lerPedido(c, PedidoPortal);
+    if (resposta) return resposta;
+    const organizacao = await organizacaoGerenciavel(c, pedido.organizacao_id);
+    if (!organizacao) return soDonoOuAdmin(c);
+    const inicio = Date.parse((await repositorio.inicioAssinatura?.(organizacao.id)) ?? '');
+    if (Number.isFinite(inicio) && Date.now() - inicio > 7 * 864e5) {
+      return c.json({ erro: 'O prazo de 7 dias para desistir já passou. Você ainda pode cancelar a renovação.' }, 409);
+    }
+    const r = await pagamentos.cancelar({ organizacao });
+    log.info?.(`arrependimento.pedido org=${organizacao.id}`);
+    const recibo = reciboCancelamento({ organizacao, ate: r.ate, arrependimento: true });
+    await enviarRecibo?.({ para: c.get('usuario').email, ...recibo }).catch((e) => log.aviso?.(`recibo.arrependimento.falhou: ${e.message}`));
+    return c.json({ ...r, arrependimento: true, mensagem: 'Pedido de reembolso registrado. A renovação foi cancelada e o valor volta pelo mesmo meio de pagamento em até 10 dias úteis.' });
   });
 
   // --- Conta -----------------------------------------------------------------

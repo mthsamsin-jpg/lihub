@@ -28,7 +28,7 @@ window.LH = window.LH || {};
         <label class="campo"><span class="campo__rotulo">E-mail</span><input type="email" name="email" autocomplete="email" required></label>
         <label class="campo"><span class="campo__rotulo">WhatsApp (com DDD)</span><input type="tel" name="telefone" autocomplete="tel-national" inputmode="numeric" required maxlength="15" placeholder="(00) 00000-0000" data-telefone></label>
         <label class="campo"><span class="campo__rotulo">Senha (mínimo 8 caracteres)</span><input type="password" name="senha" autocomplete="new-password" required minlength="8"></label>
-        <label class="marcar"><input type="checkbox" name="termos" required> <span>Li e aceito os <a href="#" data-legal="termos">Termos de uso</a> e a <a href="#" data-legal="privacidade">Política de privacidade</a>.</span></label>
+        <label class="marcar"><input type="checkbox" name="termos" required> <span>Li e aceito os <a href="/termos" target="_blank" rel="noopener">Termos de uso</a> e a <a href="/privacidade" target="_blank" rel="noopener">Política de privacidade</a> (abrem em nova aba).</span></label>
         <label class="marcar"><input type="checkbox" name="marketing"> <span>Quero receber novidades e dicas por e-mail (opcional).</span></label>
         <button class="btn btn--primario btn--grande" type="submit">Criar conta grátis</button>
         <p class="fraco" style="text-align:center">Você começa no plano Free e assina o Pro (R$ 97/mês) ou o Max (R$ 197/mês) quando quiser, por Pix, crédito ou débito.</p>

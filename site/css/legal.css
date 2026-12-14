@@ -1,0 +1,23 @@
+/* Páginas legais, rodapé legal e banner de cookies. Copyright (c) 2026 LicitaHub. Todos os direitos reservados. */
+.pagina-legal { margin: 0; background: #040b16; color: #dfe7f3; font: 16px/1.65 Inter, system-ui, sans-serif; }
+.legal { max-width: 780px; margin: 0 auto; padding: 40px 20px 56px; }
+.legal h1 { font-size: 1.8rem; line-height: 1.25; margin: 8px 0 4px; color: #fff; }
+.legal h2 { font-size: 1.15rem; margin: 2rem 0 .5rem; color: #fff; }
+.legal p, .legal li { color: #c3cddc; }
+.legal a, .rodape-legal a { color: #5fd8ef; }
+.legal table { width: 100%; border-collapse: collapse; font-size: .95rem; }
+.legal th, .legal td { text-align: left; padding: 8px 10px; border-bottom: 1px solid #1b2738; vertical-align: top; }
+.legal__data { color: #8b98ab; font-size: .9rem; }
+.legal__aviso { background: #1a2333; padding: 8px 12px; border-radius: 8px; font-size: .9rem; }
+mark.preencher { background: #ffd54a; color: #111; padding: 0 4px; border-radius: 4px; font-weight: 600; }
+.rodape-legal { border-top: 1px solid #1b2738; padding: 20px; font: 14px/1.6 Inter, system-ui, sans-serif; color: #8b98ab; text-align: center; background: #040b16; }
+.rodape-legal p { margin: 4px 0; }
+.rodape-legal__links { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 16px; margin: 8px 0; }
+.cookies-banner { position: fixed; left: 12px; right: 12px; bottom: 12px; z-index: 9999; max-width: 720px; margin: 0 auto; background: #0d1726; color: #dfe7f3; border: 1px solid #2a3a52; border-radius: 12px; padding: 16px; font: 15px/1.5 Inter, system-ui, sans-serif; box-shadow: 0 8px 30px #0008; }
+.cookies-banner p { margin: 0 0 10px; }
+.cookies-banner a { color: #5fd8ef; }
+.cookies-banner__botoes { display: flex; flex-wrap: wrap; gap: 8px; }
+/* Os 3 botões têm o MESMO destaque (sem "aceitar" chamativo). */
+.cookies-banner button { flex: 1 1 160px; padding: 10px 12px; border-radius: 8px; border: 1px solid #5fd8ef; background: #13233a; color: #fff; font: inherit; cursor: pointer; }
+.cookies-banner fieldset { border: 0; padding: 0; margin: 0 0 10px; }
+.cookies-banner label { display: block; margin: 4px 0; }

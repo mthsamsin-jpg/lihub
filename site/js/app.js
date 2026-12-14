@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Uso LicitaHub (CNPJ 56.582.179/0001-97). Todos os direitos reservados. Software proprietário: cópia e distribuição proibidas.
 /* =============================================================================
    Uso LicitaHub · app.js
    Menu lateral (com acordeão), navegação entre os módulos (SPA por #rota),
@@ -325,7 +326,23 @@ window.LH = window.LH || {};
     if (destino) history.replaceState(null, '', `#/${destino}`);
     else if (!location.hash || location.hash === '#') history.replaceState(null, '', '#/home');
     navegar();
+    pedirNovoAceiteSePreciso();
   };
+
+  // Termos mudaram desde o último aceite: pede de novo. Nunca no meio de uma disputa
+  // (o servidor responde "adiado" quando há robô ativo e a pergunta fica para o próximo login).
+  async function pedirNovoAceiteSePreciso() {
+    if (LH.repo?.modo !== 'real' || !LH.nuvem?.usuario) return;
+    const r = await LH.nuvem.api('/api/consentimentos/pendente').catch(() => null);
+    if (!r?.pendente) return;
+    const ok = await LH.confirmar('Atualizamos nossos termos',
+      'Para continuar, leia e aceite os novos Termos de uso (/termos) e a Política de privacidade (/privacidade). Os links abrem no rodapé desta página.',
+      'Li e aceito', false);
+    if (!ok) { LH.aviso('Sem o aceite dos novos termos não é possível continuar. Você saiu da conta.', 'info', 8000); await LH.nuvem.sair().catch(() => {}); return; }
+    await LH.nuvem.api('/api/consentimentos', { metodo: 'POST', corpo: { aceites: [
+      { tipo: 'termos_uso', aceito: true }, { tipo: 'politica_privacidade', aceito: true },
+    ] } }).then(() => LH.aviso('Obrigado! Aceite registrado.', 'sucesso')).catch((e) => LH.aviso(e.message, 'perigo'));
+  }
 
   /** Tela de abertura: "conectando" (com a tentativa) ou falha com "Tentar de novo". Nunca fica em branco. */
   function telaConexao(estado, texto) {

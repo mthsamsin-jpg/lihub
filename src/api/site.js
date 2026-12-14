@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Uso LicitaHub (CNPJ 56.582.179/0001-97). Todos os direitos reservados. Software proprietário: cópia e distribuição proibidas.
 // Entrega o site (pasta site/) pelo mesmo servidor da API. Assim o navegador
 // fala com um endereço só: sem problemas de CORS e com a volta do Mercado Pago
 // (/assinatura/sucesso, /precos, /painel) caindo no lugar certo.
@@ -39,7 +40,36 @@ export function ehChaveSecreta(chave = '') {
  * @param {{ supabaseUrl: string, supabaseChave: string, siteUrl?: string }} opcoes.publico  só valores que podem ir ao navegador
  * @param {string} [opcoes.bibliotecaSupabase]  caminho do supabase.js (UMD)
  */
-export function ligarSite(app, { pasta = PASTA_SITE, publico, bibliotecaSupabase = caminhoSupabaseNavegador() }) {
+// Páginas legais com endereço limpo (públicas, sem login; a Meta e o Google leem sem JavaScript).
+export const ROTAS_LEGAIS = ['privacidade', 'termos', 'cookies', 'exclusao-de-dados', 'cancelamento'];
+
+/** Política de conteúdo mínima: só o próprio site, Supabase, fontes do Google, Mercado Pago e (se ligado) Meta Pixel. */
+export const CSP = [
+  "default-src 'self'",
+  "script-src 'self' 'unsafe-inline' https://connect.facebook.net",
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+  "font-src 'self' https://fonts.gstatic.com data:",
+  "img-src 'self' data: blob: https:",
+  "media-src 'self' blob:",
+  "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://www.facebook.com https://connect.facebook.net",
+  "frame-src 'self' https://*.mercadopago.com.br https://*.mercadopago.com",
+  "frame-ancestors 'none'",
+  "base-uri 'self'",
+  "form-action 'self' https://*.mercadopago.com.br https://*.mercadopago.com",
+].join('; ');
+
+/** Cabeçalhos de segurança. Flag CABECALHOS_SEGURANCA: padrão ligado; "0" desliga (rollback). */
+export function cabecalhosSeguranca(env = process.env) {
+  if (env.CABECALHOS_SEGURANCA === '0') return {};
+  const h = { 'X-Frame-Options': 'DENY', 'Permissions-Policy': 'camera=(), microphone=(), geolocation=()' };
+  // HSTS só em produção (HTTPS); em localhost quebraria o teste.
+  if (env.RENDER || env.NODE_ENV === 'production') h['Strict-Transport-Security'] = 'max-age=31536000; includeSubDomains';
+  // CSP_MODO=aplicar bloqueia; padrão é só relatar (não quebra nada até ser conferida em produção).
+  h[env.CSP_MODO === 'aplicar' ? 'Content-Security-Policy' : 'Content-Security-Policy-Report-Only'] = CSP;
+  return h;
+}
+
+export function ligarSite(app, { pasta = PASTA_SITE, publico, bibliotecaSupabase = caminhoSupabaseNavegador(), registrarCookies = null, env = process.env }) {
   // Nunca deixar escapar uma chave secreta por engano (service_role / sb_secret_).
   if (ehChaveSecreta(publico.supabaseChave)) {
     throw new Error('A chave do site precisa ser a PÚBLICA do Supabase (SUPABASE_PUBLISHABLE_KEY).');
@@ -51,6 +81,9 @@ export function ligarSite(app, { pasta = PASTA_SITE, publico, bibliotecaSupabase
     siteUrl: (publico.siteUrl ?? '').replace(/\/+$/, ''),
     // Ciclo da assinatura e janela do robô (dias), para os textos da tela.
     assinatura: publico.assinatura ?? null,
+    // Banner de cookies (CONSENTIMENTO_COOKIES=0 desliga) e Meta Pixel (só carrega após aceite de marketing).
+    consentimentoCookies: env.CONSENTIMENTO_COOKIES !== '0',
+    metaPixelId: /^\d{5,20}$/.test(env.META_PIXEL_ID ?? '') ? env.META_PIXEL_ID : null,
   })};\n`;
 
   app.get('/config.js', (c) => {
@@ -71,7 +104,27 @@ export function ligarSite(app, { pasta = PASTA_SITE, publico, bibliotecaSupabase
   app.get('/precos', (c) => c.redirect('/app.html#/perfil', 302));
   app.get('/painel', (c) => c.redirect('/app.html#/home', 302));
 
+  // Prova do aceite de cookies: data, IP, versão e escolhas. Sem dado pessoal além do IP.
+  app.post('/api/site/consentimento-cookies', async (c) => {
+    let corpo = {};
+    try { corpo = await c.req.json(); } catch { return c.json({ erro: 'JSON inválido' }, 400); }
+    const cat = corpo?.categorias ?? {};
+    const registro = {
+      versao: String(corpo?.versao ?? '').slice(0, 40),
+      funcional: cat.funcional === true, analise: cat.analise === true, marketing: cat.marketing === true,
+      ip: (c.req.header('x-forwarded-for') ?? '').split(',')[0].trim().slice(0, 64) || null,
+      user_agent: (c.req.header('user-agent') ?? '').slice(0, 300) || null,
+    };
+    if (!registro.versao) return c.json({ erro: 'versão ausente' }, 400);
+    try { await registrarCookies?.(registro); } catch { /* tabela ainda não criada: o aceite vale no navegador */ }
+    return c.json({ ok: true }, 202);
+  });
+
+  for (const nome of ROTAS_LEGAIS) app.get(`/${nome}`, (c) => c.redirect(`/${nome}.html`, 301));
+
+  const seguranca = cabecalhosSeguranca(env);
   app.use('/*', async (c, next) => {
+    for (const [k, v] of Object.entries(seguranca)) c.header(k, v);
     c.header('X-Content-Type-Options', 'nosniff');
     c.header('Referrer-Policy', 'strict-origin-when-cross-origin');
     await next();

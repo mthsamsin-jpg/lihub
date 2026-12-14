@@ -701,3 +701,37 @@ Rollback:
 - Ensaio `ensaio-proposta-bll` (tela simulada, Chrome sem rede). Anexos: PENDENTE (seletor não mapeado).
 - Zip 1.7.1 sha256 `7c78b1b3c668022ebf15e4f153bfc1e46afed78457cd57021fe6c45702113a76`. Rollback: LINK_DOWNLOAD e links do site para 1.7.0; código em 2ceccf1.
 - 1.7.2: anexos (captura dos campos de arquivo; anexa só com 1 campo reconhecido + "s" na janela; confere nome/tamanho e a lista da tela) e lotes condicionais (`lotes` na tarefa BLL). Zip sha256 `f82958a4d1aded1cf8bbb0b279d15a09f3363b01aaba20471022709888451598`. Rollback: links para 1.7.1 / commit edadef1.
+<<<<<<< HEAD
+=======
+
+## Enviar proposta com 1 clique (BLL) · 14/12/2026 · **pronta em simulação, DESLIGADA**
+O cliente confere e confirma no LicitaHub; o robô do PC salva na BLL. Nada vai ao ar antes de 16/12 12:00 (disputa de Riversul 16/12 09:00).
+
+- **Flags (padrão seguro = 0):** servidor `ROBO_BLL_ENVIO=1` (Render) · PC `BLL_ENVIO_AUTOMATICO=1` (Prompt, antes de abrir o robô). Com qualquer uma em 0 o fluxo é o de sempre (robô preenche, pessoa salva).
+- **Termo:** 1 vez por empresa, guardado em `robo_acoes` (append-only: `termo_envio_aceito` / `termo_envio_revogado`, com usuário, empresa, data/hora, IP, versão `v1-2026-12-14`). Sem migração. Revogar a qualquer hora no próprio modal.
+- **Declarações:** o robô lê na tela da BLL o texto exato de cada caixa marcável (fora das linhas dos lotes) e o texto da confirmação do Salvar. Catálogo fechado (`worker/bll-envio.js`): ME/EPP (LC 123) e "Ao salvar ... habilitação e conformidade". Qualquer outra → bloqueia ("esta declaração precisa ser feita no portal").
+- **Comando:** `POST /api/propostas/:id/local/enviar-bll` (2º clique "Confirmo o envio") gera comando HMAC com a chave da tarefa, válido 2 min, 1 uso, com processo (param1), empresa, lotes/valores/marca/modelo e declarações. O PC confere assinatura, validade, uso único, tela do processo certo, BLL logada, sem captcha, valores iguais → marca só as confirmadas → Salvar 1× (id registrado ANTES do clique) → Sim → "Proposta Salva" + foto. Timeout → relê (F5) e prova pela releitura; NUNCA 2º Salvar.
+- **Sessão BLL:** o robô manda `sessao {logado, captcha}` a cada 2 s; a tela mostra "conectada" / "expirou — entre de novo" + botão "Abrir login da BLL" (traz a janela do robô para a frente; senha e captcha são da pessoa).
+- **Auditoria:** `proposta_bll_envio_confirmado`, `proposta_bll_envio_resultado` (sem a foto) em `robo_acoes`.
+- **Exe 1.8.0** (não publicado): ensaios `ensaio-envio-bll` 11/11, `ensaio-proposta-bll` 7/7, `ensaio-bll` 12/12, `ensaio` 8/8, 0 cliques em portal real. Corrige o exe com Playwright 1.66 (package.json/browsers.json embutidos no build). zip sha256 `b147584d9260578b733bd64a4110a74d0f561f47f2c03c8e98b4e38ac82aa550`.
+- **Testes:** 662 (eram 646): `testes/bll-envio.test.js` (16).
+- **Rollback:** `ROBO_BLL_ENVIO=0` no Render (desliga na hora, sem deploy) e/ou não usar `BLL_ENVIO_AUTOMATICO`. Código: reverter o commit; o link do exe (`LINK_DOWNLOAD`) continua no 1.7.2 até a publicação.
+
+## Robô 1.8.1 · 14/12/2026 · **pronto no PC, NÃO publicado** (publicação: [PUBLICAR-1.8.1.md](PUBLICAR-1.8.1.md), depois de 16/12 12:00)
+- **Sem Prompt:** o programa recebe as opções do LicitaHub (`opcoes` em /api/robo-local/tarefa e /api/robo-local/sessao): BLL_PROPOSTA, BLL_ENVIO_AUTOMATICO, BLL_LANCE, BLL_AUTO, LANCE_MANUAL_V3, MODO_CAPTURA. O servidor manda (flag do servidor em 0 = desligado no PC); "set X=0" no PC ainda desliga.
+- **Sem chave:** com ROBO_PAREAMENTO=1, o exe aberto com dois cliques mostra um código de 6 letras (10 min); a pessoa digita em "Conectar robô" (proposta BLL ou item do robô) e o servidor entrega a chave direto ao programa (`src/api/robo-conexao.js`, rota /api/conectar-robo). Com a flag em 0 tudo segue como antes.
+- **Atalho** "LicitaHub Robô" na Área de Trabalho na 1ª abertura do exe. Textos do programa mais simples.
+- **Tela do robô:** BLL agora conecta pelo robô do PC (o servidor não entra na BLL).
+- **Testes:** 669 (eram 662) · exe 1.8.1: envio 11/11, proposta 7/7, BLL 12/12, ensaio Compras.gov (SOMBRA + lances + V3 8/8), 0 cliques/lances reais. zip sha256 `b9446d0fa2b79b23c36f0008720df35434a6bad97981ccbfbd7bbab3ababb970`.
+- **Rollback:** ROBO_PAREAMENTO=0 e ROBO_BLL_ENVIO=0 no Render; link volta para 1.7.2.
+
+## Conformidade legal (14/12/2026) — só local, sem deploy
+Flags novas (padrão seguro) e rollback:
+- `CONSENTIMENTO_COOKIES` (padrão ligado). Rollback: `CONSENTIMENTO_COOKIES=0` → banner some e NADA opcional carrega.
+- `CABECALHOS_SEGURANCA` (padrão ligado: X-Frame-Options, HSTS só no Render, CSP só-relatar). Rollback: `CABECALHOS_SEGURANCA=0`.
+- `CSP_MODO=aplicar` (padrão desligado). Rollback: apagar a variável.
+- `META_PIXEL_ID` (padrão vazio = sem pixel). Rollback: apagar.
+- Migração `supabase/conformidade/2026-12-14-consentimentos.sql` NÃO aplicada; rollback no fim do arquivo.
+- Termos versão `2026-12-14`: quem já tem conta aceita de novo no próximo login (nunca com robô ativo). Rollback: voltar `VERSAO_TERMOS_ATUAL` em src/api/app.js.
+- Páginas: /privacidade /termos /cookies /exclusao-de-dados /cancelamento. Regerar: `node scripts/gerar-paginas-legais.js`. Prints: `node scripts/prints-conformidade.js`.
+>>>>>>> 6d73ba9 (Conformidade legal: páginas LGPD/CDC/Meta, rodapé, banner de cookies, aceites com IP, arrependimento 7 dias, Meus dados CSV, cabeçalhos de segurança)

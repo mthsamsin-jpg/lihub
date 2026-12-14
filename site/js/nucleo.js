@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Uso LicitaHub (CNPJ 56.582.179/0001-97). Todos os direitos reservados. Software proprietário: cópia e distribuição proibidas.
 /* =============================================================================
    Uso LicitaHub · nucleo.js
    Funções comuns: formatação, avisos, janela (modal), efeitos visuais
@@ -9,6 +10,17 @@ window.LH = window.LH || {};
 (function () {
   // --- Texto seguro: tudo o que vem do usuário passa por aqui antes de ir pro HTML
   const MAPA = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+  /** Exportação LGPD em planilha: uma linha por registro, coluna "secao" diz de onde veio. */
+  LH.dadosParaCsv = (dados) => {
+    const linhas = [];
+    const add = (secao, obj) => linhas.push({ secao, ...(obj && typeof obj === 'object' ? obj : { valor: obj }) });
+    for (const [secao, v] of Object.entries(dados ?? {})) {
+      if (Array.isArray(v)) v.forEach((x) => add(secao, x)); else add(secao, v);
+    }
+    const colunas = [...new Set(linhas.flatMap((l) => Object.keys(l)))];
+    const cel = (v) => { const t = v == null ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v); return /[";\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
+    return [colunas.join(';'), ...linhas.map((l) => colunas.map((c) => cel(l[c])).join(';'))].join('\n');
+  };
   LH.esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => MAPA[c]);
 
   // --- Formatação brasileira ----------------------------------------------------

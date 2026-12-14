@@ -203,9 +203,11 @@ LH.vistas = LH.vistas || {};
           </form>
           <section class="card zona-perigo" data-reveal>
             <div class="card__titulo"><h2>${icone('escudo')} Seus dados (LGPD)</h2></div>
-            <p class="suave">Você pode baixar uma cópia dos seus dados ou excluir a conta a qualquer momento.</p>
+            <p class="suave">Você pode ver, baixar, corrigir (no formulário acima) ou excluir seus dados a qualquer momento. Veja a <a href="/privacidade" target="_blank" rel="noopener">Política de Privacidade</a>.</p>
+            <details data-meus-aceites><summary>Ver meus aceites (termos, privacidade, e-mails)</summary><div data-lista-aceites class="fraco">Carregando…</div></details>
             <div class="card__rodape">
-              <button class="btn" type="button" data-acao="exportar">${icone('baixar')} Baixar meus dados</button>
+              <button class="btn" type="button" data-acao="exportar">${icone('baixar')} Baixar meus dados (JSON)</button>
+              <button class="btn" type="button" data-acao="exportar-csv">${icone('baixar')} Baixar em planilha (CSV)</button>
               <button class="btn btn--perigo" type="button" data-acao="excluir">${icone('lixeira')} Excluir minha conta</button>
             </div>
           </section>
@@ -235,14 +237,21 @@ LH.vistas = LH.vistas || {};
             </div>`;
           }).join('') : ''}
           ${pago && nivel === 'pro' ? `<p class="fraco">Ao assinar o Max, um ciclo novo de ${LH.plano.ciclo().cicloDias} dias começa na hora da cobrança, com o robô liberado.</p>` : ''}
-          ${pago && c.assinatura?.forma === 'recorrente' && c.assinatura?.status === 'authorized' && !c.assinatura?.cancelar_no_fim ? `<button class="btn btn--bloco" type="button" data-acao="cancelar">${icone('fechar')} Cancelar assinatura</button>` : ''}
+          ${pago && c.assinatura?.forma === 'recorrente' && c.assinatura?.status === 'authorized' && !c.assinatura?.cancelar_no_fim ? `<button class="btn btn--bloco" type="button" data-acao="cancelar">${icone('fechar')} Cancelar assinatura</button>
+          ${c.assinatura?.criado_em && Date.now() - Date.parse(c.assinatura.criado_em) <= 7 * 864e5 ? `<button class="btn btn--bloco" type="button" data-acao="arrependimento">Desistir e pedir reembolso (até 7 dias)</button>` : ''}` : ''}
           ${!podeGerenciar ? '<p class="nota">Só o dono ou um administrador da organização pode cuidar da assinatura.</p>' : ''}
           <p class="fraco">Pagamento seguro pelo Mercado Pago, no cartão de crédito, com renovação automática a cada ${LH.plano.ciclo().cicloDias} dias. Cancele quando quiser: o acesso segue até o fim do ciclo pago.</p>
+          ${!pago && !isento ? `<p class="nota" data-aviso-preco><b>Antes de pagar:</b> você paga hoje o valor do plano escolhido; a próxima cobrança será em ${new Date(Date.now() + LH.plano.ciclo().cicloDias * 864e5).toLocaleDateString('pt-BR')} e depois a cada ${LH.plano.ciclo().cicloDias} dias, até você cancelar. Na 1ª contratação, pode desistir em 7 dias com reembolso total. <a href="/cancelamento" target="_blank" rel="noopener">Como cancelar</a>.</p>` : ''}
         </aside>
       </div>`;
     },
     async montar(raiz, params) {
       const form = raiz.querySelector('#form-perfil');
+      const listaAceites = raiz.querySelector('[data-lista-aceites]');
+      if (listaAceites) LH.repo.consentimentos?.().then((l) => {
+        const nomes = { termos_uso: 'Termos de uso', politica_privacidade: 'Política de privacidade', processamento_ia: 'Uso de IA', comunicacoes_marketing: 'E-mails de novidades' };
+        listaAceites.innerHTML = l.length ? `<ul>${l.map((x) => `<li>${nomes[x.tipo] ?? x.tipo} · versão ${LH.esc ? LH.esc(x.versao) : x.versao} · ${x.aceito ? 'aceito' : 'recusado/revogado'} em ${new Date(x.criado_em).toLocaleString('pt-BR')}</li>`).join('')}</ul><p>Para revogar os e-mails, desmarque a caixa acima e salve.</p>` : 'Nenhum aceite registrado.';
+      }).catch(() => { listaAceites.textContent = 'Não consegui carregar agora.'; });
 
       // Volta da página de pagamento: espera o aviso do Mercado Pago liberar o plano (o Pix pode levar alguns segundos).
       if (params.assinatura === 'sucesso') {
@@ -309,10 +318,27 @@ LH.vistas = LH.vistas || {};
           if (acao === 'cancelar') {
             const ok = await LH.confirmar('Cancelar crédito automático', 'As próximas cobranças no cartão param. Você continua com acesso até o fim dos dias já pagos.', 'Cancelar cobrança', true);
             if (!ok) return;
-            await LH.repo.cancelarAssinatura();
+            const r = await LH.repo.cancelarAssinatura();
             await LH.repo.recarregar().catch(() => {});
-            LH.aviso('Cobrança automática cancelada.', 'sucesso');
+            LH.aviso(`Assinatura cancelada. Protocolo ${r?.recibo ?? '—'}. Enviamos o comprovante para o seu e-mail.`, 'sucesso', 9000);
             LH.ir('perfil');
+          }
+          if (acao === 'arrependimento') {
+            const ok = await LH.confirmar('Desistir e pedir reembolso', 'A renovação será cancelada agora e o valor pago volta pelo mesmo meio de pagamento (direito de arrependimento, 7 dias).', 'Desistir e pedir reembolso', true);
+            if (!ok) return;
+            const r = await LH.repo.pedirArrependimento();
+            await LH.repo.recarregar().catch(() => {});
+            LH.aviso(r?.mensagem || 'Pedido de reembolso registrado.', 'sucesso', 9000);
+            LH.ir('perfil');
+          }
+          if (acao === 'exportar-csv') {
+            const dados = await LH.repo.exportar();
+            const csv = LH.dadosParaCsv(dados);
+            const arquivo = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' });
+            const link = Object.assign(document.createElement('a'), { href: URL.createObjectURL(arquivo), download: 'meus-dados-licitahub.csv' });
+            link.click();
+            setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+            LH.aviso('Planilha com seus dados baixada.', 'sucesso');
           }
           if (acao === 'exportar') {
             const dados = await LH.repo.exportar();

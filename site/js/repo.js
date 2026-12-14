@@ -560,7 +560,7 @@ window.LH = window.LH || {};
       return Boolean(data?.aceito);
     },
     async definirMarketing(aceito) {
-      const { error } = await db().from('consentimentos').insert({ tipo: 'comunicacoes_marketing', versao: '2026-11', aceito, origem: 'app' });
+      const { error } = await db().from('consentimentos').insert({ tipo: 'comunicacoes_marketing', versao: '2026-12-14', aceito, origem: 'app' });
       if (error) throw erroBanco(error);
     },
     trocarSenha: (nova) => LH.nuvem.trocarSenha(nova),
@@ -580,6 +580,13 @@ window.LH = window.LH || {};
     },
     async cancelarAssinatura() {
       return LH.nuvem.api('/api/assinaturas/cancelar', { metodo: 'POST', corpo: { organizacao_id: ctx().organizacao.id } });
+    },
+    /** Arrependimento em 7 dias (CDC art. 49): cancela a renovação e registra o pedido de reembolso. */
+    async pedirArrependimento() {
+      return LH.nuvem.api('/api/assinaturas/arrependimento', { metodo: 'POST', corpo: { organizacao_id: ctx().organizacao.id } });
+    },
+    async consentimentos() {
+      return (await LH.nuvem.api('/api/consentimentos')).consentimentos ?? [];
     },
     recarregar: () => LH.nuvem.carregarContexto(),
 
@@ -1066,6 +1073,8 @@ window.LH = window.LH || {};
     async excluirConta() { LH.estado.limparTudo(); },
     assinar: async () => { throw new Error('Na demonstração o pagamento não é aberto. Rode o site pelo servidor (npm run servidor).'); },
     cancelarAssinatura: async () => { throw new Error('Na demonstração não há assinatura para cancelar.'); },
+    pedirArrependimento: async () => { throw new Error('Na demonstração não há assinatura para cancelar.'); },
+    consentimentos: async () => [],
     recarregar: async () => {},
 
     // Documentos, propostas, radares, eventos e monitoramento no navegador

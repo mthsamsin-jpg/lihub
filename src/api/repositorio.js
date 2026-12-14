@@ -103,6 +103,47 @@ export function criarRepositorio({ admin, criarClienteDoUsuario }) {
       };
     },
 
+    /** Última versão dos termos aceita pela pessoa (null = nunca aceitou por aqui). */
+    async versaoTermosAceita(userId) {
+      const { data, error } = await admin.from('consentimentos').select('versao').eq('user_id', userId)
+        .eq('tipo', 'termos_uso').eq('aceito', true).order('criado_em', { ascending: false }).limit(1);
+      if (error) falhar('Falha ao ler os aceites', error);
+      return data?.[0]?.versao ?? null;
+    },
+
+    /** Data da 1ª contratação (para o prazo de arrependimento de 7 dias). */
+    async inicioAssinatura(organizacaoId) {
+      const { data, error } = await admin.from('assinaturas').select('criado_em').eq('organizacao_id', organizacaoId).maybeSingle();
+      if (error) falhar('Falha ao ler a assinatura', error);
+      return data?.criado_em ?? null;
+    },
+
+    /** Lista de aceites da pessoa (tela Meus dados). */
+    async consentimentosDoUsuario(userId) {
+      const { data, error } = await admin.from('consentimentos').select('tipo, versao, aceito, origem, criado_em')
+        .eq('user_id', userId).order('criado_em', { ascending: false }).limit(200);
+      if (error) falhar('Falha ao ler os aceites', error);
+      return data ?? [];
+    },
+
+    /** Grava aceites com IP e navegador; se as colunas ainda não existem (migração pendente), grava sem. */
+    async registrarConsentimentos(userId, linhas, { ip = null, userAgent = null } = {}) {
+      const base = linhas.map((l) => ({ user_id: userId, tipo: l.tipo, versao: l.versao, aceito: l.aceito, origem: 'app' }));
+      let { error } = await admin.from('consentimentos').insert(base.map((l) => ({ ...l, ip, user_agent: userAgent })));
+      if (error && /ip|user_agent|column/i.test(error.message ?? '')) ({ error } = await admin.from('consentimentos').insert(base));
+      if (error) falhar('Falha ao registrar o aceite', error);
+    },
+
+    /** true se alguma organização da pessoa tem robô em disputa agora (não interromper com novo aceite). */
+    async roboAtivoDoUsuario(userId) {
+      const { data: m } = await admin.from('membros').select('organizacao_id').eq('user_id', userId);
+      const orgs = (m ?? []).map((x) => x.organizacao_id);
+      if (!orgs.length) return false;
+      const { count } = await admin.from('robo_sessoes').select('id', { count: 'exact', head: true })
+        .in('organizacao_id', orgs).in('status', ['iniciando', 'conectado', 'reconectando', 'pausado']);
+      return (count ?? 0) > 0;
+    },
+
     /**
      * Exclui a conta (LGPD). O gatilho ao_excluir_usuario do banco apaga as
      * organizações em que a pessoa estava sozinha, mas o banco não apaga
