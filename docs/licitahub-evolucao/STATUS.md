@@ -729,7 +729,8 @@ O cliente confere e confirma no LicitaHub; o robô do PC salva na BLL. Nada vai 
 Flags novas (padrão seguro) e rollback:
 - `CONSENTIMENTO_COOKIES` (padrão ligado). Rollback: `CONSENTIMENTO_COOKIES=0` → banner some e NADA opcional carrega.
 - `CABECALHOS_SEGURANCA` (padrão ligado: X-Frame-Options, HSTS só no Render, CSP só-relatar). Rollback: `CABECALHOS_SEGURANCA=0`.
-- `CSP_MODO=aplicar` (padrão desligado). Rollback: apagar a variável.
+- `CSP_MODO=aplicar` (padrão desligado; preparado, ligar só após conferir no ar — passo a passo em docs/conformidade/DEPLOY-CONFORMIDADE.md). Rollback: apagar a variável.
+- Exclusão de conta preserva aceites desvinculados (migração, trigger anonimizar_consentimentos). Rollback no fim do SQL.
 - `META_PIXEL_ID` (padrão vazio = sem pixel). Rollback: apagar.
 - Migração `supabase/conformidade/2026-12-14-consentimentos.sql` NÃO aplicada; rollback no fim do arquivo.
 - Termos versão `2026-12-14`: quem já tem conta aceita de novo no próximo login (nunca com robô ativo). Rollback: voltar `VERSAO_TERMOS_ATUAL` em src/api/app.js.

@@ -30,7 +30,7 @@ Todos os itens da coluna "depois" estão **implementados no código e testados l
 - **Produção**: nada publicado (deploy só depois de 16/12 12:00).
 - **Migração** `supabase/conformidade/2026-12-14-consentimentos.sql` (IP nos aceites + tabela de aceite de cookies): **não aplicada** (Ponto de parada 2). Até lá o aceite de cookies vale no navegador e os aceites gravam sem IP.
 - **IP no cadastro**: o aceite do cadastro é gravado pelo gatilho do banco, que não conhece o IP. O IP passa a ser gravado nos aceites feitos no painel (novo aceite de termos). Limitação conhecida.
-- **Exclusão de conta**: o `on delete cascade` apaga também os aceites; para guardar a prova por 5 anos é preciso mudar isso (decisão do dono + advogado).
+- **Exclusão de conta**: resolvido na migração (aceites ficam 5 anos desvinculados da conta; vale após aplicar a Parada 2).
 - **CSP**: vai em modo "só relatar" (`CSP_MODO=aplicar` para bloquear de verdade, depois de conferir em produção).
 - **Reembolso do arrependimento**: o sistema cancela e registra; a devolução do dinheiro é feita pelo dono no Mercado Pago.
 - Itens **[PREENCHER]**: razão social, endereço, e-mail, DPO, cidade do foro, código da Meta.

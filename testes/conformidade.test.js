@@ -46,6 +46,8 @@ test('privacidade tem o conteúdo mínimo da LGPD; termos citam o envio com 1 cl
   for (const x of ['1 clique', 'inteligência artificial', 'Propriedade intelectual', 'Uso proibido', 'renovação automática', 'arrependimento', 'foro']) assert.match(t, new RegExp(x, 'i'), x);
   assert.match(await ler('site/cancelamento.html'), /7 dias/);
   assert.match(await ler('site/exclusao-de-dados.html'), /Excluir minha conta/);
+  assert.match(await ler('site/exclusao-de-dados.html'), /desvinculados/);
+  assert.match(p, /desvinculados/);
 });
 
 test('rodapé legal em TODAS as páginas públicas, com links, preferências de cookies e ©', async () => {
@@ -219,5 +221,20 @@ test('RLS: migração nova é idempotente; navegador não lê aceites de cookies
   assert.equal((await como(a, 'select * from public.consentimentos_cookies')).rows.length, 0, 'cookies: só o servidor');
   assert.equal((await como(b, `select * from public.consentimentos where user_id = '${a}'`)).rows.length, 0, 'aceites de outra pessoa: invisíveis');
   assert.ok((await como(a, 'select * from public.consentimentos')).rows.length >= 1, 'a pessoa vê os próprios');
+  // Excluir a conta: aceites FICAM, sem vínculo (user_id null), com data/IP/versão.
+  const antes = (await db.query(`select count(*)::int n from public.consentimentos where user_id = $1`, [a])).rows[0].n;
+  await db.query(`delete from auth.users where id = $1`, [a]);
+  const resto = (await db.query(`select user_id, versao, ip, criado_em, conta_excluida_em from public.consentimentos where user_id is null`)).rows;
+  assert.equal(resto.length, antes, 'nenhum aceite apagado');
+  assert.ok(resto.every((r) => r.conta_excluida_em && r.criado_em), 'marcados como de conta excluída');
+  assert.ok(resto.some((r) => r.ip === '1.1.1.1' && r.versao === 'v2'), 'IP e versão preservados');
+  const cols = (await db.query(`select column_name from information_schema.columns where table_schema='public' and table_name='consentimentos'`)).rows.map((r) => r.column_name);
+  assert.ok(!cols.some((c) => /nome|email/.test(c)), 'sem nome nem e-mail');
+  assert.equal((await como(b, 'select * from public.consentimentos where user_id is null')).rows.length, 0, 'ninguém do navegador vê os desvinculados');
+  // Limpeza só apaga o que passou de 5 anos.
+  await db.query(`update public.consentimentos set conta_excluida_em = now() - interval '6 years' where versao = 'v2' and user_id is null`);
+  const apagados = (await db.query('select public.limpar_consentimentos_vencidos() n')).rows[0].n;
+  assert.equal(apagados, 1);
+  assert.equal((await db.query(`select count(*)::int n from public.consentimentos where user_id is null`)).rows[0].n, antes - 1);
   await db.close();
 });

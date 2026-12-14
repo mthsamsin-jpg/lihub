@@ -78,7 +78,8 @@ export const PAGINAS = [
     <li>Conta e dados da empresa: enquanto a conta existir.</li>
     <li>Registros de acesso: 6 meses (Marco Civil, art. 15).</li>
     <li>Dados fiscais e de cobrança: 5 anos (legislação tributária).</li>
-    <li>Registros de aceite e de ações do robô: 5 anos, para defesa em processos.</li>
+    <li>Registros de aceite (termos, privacidade, cookies: versão, data, IP): 5 anos, mesmo depois de excluir a conta. Na exclusão eles são <b>desvinculados</b> da conta: ficam sem nome, sem e-mail e sem ligação com você, só como prova de que o aceite aconteceu.</li>
+    <li>Registros de ações do robô: 5 anos, para defesa em processos.</li>
     <li>Depois disso, apagamos ou tornamos anônimos.</li>
   </ul>
   <h2>7. Seus direitos (LGPD art. 18)</h2>
@@ -155,7 +156,8 @@ export const PAGINAS = [
   <h2>Por e-mail</h2>
   <p>Escreva para ${dado(E.dpoEmail)} com o assunto "Exclusão de dados", usando o e-mail da conta. Respondemos em até 15 dias.</p>
   <h2>O que fica guardado e por quê</h2>
-  <p>Por obrigação legal, guardamos por um tempo: registros de acesso (6 meses), dados fiscais e de cobrança (5 anos) e registros de aceite e de ações do robô (5 anos). O resto é apagado.</p>
+  <p>Por obrigação legal, guardamos por um tempo: registros de acesso (6 meses), dados fiscais e de cobrança (5 anos) e registros de ações do robô (5 anos). O resto é apagado.</p>
+  <p><b>Registros de aceite</b> (termos, privacidade e cookies, com versão, data e IP) ficam guardados por <b>5 anos</b>, mas <b>desvinculados</b> da sua conta: sem nome, sem e-mail e sem ligação com você. Servem só para provar que o aceite aconteceu. Depois de 5 anos, são apagados.</p>
   <h2>Login pelo Facebook/Meta</h2>
   <p>Se você usou um app nosso ligado à Meta, este mesmo pedido apaga os dados recebidos de lá.</p>`),
 
