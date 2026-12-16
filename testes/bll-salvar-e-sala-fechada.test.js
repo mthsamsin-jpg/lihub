@@ -161,7 +161,9 @@ test('watchBids: antes da disputa avisa UMA vez "Sala ainda não aberta" e nunca
     locator: () => ({ count: async () => 0, innerText: async () => '', first() { return this; } }),
     evaluate: async () => [],
   });
-  a.disputaEm = DISPUTA;
+  // Disputa sempre no FUTURO (com a data fixa, o teste quebrava depois de 16/12/2026 09:00).
+  const futura = new Date(Date.now() + 3 * 864e5);
+  a.disputaEm = futura.toISOString();
   a.intervaloSegurancaMs = 1;
   // Sem esperar 10 min no teste: o 1º ciclo roda na hora; os seguintes, com o timer real, não chegam.
   const ev = [];
@@ -169,5 +171,5 @@ test('watchBids: antes da disputa avisa UMA vez "Sala ainda não aberta" e nunca
   await new Promise((r) => { setTimeout(r, 30); });
   parar();
   assert.deepEqual(ev.map((e) => e.tipo), ['aguardando']);
-  assert.match(ev[0].texto, /disputa em 16\/12\/2026 09:00/);
+  assert.match(ev[0].texto, new RegExp(`disputa em ${futura.toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' }).replace(/\//g, '\\/')}`));
 });
