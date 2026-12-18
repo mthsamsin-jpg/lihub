@@ -186,6 +186,10 @@ export const SELETORES = {
     proposta: {
       ...PENDENTE.proposta,
       validado: true,
+      // Documentos da proposta (HTML real 03/12/2026: modal #DocumentModal, tabela #tableDocumentsAttached,
+      // campo ServerFileName por linha e a função da página AddLastDocuments() = puxa da biblioteca).
+      // Linhas com documento nunca foram gravadas (aquele processo não pedia): "Obrigatório" ambíguo = obrigatório.
+      documentos: { linha: '#tableDocumentsAttached tbody tr', arquivo: "input[name*='ServerFileName']", colunaArquivo: 1, colunaObrigatorio: 4, puxarDaBiblioteca: 'AddLastDocuments' },
       // Link do processo (ProcessView ou Proposal, o param1 é o mesmo) -> tela de proposta.
       url: (link) => {
         const u = new URL(String(link || ''), 'https://bllcompras.com');

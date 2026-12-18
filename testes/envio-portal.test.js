@@ -144,13 +144,13 @@ function roboFalso({ falhar = null, me = true, confirmacao = 'bll', gravado = 'i
     async close() { r.fechado = true; } };
   return r;
 }
-const REAL = { portal: 'bll', modo: 'real', confirmacao: 'PROP-2099-001', link_processo: 'https://bllcompras.com/Process/ProcessView?param1=x', me: true };
+const REAL = { portal: 'bll', modo: 'real', confirmacao: 'PROP-2099-001', link_processo: 'https://bllcompras.com/Process/ProcessView?param1=x', me: true, declaracao: true };
 const BASE = { propostas: { [ID]: PROP }, membros: [{ organizacao_id: 'org1', user_id: 'u1' }], ambiente: { PROPOSTA_ENVIO_REAL: 'permitir' } };
 
 test('API real: bloqueia sem confirmação, link, declaração ME ou servidor liberado (nada vai ao portal)', async () => {
   const robo = roboFalso();
   const { pedir, inseridos } = appFalso({ ...BASE, robo, credencial: { id: 'c', segredo_cifrado: 'x', situacao: 'credencial_ok' } });
-  for (const faltando of ['confirmacao', 'link_processo', 'me']) {
+  for (const faltando of ['confirmacao', 'link_processo', 'me', 'declaracao']) {
     const corpo = { ...REAL }; delete corpo[faltando];
     const r = await pedir(ID, corpo);
     assert.equal(r.status, 403, faltando);
@@ -216,22 +216,22 @@ test('prepara: nº do lote na BLL separado do nº do item, com validação', () 
   assert.deepEqual(ruim.bloqueios.map((b) => `${b.numero}:${b.campo}`), ['1:lote', '3:lote']);
 });
 
-test('API real: link e ME/EPP vêm da proposta e do cadastro da empresa (nada redigitado)', async () => {
+test('Salvar na BLL: o link vem da proposta; ME/EPP e a declaração vêm SÓ da tela (o porte do cadastro não marca nada)', async () => {
   const robo = roboFalso();
   const prop = { ...PROP, empresa_id: 'e1', extras: { linkProcesso: 'https://bllcompras.com/Process/ProcessView?param1=y' } };
   const { pedir } = appFalso({ ...BASE, propostas: { [ID]: prop }, empresas: { e1: { porte: 'ME' } }, robo, credencial: { id: 'c', segredo_cifrado: 'x', situacao: 'credencial_ok' } });
-  const r = await pedir(ID, { portal: 'bll', modo: 'real', confirmacao: 'PROP-2099-001' });
+  const semEscolha = await pedir(ID, { portal: 'bll', modo: 'real', confirmacao: 'PROP-2099-001', declaracao: true });
+  assert.equal(semEscolha.status, 403);
+  assert.match((await semEscolha.json()).motivos.join(' '), /ME\/EPP/);
+  const semDeclaracao = await pedir(ID, { portal: 'bll', modo: 'real', confirmacao: 'PROP-2099-001', me: false });
+  assert.equal(semDeclaracao.status, 403);
+  assert.match((await semDeclaracao.json()).motivos.join(' '), /declaração de habilitação/);
+  assert.equal((await pedir(ID, { portal: 'bll', modo: 'real', confirmacao: 'PROP-2099-001', me: false, declaracao: false })).status, 403);
+  assert.deepEqual(robo.chamadas, []);
+  const r = await pedir(ID, { portal: 'bll', modo: 'real', confirmacao: 'PROP-2099-001', me: false, declaracao: true });
   assert.equal(r.status, 200);
   assert.equal(robo.dados.linkProcesso, prop.extras.linkProcesso);
-  assert.equal(robo.dados.me, true);
-});
-
-test('API real: sem porte no cadastro da empresa, bloqueia apontando o campo', async () => {
-  const prop = { ...PROP, empresa_id: 'e1', extras: { linkProcesso: 'https://bllcompras.com/Process/ProcessView?param1=y' } };
-  const { pedir } = appFalso({ ...BASE, propostas: { [ID]: prop }, empresas: { e1: { porte: null } }, robo: roboFalso(), credencial: { id: 'c', segredo_cifrado: 'x', situacao: 'credencial_ok' } });
-  const r = await pedir(ID, { portal: 'bll', modo: 'real', confirmacao: 'PROP-2099-001' });
-  assert.equal(r.status, 403);
-  assert.match((await r.json()).motivos.join(' '), /porte no cadastro da empresa/);
+  assert.equal(robo.dados.me, false); // a escolha da pessoa vence o porte do cadastro
 });
 
 test('API real: erro diz a etapa, se foi depois do Salvar, e traz detalhes e foto', async () => {

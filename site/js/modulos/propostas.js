@@ -591,18 +591,19 @@ LH.vistas = LH.vistas || {};
           html: `<div data-envio>
             <label class="campo"><span class="campo__rotulo">Portal</span><select data-envio-portal><option value="bll">BLL Compras</option>${real ? '<option value="bll_local">BLL Compras (robô no seu computador: preenche, você salva)</option><option value="comprasnet">Compras.gov.br (robô no seu computador)</option>' : ''}</select></label>
             <fieldset class="campo envio-modo"><legend class="campo__rotulo">Modo</legend>
-              <label class="campo--check"><input type="radio" name="envio-modo" value="simulacao" checked> <span><b>Simulação</b>: nada vai ao portal; mostra o que seria enviado e confere campo a campo.</span></label>
-              <label class="campo--check"><input type="radio" name="envio-modo" value="real" ${bll?.real ? '' : 'disabled'}> <span><b>Real</b>${bll?.real ? '' : ' <span class="selo selo--alerta">bloqueado</span>'}</span></label>
-              ${bll?.real ? `<div data-envio-real hidden>
+              <label class="campo--check"><input type="radio" name="envio-modo" value="simulacao" ${bll?.real ? '' : 'checked'}> <span><b>Simulação</b>: nada vai ao portal; mostra o que seria enviado e confere campo a campo.</span></label>
+              <label class="campo--check"><input type="radio" name="envio-modo" value="real" ${bll?.real ? 'checked' : 'disabled'}> <span><b>Salvar na BLL</b> (de verdade, com o login do cofre)${bll?.real ? '' : ' <span class="selo selo--alerta">bloqueado</span>'}</span></label>
+              ${bll?.real ? `<div data-envio-real>
                 <label class="campo"><span class="campo__rotulo">Link do processo na BLL (página do processo ou da proposta)</span><input data-envio-link type="url" value="${esc(atual?.extras?.linkProcesso || '')}" placeholder="https://bllcompras.com/Process/ProcessView?param1=..." autocomplete="off"></label>
                 ${atual?.extras?.linkProcesso ? '<p class="fraco">Link vindo do cabeçalho da proposta. Confira.</p>' : '<p class="texto-perigo">Falta o link do processo: preencha aqui ou no campo "Link do processo" do cabeçalho da proposta.</p>'}
                 <p class="fraco">O nº de cada item desta proposta deve ser o <b>nº do lote</b> na BLL. Lotes que não estão aqui ficam fora.</p>
                 <fieldset class="campo"><legend class="campo__rotulo">Declaração de enquadramento (vale para a proposta toda)</legend>
-                  <label class="campo--check"><input type="radio" name="envio-me" value="sim" ${meCadastro === true ? 'checked' : ''}> <span>A empresa é <b>ME, EPP ou equiparada</b> e quer o tratamento da LC 123/2006</span></label>
-                  <label class="campo--check"><input type="radio" name="envio-me" value="nao" ${meCadastro === false ? 'checked' : ''}> <span>Outro enquadramento (sem o tratamento da LC 123)</span></label>
-                  <small class="${meCadastro == null ? 'texto-perigo' : 'fraco'}">${meCadastro == null ? 'O cadastro da empresa não tem o porte (MEI/ME/EPP/Demais): escolha aqui ou complete em "Sua empresa".' : 'Marcado conforme o porte no cadastro da empresa. Confira.'}</small>
+                  <label class="campo--check"><input type="radio" name="envio-me" value="sim"> <span>A empresa é <b>ME, EPP ou equiparada</b> e quer o tratamento da LC 123/2006</span></label>
+                  <label class="campo--check"><input type="radio" name="envio-me" value="nao"> <span>Outro enquadramento (sem o tratamento da LC 123)</span></label>
+                  <small class="fraco">Escolha você (é uma declaração da empresa; nada vem marcado).${meCadastro == null ? '' : ` No cadastro, o porte é ${meCadastro ? 'ME/EPP' : 'Demais'}.`}</small>
                 </fieldset>
-                <p class="nota nota--alerta">${icone('alerta')} <span>Ao enviar, a proposta é <b>salva na BLL</b> e a empresa <b>declara cumprir os requisitos de habilitação</b> e a conformidade com o edital.</span></p>
+                <label class="campo--check"><input type="checkbox" data-envio-declaracao> <span>Declaro que a empresa <b>cumpre os requisitos de habilitação</b> e que a proposta está em <b>conformidade com o edital</b> (a BLL pede essa declaração ao salvar).</span></label>
+                <p class="fraco">Os documentos obrigatórios são puxados da <b>biblioteca da empresa na BLL</b>. Se faltar algum, nada é salvo e a lista aparece aqui.</p>
                 <p><button type="button" class="btn" data-envio-conferir>${icone('busca')} Conferir na BLL (sem enviar nada)</button></p>
                 <div data-envio-conferencia aria-live="polite"></div>
                 <input type="hidden" data-envio-confirmacao value="${esc(atual?.numero || '')}">
@@ -613,13 +614,22 @@ LH.vistas = LH.vistas || {};
           </div>`,
           acoes: [
             { rotulo: 'Fechar', classe: 'btn--fantasma' },
-            { rotulo: 'Enviar (simulação)', classe: 'btn--primario', acao: async (_f, janela) => { await executar(janela); } },
+            { rotulo: bll?.real ? 'Salvar na BLL' : 'Enviar (simulação)', classe: 'btn--primario', acao: async (_f, janela) => { await executar(janela); } },
           ],
         });
         void fechar;
         document.querySelector('.modal-fundo:last-of-type')?.addEventListener('click', (ev) => {
           const jan = ev.currentTarget;
           if (ev.target.closest('[data-envio-conferir]')) conferirNaBll(jan);
+          if (ev.target.closest('[data-envio-lista]')) enviarParaRobo(ler(), 'bll');
+          const img = ev.target.closest('[data-envio-captcha]');
+          if (img) {
+            // Clique da pessoa na tela do robô (só para resolver a verificação): converte para o tamanho real.
+            const r = img.getBoundingClientRect();
+            const x = Math.round((ev.clientX - r.left) * (Number(img.dataset.largura) / r.width));
+            const y = Math.round((ev.clientY - r.top) * (Number(img.dataset.altura) / r.height));
+            LH.nuvem.api(`/api/propostas/${atual.id}/envio-clique`, { metodo: 'POST', corpo: { x, y } }).catch((e) => LH.aviso(e.message, 'alerta'));
+          }
           if (ev.target.closest('[data-copiar-detalhes]')) { const t = ev.target.closest('details')?.querySelector('textarea'); if (t) { navigator.clipboard?.writeText(t.value); LH.aviso('Detalhes copiados.', 'sucesso'); } }
         });
         const janelaEnvio = document.querySelector('.modal-fundo:last-of-type');
@@ -629,7 +639,7 @@ LH.vistas = LH.vistas || {};
           if (ev.target.name !== 'envio-modo') return;
           const ehReal = ev.target.value === 'real';
           const area = janelaEnvio.querySelector('[data-envio-real]'); if (area) area.hidden = !ehReal;
-          const b = janelaEnvio.querySelector('.modal__acoes .btn--primario'); if (b) b.textContent = ehReal ? 'Enviar à BLL (real)' : 'Enviar (simulação)';
+          const b = janelaEnvio.querySelector('.modal__acoes .btn--primario'); if (b) b.textContent = ehReal ? 'Salvar na BLL' : 'Enviar (simulação)';
         });
         const resultadoHtml = (preparado, conferencia, real = false) => {
           const bloq = preparado?.bloqueios || [];
@@ -686,24 +696,36 @@ LH.vistas = LH.vistas || {};
             const modo = janela.querySelector('[name="envio-modo"]:checked')?.value === 'real' ? 'real' : 'simulacao';
             const corpo = modo === 'real'
               ? { portal: 'bll', modo, confirmacao: janela.querySelector('[data-envio-confirmacao]')?.value || '', link_processo: janela.querySelector('[data-envio-link]')?.value || '',
-                ...(janela.querySelector('[name="envio-me"]:checked') ? { me: janela.querySelector('[name="envio-me"]:checked').value === 'sim' } : {}) }
+                declaracao: !!janela.querySelector('[data-envio-declaracao]')?.checked,
+              ...(janela.querySelector('[name="envio-me"]:checked') ? { me: janela.querySelector('[name="envio-me"]:checked').value === 'sim' } : {}) }
               : { portal: 'bll', modo, ...(defeitos ? { defeitos } : {}) };
             // Envio real: mostra a etapa ao vivo (login, abrir processo, ..., aguardando a BLL, conferir).
             let andamento = null;
             if (modo === 'real') {
-              const ETAPAS_TELA = ['login', 'abrir processo', 'localizar lote', 'preencher', 'salvar', 'responder declaração', 'aguardando a BLL', 'conferir'];
-              const NOMES = { login: 'Entrando na BLL', 'abrir processo': 'Abrindo o processo', 'localizar lote': 'Localizando o lote', preencher: 'Preenchendo', salvar: 'Salvando', 'responder declaração': 'Respondendo a declaração', 'aguardando a BLL': 'Aguardando a BLL', conferir: 'Conferindo o que ficou gravado' };
+              const ETAPAS_TELA = ['login', 'abrir processo', 'localizar lote', 'preencher', 'anexar documentos', 'salvar', 'responder declaração', 'aguardando a BLL', 'conferir'];
+              const NOMES = { login: 'Entrando na BLL', 'abrir processo': 'Abrindo o processo', 'localizar lote': 'Localizando o lote', preencher: 'Preenchendo', 'anexar documentos': 'Anexando os documentos da biblioteca', salvar: 'Salvando', 'responder declaração': 'Respondendo a declaração', 'aguardando a BLL': 'Aguardando a BLL', conferir: 'Conferindo o que ficou gravado' };
               const desenhar = (a) => {
                 const atualIdx = ETAPAS_TELA.indexOf(a?.etapa);
                 caixa.innerHTML = `<div class="envio-etapas" role="status" aria-live="polite"><b>${esc(NOMES[a?.etapa] || 'Abrindo o navegador do robô')}...</b>${a?.segundos != null ? ` <span class="fraco">${a.segundos} s</span>` : ''}<ol>${ETAPAS_TELA.map((k, n) => `<li class="${n < atualIdx ? 'feito' : n === atualIdx ? 'agora' : ''}">${n < atualIdx ? '✓' : n === atualIdx ? '▸' : '·'} ${esc(NOMES[k])}</li>`).join('')}</ol></div>`;
               };
               desenhar(null);
-              andamento = setInterval(() => { LH.nuvem.api(`/api/propostas/${atual.id}/envio-andamento`).then((a) => { if (andamento && a?.etapa) desenhar(a); }).catch(() => {}); }, 1500);
+              andamento = setInterval(() => {
+                LH.nuvem.api(`/api/propostas/${atual.id}/envio-andamento`).then(async (a) => {
+                  if (!andamento || !a?.etapa) return;
+                  if (!a.captcha) { desenhar(a); return; }
+                  // Captcha: mostra a tela do robô; a pessoa resolve clicando na imagem.
+                  const t = await LH.nuvem.api(`/api/propostas/${atual.id}/envio-tela`).catch(() => null);
+                  if (!andamento || !t?.imagem) return;
+                  caixa.innerHTML = `<div class="nota nota--alerta">${icone('alerta')} <div><b>A BLL pediu uma verificação (captcha).</b> Resolva clicando na imagem abaixo, como faria na BLL. O robô espera e continua sozinho.</div></div>
+                    <img data-envio-captcha data-largura="${t.largura}" data-altura="${t.altura}" alt="Tela da BLL no robô: clique para resolver a verificação" style="max-width:100%;cursor:pointer;border-radius:8px" src="data:image/jpeg;base64,${t.imagem}">`;
+                }).catch(() => {});
+              }, 1500);
             }
             let r;
             try { r = await LH.nuvem.api(`/api/propostas/${atual.id}/enviar`, { metodo: 'POST', corpo, limiteMs: modo === 'real' ? 300_000 : 60_000 }); } finally { clearInterval(andamento); andamento = null; }
             const okReal = r.situacao === 'salva_conferida' || r.situacao === 'salva_pela_releitura';
-            caixa.innerHTML = (r.modo === 'real' ? `<p class="${okReal ? 'nota' : 'nota nota--alerta'}">${icone(okReal ? 'check' : 'alerta')} <span><b>${esc(r.titulo || 'Proposta salva na BLL.')}</b> ${esc(r.processo || '')} · Enquadramento gravado: ${r.me ? 'ME/EPP' : 'outro'}${r.meOk ? '' : ' <b>(diferente do pedido: confira no portal)</b>'}${(r.substituicao || []).map((s) => `<br>${esc(s.texto)}`).join('')}</span></p>` : '') + resultadoHtml(r.preparado, r.conferencia, r.modo === 'real');
+            caixa.innerHTML = (r.modo === 'real' ? `<p class="${okReal ? 'nota' : 'nota nota--alerta'}">${icone(okReal ? 'check' : 'alerta')} <span><b>${esc(r.titulo || 'Proposta salva na BLL.')}</b>${r.salvaEm ? ` Proposta Salva às ${esc(new Date(r.salvaEm).toLocaleTimeString('pt-BR', { timeZone: 'America/Sao_Paulo' }))}.` : ''} ${esc(r.processo || '')}${r.documentos?.anexados?.length ? `<br>Documentos anexados da biblioteca: ${esc(r.documentos.anexados.join('; '))}.` : ''} · Enquadramento gravado: ${r.me ? 'ME/EPP' : 'outro'}${r.meOk ? '' : ' <b>(diferente do pedido: confira no portal)</b>'}${(r.substituicao || []).map((s) => `<br>${esc(s.texto)}`).join('')}</span></p>` : '') + resultadoHtml(r.preparado, r.conferencia, r.modo === 'real')
+              + (r.modo === 'real' && okReal ? `<p><button type="button" class="btn btn--primario" data-envio-lista>${icone('enviar')} Pôr este pregão na lista do Robô</button></p>` : '');
           } catch (erro) {
             caixa.innerHTML = erro.dados?.etapa !== undefined && erro.dados?.erro ? falhaHtml(erro.dados) : erro.dados?.bloqueios ? resultadoHtml({ bloqueios: erro.dados.bloqueios })
               : erro.dados?.motivos ? `<div class="nota nota--alerta">${icone('cadeado')} <div><b>Envio real bloqueado:</b><ul>${erro.dados.motivos.map((m) => `<li>${esc(m)}</li>`).join('')}</ul></div></div>`

@@ -1,0 +1,15 @@
+<!-- Tabela de documentos da proposta da BLL. Cabeçalho e ids REAIS (tela de proposta gravada em 03/12/2026:
+     #DocumentModal, #tableDocumentsAttached, colunas Documento | Nome do arquivo | Upload em | Expira em | Obrigatório).
+     As LINHAS são sintéticas, no formato que o código da própria BLL lê (input ServerFileName e idProcessDocument):
+     aquele processo não pedia documentos, então nenhuma linha real foi gravada. Sem dados pessoais. -->
+<div class="modal fade" id="DocumentModal" role="dialog">
+  <table id="tableDocumentsAttached" class="table table-hover table-bordered table-data">
+    <thead><tr><th>Documento</th><th>Nome do arquivo</th><th>Upload em</th><th>Expira em</th><th>Obrigatório</th><th class="tablebutton"></th><th class="tablebutton"></th></tr></thead>
+    <tbody>
+      <tr id="doc1"><td>CARTÃO CNPJ</td><td><input name="Documents[0].ServerFileName" value="CARTAO.pdf"><input id="Documents_0__idProcessDocument" name="Documents[0].idProcessDocument" value="11"></td><td>01/12/2026</td><td></td><td>Sim</td><td></td><td></td></tr>
+      <tr id="doc2"><td>CND FEDERAL</td><td><input name="Documents[1].ServerFileName" value=""><input id="Documents_1__idProcessDocument" name="Documents[1].idProcessDocument" value="12"></td><td></td><td></td><td>Sim</td><td></td><td></td></tr>
+      <tr id="doc3"><td>CERTIDÃO TCE-SP</td><td><input name="Documents[2].ServerFileName" value=""><input id="Documents_2__idProcessDocument" name="Documents[2].idProcessDocument" value="13"></td><td></td><td></td><td>Sim</td><td></td><td></td></tr>
+      <tr id="doc4"><td>CATÁLOGO</td><td><input name="Documents[3].ServerFileName" value=""><input id="Documents_3__idProcessDocument" name="Documents[3].idProcessDocument" value="14"></td><td></td><td></td><td>Não</td><td></td><td></td></tr>
+    </tbody>
+  </table>
+</div>

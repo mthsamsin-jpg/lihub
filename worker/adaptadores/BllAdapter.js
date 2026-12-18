@@ -136,6 +136,23 @@ function lerLotesNaPagina(s) {
   }));
 }
 
+/**
+ * Roda DENTRO da página: documentos pedidos na proposta (tabela real #tableDocumentsAttached).
+ * Colunas reais: Documento | Nome do arquivo | Upload em | Expira em | Obrigatório.
+ * "Obrigatório" com texto que não seja claramente "não" conta como obrigatório (na dúvida, para).
+ */
+export function documentosNaPagina(s) {
+  return [...document.querySelectorAll(s.linha)].filter((tr) => tr.id).map((tr) => {
+    const tds = [...tr.querySelectorAll('td')].map((td) => (td.innerText || td.textContent || '').replace(/\s+/g, ' ').trim());
+    const campo = tr.querySelector(s.arquivo);
+    const arquivo = campo ? String(campo.value || '').trim() : (tds[s.colunaArquivo] || '');
+    const obrig = tds[s.colunaObrigatorio] ?? '';
+    const marcado = tr.querySelectorAll('td')[s.colunaObrigatorio]?.querySelector('input[type="checkbox"]');
+    const obrigatorio = marcado ? !!marcado.checked : !/^(n[aã]o|false|-)?$/i.test(obrig) || obrig === '';
+    return { id: tr.id, nome: tds[0] || tr.id, arquivo, obrigatorio };
+  });
+}
+
 /** Quanto o robô espera a BLL responder a cada passo do Salvar. */
 export const SALVAR_MS = 90_000;
 /** De quanto em quanto tempo o robô olha a resposta da BLL depois do Salvar. */
@@ -252,7 +269,11 @@ export class BllAdapter extends AdaptadorPorSeletores {
       await this.escolherPerfil();
       r = await this.esperarLogin(saiuDoLogin, { perfil: false });
     }
-    if (r === 'captcha') await this.pararSeCaptcha();
+    if (r === 'captcha') {
+      await this.pararSeCaptcha(); // sem pessoa: para; com pessoa: espera ela resolver
+      r = await this.esperarLogin(saiuDoLogin, { perfil: true });
+      if (r === 'perfil') { await this.escolherPerfil(); r = await this.esperarLogin(saiuDoLogin, { perfil: false }); }
+    }
     if (r === 'ok') {
       // Algumas contas entram, mas caem numa página dizendo que o cadastro está em análise.
       const corpo = (await p.locator('body').innerText().catch(() => '')).slice(0, 4000);
@@ -719,6 +740,8 @@ export class BllAdapter extends AdaptadorPorSeletores {
           throw new ErroAdaptador(`Lote ${loteDe(it)}: o campo ficou diferente do pedido (${JSON.stringify(ficou)}). Nada foi salvo.`, 'proposta');
         }
       }
+      const documentos = await this.anexarDocumentosDaBiblioteca();
+      await this.pararSeCaptcha();
       // A partir daqui NADA é repetido automaticamente (risco de duplicar).
       this.etapa = 'salvar';
       await p.locator(sp.salvar).click();
@@ -737,7 +760,7 @@ export class BllAdapter extends AdaptadorPorSeletores {
       // 'salva' = a BLL disse "Proposta Salva"; senão ('sumiu' / 'sem_resposta') quem decide é a RELEITURA.
       const confirmacao = resposta.tipo === 'salva' ? 'bll' : 'releitura';
       this.log?.info?.(`BLL: resposta ao Salvar = ${resposta.tipo}${resposta.carregando ? ' (ainda carregando)' : ''}.`);
-      return { confirmacao, resposta: resposta.tipo, gravados: itens.length, cabecalho: this.cabecalhoProposta, anterior: atual.linhas.filter((l) => pedidos.has(l.id) && l.valor && !/^0+(,0+)?$/.test(l.valor)).map((l) => ({ lote: l.lote, valor: lerReais(l.valor), marca: l.marca, modelo: l.modelo })) };
+      return { confirmacao, resposta: resposta.tipo, documentos, salvaEm: new Date().toISOString(), gravados: itens.length, cabecalho: this.cabecalhoProposta, anterior: atual.linhas.filter((l) => pedidos.has(l.id) && l.valor && !/^0+(,0+)?$/.test(l.valor)).map((l) => ({ lote: l.lote, valor: lerReais(l.valor), marca: l.marca, modelo: l.modelo })) };
     } catch (e) {
       const erro = await this.falhaNaEtapa(e);
       erro.depoisDoSalvar = salvou;
@@ -761,6 +784,7 @@ export class BllAdapter extends AdaptadorPorSeletores {
     for (;;) {
       // Durante a navegação para /Base/ErrorView o evaluate falha: trata como "ainda nada".
       const r = await this.pagina.evaluate(respostaDoSalvarNaPagina, { janela: sp.janelaConfirmacao, ignorarConfirmacao }).catch(() => null);
+      if (this.captchaHumano && await this.pagina.locator(SELETOR_CAPTCHA).filter({ visible: true }).count().catch(() => 0)) { await this.pararSeCaptcha(); continue; }
       if (r?.tipo === 'carregando') carregou = true;
       else if (r) return r;
       else if (carregou) return { tipo: 'sumiu' };
@@ -793,9 +817,67 @@ export class BllAdapter extends AdaptadorPorSeletores {
     return r.itens.map((i) => ({ ...i, valor: lerReais(i.valor) }));
   }
 
-  /** Verificação humana na tela: o robô PARA (nunca tenta contornar). */
+  /**
+   * Verificação humana na tela: o robô NUNCA contorna. Sem quem resolva, PARA. Com captchaHumano
+   * (botão "Salvar na BLL": a pessoa vê a tela do robô no LicitaHub e clica), ESPERA a pessoa
+   * resolver (até captchaMs) e segue; this.captcha = true enquanto espera (a tela mostra a imagem).
+   */
   async pararSeCaptcha() {
-    const visivel = await this.pagina.locator(SELETOR_CAPTCHA).filter({ visible: true }).count().catch(() => 0);
-    if (visivel) throw new ErroAdaptador('A BLL pediu uma verificação humana (captcha). O robô não contorna essa proteção.', 'captcha');
+    const visivel = () => this.pagina.locator(SELETOR_CAPTCHA).filter({ visible: true }).count().catch(() => 0);
+    if (!(await visivel())) return;
+    if (!this.captchaHumano) throw new ErroAdaptador('A BLL pediu uma verificação humana (captcha). O robô não contorna essa proteção.', 'captcha');
+    const dormir = this.dormir || ((ms) => new Promise((r) => { setTimeout(r, ms); }));
+    const agora = this.relogio || Date.now;
+    const fim = agora() + (this.captchaMs ?? 5 * 60_000);
+    this.captcha = true;
+    this.log?.info?.('BLL: captcha na tela. Esperando a pessoa resolver pelo LicitaHub.');
+    try {
+      while (agora() < fim) {
+        await dormir(this.olharMs ?? OLHAR_MS);
+        if (!(await visivel())) return;
+      }
+    } finally { this.captcha = false; }
+    throw new ErroAdaptador('A verificação (captcha) da BLL não foi resolvida a tempo. Nada foi salvo.', 'captcha');
+  }
+
+  /** Clique da PESSOA na imagem da tela do robô (só usado para resolver captcha). */
+  async cliqueDaPessoa(x, y) {
+    if (!this.captcha) throw new ErroAdaptador('Não há verificação esperando resposta agora.', 'captcha');
+    await this.pagina.mouse.click(Number(x), Number(y));
+  }
+
+  /**
+   * DOCUMENTOS DA PROPOSTA (tabela real #tableDocumentsAttached, HTML de 03/12/2026): cada linha
+   * é um documento pedido pelo processo; o campo ServerFileName vazio = sem arquivo. A própria BLL
+   * tem a função AddLastDocuments() (mesma página), que puxa da BIBLIOTECA da empresa o último
+   * documento válido de cada linha vazia. O robô chama essa função, relê e, se faltar documento
+   * OBRIGATÓRIO, lista quais e PARA (nada é salvo). Nunca envia arquivo do computador.
+   */
+  async anexarDocumentosDaBiblioteca() {
+    const sd = this.sel.proposta.documentos;
+    const p = this.pagina;
+    this.etapa = 'anexar documentos';
+    const ler = async () => { const r = await p.evaluate(documentosNaPagina, sd).catch(() => null); return Array.isArray(r) ? r : []; };
+    let docs = await ler();
+    if (!docs.length) return { anexados: [], faltando: [] };
+    const vazios = docs.filter((d) => !d.arquivo);
+    if (vazios.length) {
+      const chamou = await p.evaluate((fn) => { if (typeof window[fn] !== 'function') return false; window[fn](); return true; }, sd.puxarDaBiblioteca).catch(() => false);
+      if (chamou) {
+        const dormir = this.dormir || ((ms) => new Promise((r) => { setTimeout(r, ms); }));
+        const agora = this.relogio || Date.now;
+        const fim = agora() + (this.documentosMs ?? 30_000);
+        do {
+          await dormir(this.olharMs ?? OLHAR_MS);
+          docs = await ler();
+        } while (docs.some((d) => !d.arquivo && d.obrigatorio) && agora() < fim);
+      }
+    }
+    const faltando = docs.filter((d) => !d.arquivo && d.obrigatorio).map((d) => d.nome);
+    const anexados = docs.filter((d) => d.arquivo && vazios.some((v) => v.id === d.id)).map((d) => d.nome);
+    if (faltando.length) {
+      throw new ErroAdaptador(`Faltam documentos obrigatórios na biblioteca da BLL: ${faltando.join('; ')}. Envie esses documentos para a biblioteca da empresa na BLL e tente de novo. Nada foi salvo.`, 'documentos_faltando');
+    }
+    return { anexados, faltando };
   }
 }

@@ -25,6 +25,8 @@ const Pedido = z.object({
   // Só no modo real (BLL): link do processo na BLL e a declaração de enquadramento ME/EPP.
   link_processo: z.string().trim().max(600).optional(),
   me: z.boolean().optional(),
+  // Declaração de habilitação/conformidade que a BLL pede ao salvar: SÓ a pessoa marca (nunca o robô sozinho).
+  declaracao: z.boolean().optional(),
   // Só na simulação: imita problemas do portal para mostrar a conferência funcionando.
   defeitos: z.object({
     casasDecimais: z.number().int().min(0).max(6).optional(),
@@ -83,7 +85,7 @@ export function ligarEnvioProposta(app, {
   // Erro para a tela: frase simples + etapa + detalhe técnico (botão "Ver detalhes") + foto da tela.
   const ETAPAS = {
     abrir: 'abrir o navegador', login: 'entrar na BLL', 'abrir processo': 'abrir o processo', 'localizar lote': 'localizar o lote', preencher: 'preencher a proposta',
-    salvar: 'salvar', 'responder declaração': 'responder a declaração', 'aguardando a BLL': 'aguardar a BLL', confirmar: 'confirmar o salvamento', conferir: 'conferir o que ficou gravado',
+    'anexar documentos': 'anexar os documentos da biblioteca', salvar: 'salvar', 'responder declaração': 'responder a declaração', 'aguardando a BLL': 'aguardar a BLL', confirmar: 'confirmar o salvamento', conferir: 'conferir o que ficou gravado',
   };
   // Andamento ao vivo do envio real (a tela pergunta a cada 1,5 s): proposta -> { robo, inicio }.
   const andamentos = new Map();
@@ -139,7 +141,21 @@ export function ligarEnvioProposta(app, {
     const a = andamentos.get(c.req.param('id'));
     if (!a || a.usuario !== c.get('usuario').id) return c.json({ etapa: null });
     const etapa = a.robo.etapa || 'abrir';
-    return c.json({ etapa, texto: ETAPAS[etapa] || etapa, segundos: Math.round((Date.now() - a.inicio) / 1000) });
+    return c.json({ etapa, texto: ETAPAS[etapa] || etapa, segundos: Math.round((Date.now() - a.inicio) / 1000), captcha: !!a.robo.captcha });
+  });
+
+  // CAPTCHA: enquanto o robô espera, a pessoa vê a tela dele e clica (só durante a verificação).
+  app.get('/api/propostas/:id/envio-tela', async (c) => {
+    const a = andamentos.get(c.req.param('id'));
+    if (!a || a.usuario !== c.get('usuario').id || !a.robo.captcha) return c.json({ erro: 'Nenhuma verificação esperando agora.' }, 409);
+    return c.json({ imagem: await a.robo.capturar(), largura: 1280, altura: 720 });
+  });
+  app.post('/api/propostas/:id/envio-clique', async (c) => {
+    const a = andamentos.get(c.req.param('id'));
+    if (!a || a.usuario !== c.get('usuario').id || !a.robo.captcha) return c.json({ erro: 'Nenhuma verificação esperando agora.' }, 409);
+    const { x, y } = await c.req.json().catch(() => ({}));
+    if (!(Number.isFinite(x) && Number.isFinite(y) && x >= 0 && y >= 0 && x <= 1280 && y <= 720)) return c.json({ erro: 'Clique inválido.' }, 400);
+    try { await a.robo.cliqueDaPessoa(x, y); return c.json({ ok: true }); } catch (e) { return c.json({ erro: e.message }, 409); }
   });
 
   app.get('/api/propostas/envio/estado', (c) => c.json({
@@ -171,8 +187,10 @@ export function ligarEnvioProposta(app, {
       if (pedido.confirmacao !== proposta.numero) motivos.push('Confirme digitando o número da proposta.');
       const link = pedido.link_processo || proposta.extras?.linkProcesso || '';
       if (!link) motivos.push('Falta o link do processo na BLL: preencha "Link do processo" no cabeçalho da proposta.');
-      const me = await enquadramentoDe(proposta, pedido.me);
-      if (typeof me !== 'boolean') motivos.push('Falta o enquadramento ME/EPP da empresa: preencha o porte no cadastro da empresa (ou escolha na janela de envio).');
+      // Declarações são da PESSOA, na tela: nada vem marcado do cadastro (o porte só sugere).
+      const me = typeof pedido.me === 'boolean' ? pedido.me : null;
+      if (me === null) motivos.push('Escolha na tela se a empresa é ME/EPP (declaração sua: o robô não marca sozinho).');
+      if (pedido.declaracao !== true) motivos.push('Marque a declaração de habilitação e conformidade com o edital (a BLL pede ao salvar).');
       if (!cofre || !fabricaAdaptador) motivos.push('O cofre de credenciais não está configurado neste servidor.');
       if (motivos.length) {
         await registrar(usuario, proposta.organizacao_id, 'proposta_envio_real_bloqueado', { proposta: proposta.numero, portal: pedido.portal, motivos });
@@ -181,6 +199,7 @@ export function ligarEnvioProposta(app, {
       const aberto = await abrirRobo(usuario, pedido.portal);
       if (aberto.erro) return c.json(aberto.erro, 409);
       const { robo } = aberto;
+      robo.captchaHumano = true; // captcha: a pessoa resolve pela tela do LicitaHub (o robô nunca contorna)
       await registrar(usuario, proposta.organizacao_id, 'proposta_envio_real_inicio', { proposta: proposta.numero, portal: pedido.portal, itens: preparado.itens.length, me });
       andamentos.set(id, { robo, usuario, inicio: Date.now() });
       let r = null;
@@ -213,7 +232,7 @@ export function ligarEnvioProposta(app, {
           return { lote: a.lote, anterior: a, substituiu: !!novo, texto: novo ? `Substituiu a proposta que já existia no lote ${a.lote}.` : `A proposta que já existia no lote ${a.lote} continua lá (não foi substituída).` };
         });
         await registrar(usuario, proposta.organizacao_id, 'proposta_enviada_real', { proposta: proposta.numero, portal: pedido.portal, ok, situacao, resposta: r.resposta, itens: preparado.itens.length, processo: r.cabecalho });
-        return c.json({ modo: 'real', portal: pedido.portal, situacao, titulo, processo: r.cabecalho, anterior: r.anterior || [], substituicao, me: robo.meGravado, meOk, preparado, lidos, conferencia });
+        return c.json({ modo: 'real', portal: pedido.portal, situacao, titulo, processo: r.cabecalho, salvaEm: r.salvaEm || null, documentos: r.documentos || null, anterior: r.anterior || [], substituicao, me: robo.meGravado, meOk, preparado, lidos, conferencia });
       } catch (e) {
         if (r && !e.depoisDoSalvar) e.depoisDoSalvar = true; // a falha veio na conferência, depois do Salvar
         const f = falhaParaTela(e, robo);
