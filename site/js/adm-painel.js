@@ -26,6 +26,13 @@
 
   // Dados da empresa dona que faltam (Render -> Environment). Só aqui, no painel interno.
   fetch('/api/adm/empresa-pendente', { credentials: 'same-origin' }).then((r) => (r.ok ? r.json() : null)).then((d) => {
+    if (d?.aviso) {
+      const a = document.createElement('div');
+      a.className = 'aviso aviso--erro';
+      a.setAttribute('role', 'status');
+      a.innerHTML = `<b>Atenção (só no painel interno):</b> ${esc(d.aviso)}`;
+      document.querySelector('main')?.prepend(a);
+    }
     if (!d?.pendentes?.length) return;
     const caixa = document.createElement('div');
     caixa.className = 'aviso aviso--erro';
