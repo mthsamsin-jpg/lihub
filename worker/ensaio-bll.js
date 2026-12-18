@@ -8,7 +8,7 @@ const ENV = { BLL_LANCE: '1', BLL_AUTO: '1' };
 const INFO = { pregao: '71/2026 (SIMULADO)', lote: '1', piso: 40, teto: 50, decremento: 0.1 };
 const paraLeitura = (sala, aviso, _em, conexao) => ({ fase: sala?.fase ?? null, lances: sala?.lances || [], aviso, conexao });
 
-function montar({ env = ENV, info = INFO, sala = {}, respostas = [] } = {}) {
+function montar({ env = ENV, info = INFO, sala = {}, respostas = [], lanceServidor = true } = {}) {
   const p = criarSalaBll({ intervalo: 1, ranking: [{ autor: 'PARTICIPANTE 12', unidades: 5000 }], ...sala });
   const leituras = [];
   const falas = [];
@@ -17,7 +17,7 @@ function montar({ env = ENV, info = INFO, sala = {}, respostas = [] } = {}) {
   const robo = criarRoboBll({
     info, env, adaptador: ad, paraLeitura, dizer: (t) => falas.push(t),
     paginas: async () => [p],
-    api: async (caminho, corpo) => { if (caminho.includes('leitura')) leituras.push(corpo); return { ok: true, parar }; },
+    api: async (caminho, corpo) => { if (caminho.includes('leitura')) leituras.push(corpo); return { ok: true, parar, lanceBll: lanceServidor }; }, // lanceBll = ROBO_BLL_LANCE do servidor (simulado)
     perguntar: async () => respostas.shift() ?? 'n',
   });
   return { p, robo, leituras, falas, pedirParar: () => { parar = true; } };

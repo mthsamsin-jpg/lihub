@@ -86,3 +86,25 @@ export function criarBatimento({ emitir, ms = 5000, relogio = globalThis, agora 
   const id = relogio.setInterval(() => { try { emitir({ tipo: 'batimento', em: agora() }); } catch { /* nunca derruba */ } }, ms);
   return () => relogio.clearInterval(id);
 }
+
+/**
+ * A tela da BLL NÃO troca sozinha a fase de um lote que já está na lista (18/12/2026, Dispensa
+ * 164/2026: a linha ficou em "RECEPÇÃO DE PROPOSTAS" depois das 09:00; 02/12 em Sertãozinho ficou em
+ * "AGUARDANDO DISPUTA"). O SignalR só põe o lote na aba DISPUTA (signalrNewDisputingBatch,
+ * Dispute-1.0.3.js) e o aviso de F5 (#spnPushAlert) não aparece. Enquanto a fase lida não é
+ * fase conhecida, o robô recarrega a página (F5 autorizado em 02/12/2026):
+ *  - com a hora da disputa: a partir de 1 min antes, no máximo a cada 30 s;
+ *  - sem a hora: no máximo a cada 2 min.
+ * Só recarrega (e fecha avisos da BLL, como no F5 do #spnPushAlert): nunca digita nem dá lance.
+ */
+export const F5_FASE_PERTO_MS = 30_000;
+export const F5_FASE_SEM_HORA_MS = 120_000;
+export function precisaF5DeFase({ fase = null, disputaEm = null, agora = Date.now(), ultimoF5 = 0 } = {}) {
+  if (fase) return false;
+  const quando = disputaEm ? new Date(disputaEm).getTime() : NaN;
+  if (Number.isFinite(quando)) {
+    if (quando - agora > 60_000) return false;
+    return agora - ultimoF5 >= F5_FASE_PERTO_MS;
+  }
+  return agora - ultimoF5 >= F5_FASE_SEM_HORA_MS;
+}

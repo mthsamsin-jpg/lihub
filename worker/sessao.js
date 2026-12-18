@@ -411,6 +411,10 @@ export class SessaoReal {
     });
     // Situação da sala no momento em que o robô entrou.
     if (inicial.fase) d.fase = inicial.fase;
+    // O portal mostrou uma fase que o mapa não reconhece (ex.: BLL "RECEPÇÃO DE PROPOSTAS"):
+    // o motor NÃO assume "aberta" (18/12/2026: decidiu lance SOMBRA às 08:17, antes da disputa).
+    // Só passa a decidir quando a leitura trouxer uma fase de lance.
+    else if (inicial.faseTexto) d.fase = 'aguardando_portal';
     if (inicial.fimEm != null) d.fimEm = inicial.fimEm;
     for (const l of inicial.lances) if (!l.nosso) d.registrarConcorrente(l.autor, l.valor, l.porte);
     this.disputa = d;

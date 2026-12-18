@@ -19,6 +19,7 @@ import { idCompraComprasnet } from '../../worker/adaptadores/ComprasnetAdapter.j
 import { conferirVersao, conferirVersaoLances, reivindicar } from '../../worker/robo-local-protocolo.js';
 import { automaticoLiberado } from '../../worker/leitura-confiavel.js';
 import { manualV3Servidor } from '../../worker/lance-regras.js';
+import { bllLanceServidor } from '../../worker/bll-flags.js';
 import { pareamentoLigado } from '../../worker/pareamento.js';
 import { streamSSE } from 'hono/streaming';
 const pushLigado = (env = process.env) => env.ROBO_PUSH === '1';
@@ -264,7 +265,7 @@ export function ligarModoReal(app, { admin, cofre, gerenciador, navegadorDisponi
     try {
       const { adaptador } = ponte(c);
       adaptador.receber(await lerJson(c, LeituraLocal));
-      return c.json({ ok: true, ...(adaptador.portal === 'bll' ? { parar: !!adaptador.pararPedido } : {}) });
+      return c.json({ ok: true, ...(adaptador.portal === 'bll' ? { parar: !!adaptador.pararPedido, lanceBll: bllLanceServidor() } : {}) });
     } catch (e) { return responderErro(c, e); }
   });
 

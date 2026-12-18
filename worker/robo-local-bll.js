@@ -5,8 +5,9 @@
 import { BllPcAdapter, acharAbaBll, MSG_CAPTCHA } from './adaptadores/BllPcAdapter.js';
 import { MSG_LOGOUT } from './bll-sala.js';
 import { lerMoedaBll, formatarMoedaBll, reaisParaUnidades, decidirAutomaticoBll } from './bll-lance.js';
-import { validarLanceManual, normalizarFase } from './lance-regras.js';
+import { normalizarFase } from './lance-regras.js';
 import { bllLancePC, bllAutoPC } from './bll-flags.js';
+import { portaoLanceBll, maxLancesSessao, linhaAuditoria } from './bll-portao-lance.js';
 
 export const INTERVALO_BLL_MS = 5_000;
 const hora = () => new Date().toLocaleTimeString('pt-BR');
@@ -26,7 +27,9 @@ export function criarRoboBll({ info, api, paginas, paraLeitura, perguntar, dizer
   const ad = adaptador || new BllPcAdapter({ envPC: env, log: { info: dizer, aviso: dizer }, avisar: dizer, casas: Number(env.BLL_CASAS) === 4 ? 4 : 2, intervaloDigitado: lerMoedaBll(env.BLL_INTERVALO || '', 4) ? Number(lerMoedaBll(env.BLL_INTERVALO, 4)) / 10_000 : null });
   ad.loteAlvo = info.lote || '1';
   const casas = ad.casas;
-  const st = { naSala: false, travado: false, auto: false, ultima: null, ocupado: false, caiu: false };
+  const st = { naSala: false, travado: false, auto: false, ultima: null, ocupado: false, caiu: false, lanceServidor: false, enviados: 0 };
+  const maxLances = maxLancesSessao(env);
+  const auditar = (valor, resultado, motivo) => registrar(linhaAuditoria({ pregao: info.pregao, lote: ad.loteAlvo, valor, resultado, motivo }));
   const moeda = (v) => `R$ ${formatarMoedaBll(reaisParaUnidades(v, casas), casas)}`;
   const resultado = (r, valor) => {
     const linha = r.ok ? `✅ ACEITO ${moeda(valor)} no lote ${ad.loteAlvo} às ${hora()} (provado na releitura).` : `${/❓|DESCONHECIDO/.test(r.erro) ? '' : '❌ '}${r.erro} (${hora()})`;
@@ -53,6 +56,7 @@ export function criarRoboBll({ info, api, paginas, paraLeitura, perguntar, dizer
       if (st.caiu) { st.caiu = false; dizer('✔ Sessão BLL de volta.'); }
       st.ultima = sala;
       const resp = await api('/api/robo-local/leitura', paraLeitura({ ...sala, intervaloMinimo: ad.intervalo?.valor ?? null }, null, Date.now(), 'na_sala'));
+      st.lanceServidor = resp?.lanceBll === true; // chave-mestra do servidor (ROBO_BLL_LANCE=1)
       if (resp?.parar && !st.travado) { st.travado = true; st.auto = false; dizer('⛔ PARAR TUDO recebido do LicitaHub: nenhum lance sai mais deste robô. Para voltar, feche e abra o robô.'); }
       if (captura && env.MODO_CAPTURA === '1' && !st.ocupado) {
         const lida = await ad.fila.naVez(() => captura.ler(ad.pagina)).catch(() => null);
@@ -108,27 +112,33 @@ export function criarRoboBll({ info, api, paginas, paraLeitura, perguntar, dizer
       if (!(info.piso > 0) || !(info.teto > 0)) { dizer('Sem piso/teto do item no LicitaHub: automático não liga.'); return 'auto_bloqueado'; }
       st.auto = true; dizer(`Automático LIGADO (piso ${moeda(info.piso)}, teto ${moeda(info.teto)}, só cobre quando perdemos o 1º). "auto" desliga.`); return 'auto_on';
     }
-    if (st.travado) { dizer('Robô travado pelo PARAR TUDO: nada enviado.'); return 'travado'; }
-    if (!bllLancePC(env)) { dizer('Lance BLL desligado neste PC (BLL_LANCE=0): nada enviado.'); return 'desligado'; }
     const u = lerMoedaBll(t, casas);
-    if (u == null) { dizer(`Não entendi "${t}". Digite o valor assim: 43,50`); return 'invalido'; }
-    const valor = u / 10 ** casas;
-    const sala = st.ultima;
-    if (!sala) { dizer('Ainda não li a sala: espere a 1ª leitura.'); return 'sem_leitura'; }
-    const outros = (sala.lances || []).filter((l) => !l.nosso && l.valor != null).map((l) => l.valor);
-    const meus = (sala.lances || []).filter((l) => l.nosso).map((l) => l.valor);
-    const r = validarLanceManual({
-      fase: normalizarFase(sala.fase, sala.faseTexto), valor, meuUltimo: meus.length ? Math.min(...meus) : null,
-      melhor: outros.length ? Math.min(...outros) : null, piso: info.piso, teto: info.teto, regras: { intervalo: ad.intervalo?.valor || Number(info.decremento) || 0.01 },
+    if (u == null && !st.travado && bllLancePC(env)) { dizer(`Não entendi "${t}". Digite o valor assim: 43,50`); return 'invalido'; }
+    const valor = u == null ? 0 : u / 10 ** casas;
+    // Portão único (Passo 3): chave-mestra PC+servidor, PARAR TUDO, um por vez, limite, piso/teto, cobrir o melhor.
+    const portao = (confirmacao, exigirConfirmacao) => portaoLanceBll({
+      valor, sala: st.ultima, piso: info.piso, teto: info.teto, intervalo: ad.intervalo?.valor || Number(info.decremento) || 0.01,
+      lancePC: bllLancePC(env), lanceServidor: st.lanceServidor, travado: st.travado, emVoo: st.ocupado,
+      enviados: st.enviados, maxLances, confirmacao, exigirConfirmacao,
     });
-    if (!r.ok) { dizer(`⛔ Não pode: ${r.motivo}${r.sugestao != null ? ` Sugestão: ${moeda(r.sugestao)}.` : ''}`); return 'recusado_regra'; }
-    dizer(r.classe === 'intermediario' ? `↘ ${r.motivo}` : `✔ ${r.motivo}`);
+    const recusar = (p) => {
+      dizer(`⛔ ${p.motivo}`); auditar(valor, 'RECUSADO PELO ROBÔ', p.codigo);
+      return { pc_desligado: 'desligado', parar_tudo: 'travado', sem_leitura: 'sem_leitura' }[p.codigo] || `recusado_${p.codigo}`;
+    };
+    const antes = portao(null, false);
+    if (!antes.ok) return recusar(antes);
+    dizer(antes.classe === 'intermediario' ? `↘ ${antes.motivo}` : `✔ ${antes.motivo}`);
     const ok = /^s(im)?$/i.test(String(await perguntar(`Confirmar ${moeda(valor)} no lote ${ad.loteAlvo}? (s/n) `)).trim());
-    if (!ok) { dizer('Cancelado por você: nada enviado.'); return 'cancelado'; }
-    if (r.classe === 'fechado' && !/^s(im)?$/i.test(String(await perguntar(`🔒 Lance ÚNICO da etapa fechada: confirmar DE NOVO ${moeda(valor)}? (s/n) `)).trim())) { dizer('Cancelado: nada enviado.'); return 'cancelado'; }
+    if (!ok) { dizer('Cancelado por você: nada enviado.'); auditar(valor, 'CANCELADO PELA PESSOA'); return 'cancelado'; }
+    if (antes.classe === 'fechado' && !/^s(im)?$/i.test(String(await perguntar(`🔒 Lance ÚNICO da etapa fechada: confirmar DE NOVO ${moeda(valor)}? (s/n) `)).trim())) { dizer('Cancelado: nada enviado.'); auditar(valor, 'CANCELADO PELA PESSOA'); return 'cancelado'; }
+    // De novo, já com a confirmação: algo pode ter mudado enquanto a pessoa pensava (PARAR TUDO, praça, chave).
+    const depois = portao({ valor, em: Date.now() }, true);
+    if (!depois.ok) return recusar(depois);
     st.ocupado = true;
+    st.enviados += 1;
     try {
       dizer(`Enviando ${moeda(valor)}... (se aparecer captcha, resolva na tela)`);
+      auditar(valor, 'ENVIANDO (confirmado pela pessoa)');
       const res = await enviar(valor, true);
       resultado(res, valor);
       if (res.ok && ad.apelido) dizer(`Você é "${ad.apelido}" nesta sala.`);

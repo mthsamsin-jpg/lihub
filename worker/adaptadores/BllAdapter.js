@@ -13,7 +13,7 @@ import { AdaptadorPorSeletores, criarDiferenciador, lerFase, lerReais, reaisPara
 import { SELETORES } from './seletores.js';
 import { cnpjNaPagina } from '../fases.js';
 import { bllServidor, MSG_BLL_SERVIDOR } from '../bll-flags.js';
-import { lerDadosLote, intervaloEfetivo, faseBll, ConfirmaEncerramento, pareceLogout, MSG_LOGOUT, FilaAcoes } from '../bll-sala.js';
+import { lerDadosLote, intervaloEfetivo, faseBll, ConfirmaEncerramento, pareceLogout, MSG_LOGOUT, FilaAcoes, precisaF5DeFase } from '../bll-sala.js';
 import { lerMoedaBll, formatarMoedaBll, reaisParaUnidades, eMascarado, quemE, decidirCobertura, provarAceite, RegistroComandos } from '../bll-lance.js';
 
 /** Lote "01" e "1" são o mesmo lote. */
@@ -187,7 +187,7 @@ export function salaAindaFechada({ lotes = [], textoPagina = '', disputaEm = nul
   const quando = disputaEm ? new Date(disputaEm) : null;
   const valida = quando && !Number.isNaN(quando.getTime());
   const falta = valida ? quando.getTime() - agora : null;
-  const todosAguardando = lotes.length > 0 && lotes.every((l) => l.fase == null && /aguardando/i.test(l.faseTexto || ''));
+  const todosAguardando = lotes.length > 0 && lotes.every((l) => l.fase == null && /aguardando|recep[cç][aã]o de propostas/i.test(l.faseTexto || ''));
   const semLotes = lotes.length === 0;
   const antesDaHora = falta != null && falta > 0;
   const fechada = todosAguardando || (semLotes && (antesDaHora || SALA_FECHADA.test(textoPagina)));
@@ -529,6 +529,20 @@ export class BllAdapter extends AdaptadorPorSeletores {
     let caiu = false;
     let ultimoBatimento = 0;
     let faseDesconhecidaAvisada = null;
+    let ultimoF5Fase = 0;
+    let avisouF5Fase = false;
+    const agora = () => (typeof this.agora === 'function' ? this.agora() : Date.now());
+    // A BLL não troca a fase de uma linha já na tela: sem fase conhecida, recarrega (só F5).
+    const f5DeFase = async (sala) => {
+      if (this.lancando || !precisaF5DeFase({ fase: sala?.fase ?? null, disputaEm: this.disputaEm, agora: agora(), ultimoF5: ultimoF5Fase })) return false;
+      ultimoF5Fase = agora();
+      await this.pagina.reload();
+      await this.pagina.waitForSelector(this.sel.sala.pronta).catch(() => {});
+      await this.fecharAvisos().catch(() => {});
+      this.recarregamentosFase = (this.recarregamentosFase || 0) + 1;
+      if (!avisouF5Fase) { avisouF5Fase = true; callback({ tipo: 'aviso', texto: 'A tela da BLL não atualiza a fase sozinha: o robô recarrega a sala (F5) até a disputa aparecer.' }); }
+      return true;
+    };
     const ciclo = async () => {
       if (parado) return;
       let espera = this.intervaloSegurancaMs;
@@ -536,12 +550,13 @@ export class BllAdapter extends AdaptadorPorSeletores {
         const sala = await this.lerSala();
         if (sala.recarregou) callback({ tipo: 'aviso', texto: 'A BLL parou de atualizar a sala; o robô recarregou a página (F5).' });
         const textoPagina = sala.lotes.length ? '' : await this.pagina.locator('body').innerText().catch(() => '');
-        const fechada = salaAindaFechada({ lotes: sala.lotes, textoPagina, disputaEm: this.disputaEm });
+        const fechada = salaAindaFechada({ lotes: sala.lotes, textoPagina, disputaEm: this.disputaEm, agora: agora() });
         if (fechada.fechada) {
           // Antes da disputa não é falha: avisa UMA vez e confere de novo com calma.
           falhas = 0;
           if (fechada.texto !== avisoFechada) { avisoFechada = fechada.texto; callback({ tipo: 'aguardando', texto: fechada.texto }); }
           espera = Math.max(espera, fechada.proximaMs);
+          if (await f5DeFase(sala)) espera = Math.min(this.intervaloSegurancaMs, 1000);
         } else {
           if (!sala.lotes.length) throw new Error('nenhum lote na tela');
           if (avisoFechada) { avisoFechada = null; callback({ tipo: 'aviso', texto: 'A sala da BLL abriu: o robô passou a ler os lances.' }); }
@@ -553,6 +568,7 @@ export class BllAdapter extends AdaptadorPorSeletores {
             callback({ tipo: 'aviso', texto: `⚠ Fase desconhecida na BLL: "${sala.faseTexto}". Nenhum lance automático até a fase ser lida.` });
           }
           novidade(sala);
+          if (await f5DeFase(sala)) espera = Math.min(espera, 1000);
           // Batimento (vigia): no máximo a cada 5 s, prova que a leitura está viva.
           const agora = Date.now();
           if (agora - ultimoBatimento >= 5000) { ultimoBatimento = agora; callback({ tipo: 'batimento', em: agora }); }
