@@ -24,6 +24,16 @@
   const estado = { busca: '', estado: 'todos', pagina: 1, total: 0, porPagina: 25, pedido: 0 };
   const lista = $('#lista');
 
+  // Dados da empresa dona que faltam (Render -> Environment). Só aqui, no painel interno.
+  fetch('/api/adm/empresa-pendente', { credentials: 'same-origin' }).then((r) => (r.ok ? r.json() : null)).then((d) => {
+    if (!d?.pendentes?.length) return;
+    const caixa = document.createElement('div');
+    caixa.className = 'aviso aviso--erro';
+    caixa.setAttribute('role', 'status');
+    caixa.innerHTML = `<b>Dados da empresa dona faltando no site</b> (rodapé e páginas legais). Preencha no Render → serviço lihub → Environment: ${d.pendentes.map((p) => `<code>${esc(p.variavel)}</code> (${esc(p.campo)})`).join(', ')}. Enquanto isso, o site público mostra só a marca, o CNPJ e o WhatsApp.`;
+    document.querySelector('main')?.prepend(caixa);
+  }).catch(() => {});
+
   function aviso(texto, tipo = 'ok') {
     const el = $('#aviso');
     el.textContent = texto;

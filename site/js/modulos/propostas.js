@@ -25,7 +25,8 @@ LH.vistas = LH.vistas || {};
     ['bnc', 'BNC'], ['bbmnet', 'BBMNET'], ['licitar', 'Licitar Digital'], ['licitamais', 'Licita Mais Brasil'], ['comprasbr', 'ComprasBR'],
     ['petronect', 'Petronect'], ['licitanet', 'Licitanet'],
   ];
-  const COM_LOGO = new Set(['comprasnet', 'bll', 'pcp', 'licitacoes-e', 'bnc', 'bbmnet', 'licitar', 'licitamais', 'comprasbr', 'petronect']);
+  // 18/12/2026: logotipos dos portais são marcas de terceiros sem licença de uso: a proposta mostra só o NOME do portal.
+  const COM_LOGO = new Set();
   const nomePortal = (k) => PORTAIS.find(([c]) => c === k)?.[1] || '';
   const logosPortal = new Map(); // chave -> data URL (o Word precisa da imagem embutida)
   /** Logo do portal como data URL (null se não houver). */

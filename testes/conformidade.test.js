@@ -238,3 +238,40 @@ test('RLS: migração nova é idempotente; navegador não lê aceites de cookies
   assert.equal((await db.query(`select count(*)::int n from public.consentimentos where user_id is null`)).rows[0].n, antes - 1);
   await db.close();
 });
+
+// ---- 18/12/2026: site profissional (sem [PREENCHER] público), marcas, /licencas, sem terceiros antes do aceite ----
+import { empresaNoHtml, empresaPendente } from '../src/api/site.js';
+
+test('site público: nenhum "[PREENCHER]" visível; dados da empresa vêm do ambiente; nada inventado', async () => {
+  const app = montar();
+  for (const nome of [...ROTAS_LEGAIS, 'index']) {
+    const html = await (await app.request(`/${nome}.html`)).text();
+    assert.doesNotMatch(html.replace(/<!--[\s\S]*?-->/g, ''), /PREENCHER|<mark class="preencher"/, nome);
+    assert.match(html, /CNPJ 56\.582\.179\/0001-97/, nome);
+    assert.doesNotMatch(html, /60\.320\.593|60320593/, `${nome}: CNPJ de cliente não aparece`);
+  }
+  const comDados = await (await montar({ env: { EMPRESA_RAZAO_SOCIAL: 'EMPRESA TESTE LTDA', EMPRESA_EMAIL: 'contato@teste.invalid', EMPRESA_DPO_EMAIL: 'dpo@teste.invalid' } }).request('/privacidade.html')).text();
+  assert.match(comDados, /EMPRESA TESTE LTDA/);
+  assert.match(comDados, /dpo@teste\.invalid/);
+  assert.equal(empresaNoHtml('<p>sem marcas</p>', {}), '<p>sem marcas</p>');
+  assert.deepEqual(empresaPendente({ EMPRESA_RAZAO_SOCIAL: 'X' }).map((p) => p.variavel), ['EMPRESA_ENDERECO', 'EMPRESA_EMAIL', 'EMPRESA_DPO_NOME', 'EMPRESA_DPO_EMAIL', 'EMPRESA_FORO']);
+});
+
+test('rodapé: © com CNPJ, aviso de marcas (não afiliado) e link /licencas em TODAS as páginas públicas', async () => {
+  for (const arq of PAGINAS_COM_RODAPE) {
+    const html = await ler(`site/${arq}`);
+    assert.match(html, /© 2026 [\s\S]{0,200}CNPJ 56\.582\.179\/0001-97[\s\S]{0,40}Todos os direitos reservados/, arq);
+    assert.match(html, /não é afiliado, parceiro nem canal oficial/, arq);
+    assert.match(html, /href="\/licencas"/, arq);
+    assert.match(html, /data-preferencias-cookies/, arq);
+  }
+  const lic = await ler('site/licencas.html');
+  for (const t of ['Leaflet', 'OpenStreetMap', 'ODbL', 'Apache-2.0', 'MIT', 'não é afiliado']) assert.ok(lic.includes(t), t);
+});
+
+test('nada de terceiros antes do aceite: sem Google Fonts e sem logotipos de portais', async () => {
+  for (const arq of ['index.html', 'app.html', 'disputas-demo.html', ...PAGINAS_COM_RODAPE]) {
+    assert.doesNotMatch(await ler(`site/${arq}`), /fonts\.(googleapis|gstatic)\.com/, arq);
+  }
+  assert.match(await ler('site/js/modulos/propostas.js'), /const COM_LOGO = new Set\(\);/);
+});

@@ -41,7 +41,49 @@ export function ehChaveSecreta(chave = '') {
  * @param {string} [opcoes.bibliotecaSupabase]  caminho do supabase.js (UMD)
  */
 // Páginas legais com endereço limpo (públicas, sem login; a Meta e o Google leem sem JavaScript).
-export const ROTAS_LEGAIS = ['privacidade', 'termos', 'cookies', 'exclusao-de-dados', 'cancelamento'];
+export const ROTAS_LEGAIS = ['privacidade', 'termos', 'cookies', 'exclusao-de-dados', 'cancelamento', 'licencas'];
+
+/**
+ * Dados da EMPRESA DONA que só o dono sabe (razão social, endereço, e-mails): vêm do ambiente
+ * (Render -> Environment). Sem a variável, o site público NÃO mostra "[PREENCHER]": a frase sai sem
+ * o dado (contato pelo WhatsApp do site) e o aviso aparece só no painel ADM (/api/adm/empresa-pendente).
+ */
+export const CAMPOS_EMPRESA = [
+  ['EMPRESA_RAZAO_SOCIAL', 'razão social'], ['EMPRESA_ENDERECO', 'endereço completo com CEP'], ['EMPRESA_EMAIL', 'e-mail de contato'],
+  ['EMPRESA_DPO_NOME', 'nome do encarregado (DPO)'], ['EMPRESA_DPO_EMAIL', 'e-mail do encarregado'], ['EMPRESA_FORO', 'cidade/UF da sede (foro)'],
+];
+export const empresaPendente = (env = process.env) => CAMPOS_EMPRESA.filter(([k]) => !String(env[k] ?? '').trim()).map(([k, nome]) => ({ variavel: k, campo: nome }));
+
+const escHtml = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+/** Troca as marcas [PREENCHER] das páginas pelos dados do ambiente (ou tira o trecho, sem inventar nada). */
+export function empresaNoHtml(html, env = process.env) {
+  if (!html.includes('[PREENCHER')) return html;
+  const v = (k) => (String(env[k] ?? '').trim() ? escHtml(String(env[k]).trim()) : null);
+  const WHATS = 'WhatsApp (48) 99145-4256';
+  const M = (rotulo) => new RegExp(`<mark class="preencher">\\[PREENCHER: ${rotulo}[^\\]]*\\]</mark>`, 'g');
+  const rs = v('EMPRESA_RAZAO_SOCIAL'); const end = v('EMPRESA_ENDERECO'); const email = v('EMPRESA_EMAIL');
+  const dpoN = v('EMPRESA_DPO_NOME'); const dpoE = v('EMPRESA_DPO_EMAIL') || email; const foro = v('EMPRESA_FORO');
+  let h = html.replace(/\s*<p class="legal__aviso">[\s\S]*?<\/p>/g, '');
+  const end_ = M('endereço');
+  h = h.replace(new RegExp(` · ${end_.source}`, 'g'), end ? ` · ${end}` : '');
+  h = h.replace(new RegExp(`, endereço ${end_.source}`, 'g'), end ? `, endereço ${end}` : '');
+  h = h.replace(new RegExp(`Contato: ${M('e-mail de contato').source} · `, 'g'), email ? `Contato: ${email} · ` : 'Contato: ');
+  h = h.replace(new RegExp(`<p>${M('e-mail de contato').source} · `, 'g'), email ? `<p>${email} · ` : '<p>');
+  h = h.replace(new RegExp(`escreva para ${M('e-mail de contato').source}`, 'g'), email ? `escreva para ${email}` : `fale conosco pelo ${WHATS}`);
+  h = h.replace(new RegExp(`Nome: ${M('nome do encarregado').source} · E-mail: ${M('e-mail do encarregado').source}`, 'g'),
+    `Nome: ${dpoN || 'Encarregado de dados do Uso LicitaHub'} · Contato: ${dpoE || WHATS}`);
+  h = h.replace(new RegExp(`pelo e-mail ${M('e-mail do encarregado').source}`, 'g'), dpoE ? `pelo e-mail ${dpoE}` : `pelo ${WHATS}`);
+  h = h.replace(new RegExp(`Escreva para ${M('e-mail do encarregado').source}`, 'g'), dpoE ? `Escreva para ${dpoE}` : `Fale conosco pelo ${WHATS}`);
+  h = h.replace(new RegExp(`comarca de ${M('cidade/UF da sede').source}`, 'g'), foro ? `comarca de ${foro}` : 'comarca da sede da empresa');
+  if (rs) h = h.replace(M('razão social'), rs);
+  else {
+    h = h.replace(new RegExp(`<b>${M('razão social').source}</b>, nome de marca <b>Uso LicitaHub</b>`, 'g'), '<b>Uso LicitaHub</b>');
+    h = h.replace(new RegExp(`${M('razão social').source} \\(Uso LicitaHub\\)`, 'g'), 'Uso LicitaHub');
+    h = h.replace(M('razão social'), 'Uso LicitaHub');
+  }
+  // Qualquer marca que sobrar sai do site público (nunca mostra "[PREENCHER]").
+  return h.replace(/<mark class="preencher">\[PREENCHER[^\]]*\]<\/mark>/g, '');
+}
 
 /** Política de conteúdo mínima: só o próprio site, Supabase, fontes do Google, Mercado Pago e (se ligado) Meta Pixel. */
 export const CSP = [
@@ -132,6 +174,16 @@ export function ligarSite(app, { pasta = PASTA_SITE, publico, bibliotecaSupabase
     // a versão antiga depois de um deploy. "no-cache" = pode guardar, mas confere antes
     // (Last-Modified): se nada mudou, a resposta é um 304 rápido.
     if (!c.res.headers.has('Cache-Control')) c.res.headers.set('Cache-Control', /\.(png|svg|ico|woff2?|jpe?g|webp|mp4|webm)$/i.test(c.req.path) ? 'public, max-age=86400' : 'no-cache');
+  });
+  // Páginas HTML: dados da empresa dona vindos do ambiente (sem "[PREENCHER]" no site público).
+  app.use('/*', async (c, next) => {
+    await next();
+    if (!/text\/html/i.test(c.res.headers.get('content-type') || '') || c.res.status !== 200) return;
+    const texto = await c.res.text();
+    const novo = empresaNoHtml(texto, env);
+    const headers = new Headers(c.res.headers);
+    headers.delete('content-length');
+    c.res = new Response(novo, { status: c.res.status, headers });
   });
   app.use('/*', serveStatic({ root: pasta }));
   return app;

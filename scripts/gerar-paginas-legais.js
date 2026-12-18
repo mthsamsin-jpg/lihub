@@ -10,7 +10,7 @@ const E = EMPRESA;
 const dataBr = (iso) => iso.split('-').reverse().join('/');
 
 export const PAGINAS_COM_RODAPE = ['index.html', 'app.html', 'disputas-demo.html', 'privacidade-extensao.html',
-  'privacidade.html', 'termos.html', 'cookies.html', 'exclusao-de-dados.html', 'cancelamento.html'];
+  'privacidade.html', 'termos.html', 'cookies.html', 'exclusao-de-dados.html', 'cancelamento.html', 'licencas.html'];
 
 const INICIO = '<!-- rodape-legal:inicio -->';
 const FIM = '<!-- rodape-legal:fim -->';
@@ -174,6 +174,24 @@ export const PAGINAS = [
   <p>Os planos renovam sozinhos a cada 30 dias até o cancelamento. O preço e a data da próxima cobrança aparecem antes de pagar e na tela Conta.</p>
   <h2>Dúvidas</h2>
   <p>${dado(E.email)} · WhatsApp ${E.telefone}</p>`),
+
+  pagina('licencas.html', 'Licenças e créditos', 'Software, fontes, mapas e marcas de terceiros usados no Uso LicitaHub e suas licenças.', '2026-12-18', `
+  <h2>Nosso conteúdo</h2>
+  <p>Textos, telas, código, logotipo, ícones e vídeos do ${E.marca} são próprios. © 2026 ${dado(E.razaoSocial)}, CNPJ ${E.cnpj}. Todos os direitos reservados.</p>
+  <h2>Fontes</h2>
+  <p>O site usa as fontes do próprio aparelho (Segoe UI, Roboto, San Francisco e similares). Nenhuma fonte é baixada de terceiros.</p>
+  <h2>Mapa (área logada)</h2>
+  <ul>
+    <li><b>Leaflet</b> 1.9.4 · licença BSD-2-Clause · © Vladimir Agafonkin e colaboradores.</li>
+    <li><b>Leaflet.markercluster</b> 1.5.3 · licença MIT · © Dave Leaver e colaboradores.</li>
+    <li>Mapas © colaboradores do <a href="https://www.openstreetmap.org/copyright" rel="noopener">OpenStreetMap</a> (dados sob licença ODbL). Carregados só quando você abre o mapa.</li>
+  </ul>
+  <h2>Bibliotecas do servidor e do robô</h2>
+  <p>Todas com licenças permissivas (sem copyleft): Hono e @hono/node-server (MIT), Supabase JS (MIT), Zod (MIT), SDK da Anthropic (Apache-2.0), SDK do Google GenAI (Apache-2.0) e Playwright (Apache-2.0, dentro do LicitaHub Robô). Os avisos de copyright dessas licenças são mantidos.</p>
+  <h2>Marcas de terceiros</h2>
+  <p>BLL Compras, PNCP (Portal Nacional de Contratações Públicas), Compras.gov.br, Licitações-e, Portal de Compras Públicas, BNC, BBMNET e os demais portais citados são marcas dos seus titulares, mencionadas só para indicar com quais sistemas o ${E.marca} trabalha. O ${E.marca} <b>não é afiliado, parceiro nem canal oficial</b> de nenhum deles. Não usamos logotipos desses portais.</p>
+  <h2>Editais e dados públicos</h2>
+  <p>Editais, avisos e resultados vêm de fontes públicas (principalmente o PNCP e os portais dos órgãos). Sempre que mostramos um trecho, indicamos o órgão e o portal de origem. Confira sempre o edital original.</p>`),
 ];
 
 /** Põe (ou troca) o bloco do rodapé legal antes de </body>. */

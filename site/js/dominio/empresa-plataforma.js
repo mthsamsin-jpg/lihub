@@ -23,6 +23,7 @@ export const LINKS_LEGAIS = [
   ['/cookies', 'Cookies'],
   ['/exclusao-de-dados', 'Exclusão de dados'],
   ['/cancelamento', 'Cancelamento e reembolso'],
+  ['/licencas', 'Licenças e créditos'],
 ];
 
 const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -39,6 +40,8 @@ export function rodapeHtml({ ano = 2026 } = {}) {
     ${LINKS_LEGAIS.map(([href, nome]) => `<a href="${href}">${nome}</a>`).join('\n    ')}
     <a href="#" data-preferencias-cookies>Preferências de cookies</a>
   </nav>
-  <p class="rodape-legal__copy">© ${ano} ${dado(e.razaoSocial)} (${esc(e.marca)}). Todos os direitos reservados. O ${esc(e.marca)} usa IA para ajudar na leitura de editais, mas <strong>não garante vitória em licitações</strong>: a responsabilidade final pela proposta é do usuário.</p>
+  <p class="rodape-legal__copy">© ${ano} ${dado(e.razaoSocial)} (${esc(e.marca)}), CNPJ ${esc(e.cnpj)}. Todos os direitos reservados.</p>
+  <p class="rodape-legal__marcas">BLL Compras, PNCP, Compras.gov.br e as demais marcas e portais citados pertencem aos seus titulares. O ${esc(e.marca)} é independente: <strong>não é afiliado, parceiro nem canal oficial</strong> desses portais ou do governo. Trechos de editais exibidos indicam a fonte (órgão e portal de origem).</p>
+  <p class="rodape-legal__copy">O ${esc(e.marca)} usa IA para ajudar na leitura de editais, mas <strong>não garante vitória em licitações</strong>: a responsabilidade final pela proposta é do usuário.</p>
 </footer>`;
 }

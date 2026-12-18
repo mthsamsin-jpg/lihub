@@ -17,4 +17,4 @@ Varredura de `node_modules` em 14/12/2026: **70 pacotes**, todos permissivos —
 | playwright (devDependency, embutido no exe do robô) | 1.66.0 | Apache-2.0 | desenvolvimento/exe |
 
 Obrigação prática: incluir um arquivo `AVISOS-TERCEIROS.txt` no zip do robô com os textos das licenças Apache-2.0 e MIT (a fazer na próxima versão do exe, depois de 16/12).
-Fontes do site: Google Fonts (licença SIL OFL, uso livre). Ícones: próprios (site/js/icones.js).
+Fontes do site: as do próprio aparelho (Google Fonts removido em 18/12/2026: nenhuma chamada a terceiros antes do aceite). Ícones: próprios (site/js/icones.js). Mapa: Leaflet (BSD-2), markercluster (MIT), OpenStreetMap (ODbL, com crédito). Logotipos de portais: removidos (marcas de terceiros sem licença). Créditos públicos: /licencas.

@@ -10,6 +10,8 @@
 // Bloquear = "ban" no Supabase Auth (o login e a renovação passam a ser recusados) +
 // encerra as sessões abertas + registra em adm_auditoria. Desbloquear desfaz o ban.
 
+import { empresaPendente } from './site.js';
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ESTADOS = new Set(['todos', 'ativos', 'bloqueados', 'pendentes', 'assinantes', 'robo', 'falha']);
 export const POR_PAGINA = 25;
@@ -36,6 +38,9 @@ export function ligarAdmUsuarios(app, { supabase, exigir, ipDe, log = console })
     log.erro?.(`ADM usuários: ${texto}: ${e?.message || e}`);
     return c.json({ erro: `${texto}. Tente de novo.` }, 500);
   };
+
+  // Dados da empresa dona ainda não preenchidos no ambiente (aviso só no painel interno).
+  app.get('/api/adm/empresa-pendente', exigir(async (c) => c.json({ pendentes: empresaPendente() })));
 
   app.get('/api/adm/usuarios/resumo', exigir(async (c) => {
     const { data, error } = await supabase.rpc('adm_usuarios_resumo');
