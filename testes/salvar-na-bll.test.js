@@ -17,9 +17,15 @@ const biblioteca = (tem) => `<script>window.AddLastDocuments = function () { set
 let chromium = null;
 try { ({ chromium } = await import('playwright')); } catch { /* sem Playwright: pula */ }
 
+// Navegador: o do Playwright ou, sem ele, o Chrome instalado. Sem nenhum, o teste aparece como PULADO (nunca "passa" vazio).
+let navegadorOk = false;
+if (chromium) {
+  for (const op of [{}, { channel: 'chrome' }]) {
+    try { const n = await chromium.launch(op); await n.close(); navegadorOk = op; break; } catch { /* tenta o próximo */ }
+  }
+}
 async function comPagina(extra, fn) {
-  let navegador;
-  try { navegador = await chromium.launch(); } catch { return 'pulado'; }
+  const navegador = await chromium.launch(navegadorOk);
   try {
     const pagina = await navegador.newPage();
     await pagina.setContent(HTML + extra);
@@ -31,7 +37,7 @@ async function comPagina(extra, fn) {
   } finally { await navegador.close(); }
 }
 
-test('documentos: lê a tabela real (vazio = sem arquivo; "Não" = opcional)', { skip: !chromium }, async () => {
+test('documentos: lê a tabela real (vazio = sem arquivo; "Não" = opcional)', { skip: !navegadorOk && "sem navegador" }, async () => {
   await comPagina('', async (_a, p) => {
     const docs = await p.evaluate(documentosNaPagina, sd);
     assert.deepEqual(docs.map((d) => [d.nome, !!d.arquivo, d.obrigatorio]), [
@@ -39,7 +45,7 @@ test('documentos: lê a tabela real (vazio = sem arquivo; "Não" = opcional)', {
   });
 });
 
-test('documentos: puxa da biblioteca pela função da BLL e segue (opcional vazio não bloqueia)', { skip: !chromium }, async () => {
+test('documentos: puxa da biblioteca pela função da BLL e segue (opcional vazio não bloqueia)', { skip: !navegadorOk && "sem navegador" }, async () => {
   await comPagina(biblioteca(['doc2', 'doc3']), async (a) => {
     const r = await a.anexarDocumentosDaBiblioteca();
     assert.deepEqual(r.faltando, []);
@@ -47,13 +53,13 @@ test('documentos: puxa da biblioteca pela função da BLL e segue (opcional vazi
   });
 });
 
-test('documentos: falta obrigatório na biblioteca -> lista QUAL e para (nada salvo)', { skip: !chromium }, async () => {
+test('documentos: falta obrigatório na biblioteca -> lista QUAL e para (nada salvo)', { skip: !navegadorOk && "sem navegador" }, async () => {
   await comPagina(biblioteca(['doc2']), async (a) => {
     await assert.rejects(a.anexarDocumentosDaBiblioteca(), (e) => e.codigo === 'documentos_faltando' && /CERTIDÃO TCE-SP/.test(e.message) && !/CND FEDERAL/.test(e.message) && !/CATÁLOGO/.test(e.message) && /Nada foi salvo/.test(e.message));
   });
 });
 
-test('documentos: página sem a função da biblioteca -> lista o que falta e para', { skip: !chromium }, async () => {
+test('documentos: página sem a função da biblioteca -> lista o que falta e para', { skip: !navegadorOk && "sem navegador" }, async () => {
   await comPagina('', async (a) => {
     await assert.rejects(a.anexarDocumentosDaBiblioteca(), (e) => e.codigo === 'documentos_faltando' && /CND FEDERAL; CERTIDÃO TCE-SP/.test(e.message));
   });
