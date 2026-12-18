@@ -320,7 +320,10 @@ export function criarGerenciador({
       } catch (e) {
         const c = classificarFalhaLogin(e);
         log.aviso?.(`Teste de login ${portal}: ${e.codigo || 'erro'} ${e.message}`);
-        return { ok: false, situacao: c?.situacao || linha.situacao || 'nao_testada', detalhe: c?.detalhe || e.message, codigo: e.codigo || 'erro' };
+        const detalhe = e.codigo === 'bll_servidor_desligado'
+          ? 'O teste de login da BLL está desligado no servidor (ROBO_BLL_SERVIDOR=0). A sua senha não foi testada: peça para ligar o teste de login e tente de novo.'
+          : c?.detalhe || e.message;
+        return { ok: false, situacao: c?.situacao || linha.situacao || 'nao_testada', detalhe, codigo: e.codigo || 'erro' };
       } finally {
         clearTimeout(relogio);
         try { await adaptador.close?.(); } catch { /* navegador já fechado */ }

@@ -65,6 +65,20 @@ export function validarCertificado(pfx, senha) {
 }
 
 /** "12345678909" -> "123.***.***-09"; e-mail -> "jo***@dominio"; outro -> "ab***yz". Só para mostrar na tela. */
+/**
+ * Regras de login por portal. Na BLL o acesso é SÓ e-mail + senha (o campo da tela de login é #Email):
+ * CPF ou CNPJ no lugar do e-mail faz a BLL recusar o login. Devolve null (ok) ou a mensagem de erro.
+ */
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+export function erroLoginPortal(portal, tipo, login) {
+  if (portal !== 'bll') return null;
+  if (tipo === 'certificado') return 'Na BLL o login é só e-mail e senha: o certificado não é usado. Escolha "E-mail e senha".';
+  const t = String(login || '').trim();
+  if (!t) return 'Informe o e-mail de acesso à BLL.';
+  if (!EMAIL.test(t)) return 'Na BLL o login é o E-MAIL de acesso (não CPF nem CNPJ). Use o mesmo e-mail com que você entra na BLL.';
+  return null;
+}
+
 export function mascararLogin(login) {
   const t = String(login || '').trim();
   if (!t) return null;

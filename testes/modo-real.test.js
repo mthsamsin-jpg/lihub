@@ -2,7 +2,7 @@
 // (com um adaptador FALSO no lugar do Playwright: nenhum portal é acessado).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { criarCofre, gerarChave, mascararLogin, validarCertificado, ErroCofre } from '../src/cofre.js';
+import { criarCofre, gerarChave, mascararLogin, validarCertificado, ErroCofre, erroLoginPortal } from '../src/cofre.js';
 import { lerReais, lerFase, lerPorte, lerCronometro, reaisParaCampo, AdaptadorPorSeletores } from '../worker/adaptadores/playwright.js';
 import { SELETORES, camposPendentes } from '../worker/adaptadores/seletores.js';
 import { criarAdaptador, situacaoDosPortais } from '../worker/adaptadores/index.js';
@@ -35,6 +35,18 @@ test('cofre: máscara do login e certificado inválido', () => {
   assert.equal(mascararLogin('joao@empresa.com'), 'jo***@empresa.com');
   assert.equal(mascararLogin(''), null);
   assert.throws(() => validarCertificado(Buffer.from('isto não é um pfx'), 'x'), ErroCofre);
+});
+
+test('cofre: na BLL o login é só e-mail + senha (CPF/CNPJ e certificado recusados)', () => {
+  assert.equal(erroLoginPortal('bll', 'senha', 'fornecedor@empresa.com.br'), null);
+  assert.equal(erroLoginPortal('bll', 'senha', '  fornecedor@empresa.com  '), null);
+  assert.match(erroLoginPortal('bll', 'senha', '123.456.789-09'), /E-MAIL/);
+  assert.match(erroLoginPortal('bll', 'senha', '12345678000199'), /não CPF nem CNPJ/);
+  assert.match(erroLoginPortal('bll', 'senha', ''), /Informe o e-mail/);
+  assert.match(erroLoginPortal('bll', 'certificado', null), /só e-mail e senha/);
+  // Outros portais seguem aceitando CPF/CNPJ/usuário.
+  assert.equal(erroLoginPortal('comprasnet', 'senha', '123.456.789-09'), null);
+  assert.equal(erroLoginPortal('licitanet', 'senha', 'usuario1'), null);
 });
 
 test('adaptador: leitura de valores, fases, porte e cronômetro', () => {

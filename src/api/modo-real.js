@@ -12,7 +12,7 @@
 //   POST   /api/robo/emergencia                  { acao: 'pausar' | 'parar' } TODAS as sessões das organizações do usuário
 import { bodyLimit } from 'hono/body-limit';
 import * as z from 'zod/v4';
-import { ErroCofre, mascararLogin, validarCertificado } from '../cofre.js';
+import { ErroCofre, erroLoginPortal, mascararLogin, validarCertificado } from '../cofre.js';
 import { ErroModoReal } from '../../worker/gerenciador.js';
 import { LeituraLocal } from '../../worker/adaptadores/PonteLocalAdapter.js';
 import { idCompraComprasnet } from '../../worker/adaptadores/ComprasnetAdapter.js';
@@ -111,6 +111,8 @@ export function ligarModoReal(app, { admin, cofre, gerenciador, navegadorDisponi
       portalValido(portal);
       const p = await lerJson(c, PedidoCredencial);
       const dono = c.get('usuario').id;
+      const erroLogin = erroLoginPortal(portal, p.tipo, p.login);
+      if (erroLogin) return c.json({ erro: erroLogin, codigo: 'login_formato' }, 400);
       let segredo; let extra;
       if (p.tipo === 'senha') {
         segredo = { tipo: 'senha', login: p.login, senha: p.senha };

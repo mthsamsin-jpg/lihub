@@ -147,11 +147,13 @@ window.LH = window.LH || {};
         <form class="form cofre__form" data-cofre-form="${chave}" onsubmit="return false">
           <div class="cofre__form-topo">${LH.portaisRobo.selo(chave)}<b>Nova credencial</b></div>
           <div class="robo-modo cofre__tipo" role="radiogroup">
-            <button type="button" role="radio" class="robo-modo__op ativo" data-cofre-tipo="senha">${icone('usuario')} Login e senha</button>
-            <button type="button" role="radio" class="robo-modo__op" data-cofre-tipo="certificado">${icone('escudo')} Certificado A1</button>
+            <button type="button" role="radio" class="robo-modo__op ativo" data-cofre-tipo="senha">${icone('usuario')} ${chave === 'bll' ? 'E-mail e senha' : 'Login e senha'}</button>
+            ${chave === 'bll' ? '' : `<button type="button" role="radio" class="robo-modo__op" data-cofre-tipo="certificado">${icone('escudo')} Certificado A1</button>`}
           </div>
           <div data-cofre-campos="senha">
-            <label class="campo"><span class="campo__rotulo">Login no portal (CPF, CNPJ ou usuário)</span><input name="login" autocomplete="off"></label>
+            ${chave === 'bll'
+              ? '<label class="campo"><span class="campo__rotulo">E-mail de acesso à BLL (o mesmo com que você entra na BLL)</span><input name="login" type="email" autocomplete="off" inputmode="email"></label>'
+              : '<label class="campo"><span class="campo__rotulo">Login no portal (CPF, CNPJ ou usuário)</span><input name="login" autocomplete="off"></label>'}
             <label class="campo"><span class="campo__rotulo">Senha do portal</span><input name="senha" type="password" autocomplete="new-password"></label>
           </div>
           <div data-cofre-campos="certificado" hidden>
@@ -263,7 +265,11 @@ window.LH = window.LH || {};
           b.disabled = true;
           try {
             let corpo;
-            if (tipo === 'senha') corpo = { tipo, login: f.login.value.trim(), senha: f.senha.value };
+            if (tipo === 'senha') {
+              const login = f.login.value.trim();
+              if (chave === 'bll' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(login)) throw new Error('Na BLL o login é o E-MAIL de acesso (não CPF nem CNPJ). Use o mesmo e-mail com que você entra na BLL.');
+              corpo = { tipo, login, senha: f.senha.value };
+            }
             else {
               const arquivo = f.pfx.files[0];
               if (!arquivo) throw new Error('Escolha o arquivo do certificado.');
