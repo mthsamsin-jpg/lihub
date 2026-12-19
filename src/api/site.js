@@ -183,7 +183,9 @@ export function ligarSite(app, { pasta = PASTA_SITE, publico, bibliotecaSupabase
     const novo = empresaNoHtml(texto, env);
     const headers = new Headers(c.res.headers);
     headers.delete('content-length');
-    c.res = new Response(novo, { status: c.res.status, headers });
+    const status = c.res.status;
+    c.res = undefined; // senão o Hono copia de volta o content-length antigo e o navegador fica esperando bytes que não existem
+    c.res = new Response(novo, { status, headers });
   });
   app.use('/*', serveStatic({ root: pasta }));
   return app;
