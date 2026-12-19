@@ -1,6 +1,6 @@
 # Vigia do Chat: relatório de 19/12/2026
 
-Parado no **Ponto 2**. O dono autorizou a migração com a condição de haver backup. O projeto está no plano gratuito do Supabase, que [não tem backup automático](https://supabase.com/docs/guides/platform/backups). Por isso a migração **não foi aplicada**. Nenhum código do Vigia foi publicado e `VIGIA_CHAT` não existe no Render (desligado).
+**Migração aplicada em produção em 19/12/2026**, com autorização do dono para seguir sem backup completo, porque ela só cria tabelas novas. O código do Vigia **não foi publicado**, `VIGIA_CHAT` não existe no Render (desligado) e nenhuma empresa está ligada. Parado antes do **Ponto 5** (publicar).
 
 ## O que está pronto (código, testes e simulador)
 
@@ -98,6 +98,23 @@ Pasta `supabase/vigia-chat/`:
 - **Tarefa que confere sinais:** `select public.vigia_conferir_sinais()`, a cada minuto. Não apaga nada.
 - O navegador só lê, e só a própria conta. Contatos e códigos do Telegram ele não vê.
 - Testado em banco local: roda duas vezes sem erro, e o rollback deixa as colunas das tabelas como eram. As tarefas automáticas só podem ser conferidas em produção, porque o banco local não tem `pg_cron`.
+
+### Como foi aplicada
+
+- **Prova antes:** todo ALTER, DROP, UPDATE e DELETE do arquivo cita só tabelas `vigia_*`. Num banco local, dos 1.416 objetos existentes nenhum mudou.
+- **Transação única:** contou as linhas e comparou a estrutura antes de confirmar. Qualquer diferença desfaria tudo.
+- **Contagens iguais antes e depois:** 23 propostas, 3 credenciais, 9 usuários, 9 organizações, 6 pregões do robô, 1 monitoramento. Outras 12 tabelas também foram conferidas.
+- **Estrutura de produção:** 1.094 itens existentes, nenhum alterado.
+- **Segurança:** RLS ligada nas 7 tabelas. Quatro têm regra por organização (configuração, pregões, mensagens, avisos). As outras três (contatos e códigos do Telegram, sinais) não têm regra de propósito: ficam fechadas para o navegador e só o servidor acessa.
+- **Tarefa de apagar:** desligada. A contagem do que seria apagado deu zero.
+- **Estrutura guardada sem dados**, fora do git. Serve de referência, não é backup.
+
+### Quando o plano Pro for contratado
+
+1. Conferir no painel do Supabase se o primeiro backup diário apareceu.
+2. Rodar a contagem (bloco 1 de `2026-12-19-tarefas.sql`). Só se der zero, ligar a tarefa de apagar (bloco 2).
+
+A tarefa precisa estar ligada **antes** de o Vigia ser usado por clientes há mais de 90 dias: a página de privacidade promete apagar nesse prazo.
 
 ## Como criar o robô do Telegram (feito pelo dono)
 
