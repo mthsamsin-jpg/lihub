@@ -123,6 +123,7 @@ export function ligarSite(app, { pasta = PASTA_SITE, publico, bibliotecaSupabase
     siteUrl: (publico.siteUrl ?? '').replace(/\/+$/, ''),
     // Ciclo da assinatura e janela do robô (dias), para os textos da tela.
     assinatura: publico.assinatura ?? null,
+    ...(publico.vigiaChat ? { vigiaChat: true } : {}), // Vigia do Chat: só aparece com VIGIA_CHAT=1
     // Banner de cookies (CONSENTIMENTO_COOKIES=0 desliga) e Meta Pixel (só carrega após aceite de marketing).
     consentimentoCookies: env.CONSENTIMENTO_COOKIES !== '0',
     metaPixelId: /^\d{5,20}$/.test(env.META_PIXEL_ID ?? '') ? env.META_PIXEL_ID : null,

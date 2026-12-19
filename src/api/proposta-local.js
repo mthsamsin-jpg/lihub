@@ -102,7 +102,7 @@ export function aplicarEvento(t, ev, regras, agora = Date.now()) {
   return t;
 }
 
-export function ligarPropostaLocal(app, { admin, ambiente = process.env, log = console, agora = () => Date.now() }) {
+export function ligarPropostaLocal(app, { admin, ambiente = process.env, log = console, agora = () => Date.now(), aoSalvar = null }) {
   const tarefas = new Map(); // propostaId -> tarefa
   const porChave = new Map(); // chave -> propostaId
 
@@ -129,7 +129,7 @@ export function ligarPropostaLocal(app, { admin, ambiente = process.env, log = c
   const propostaDoMembro = async (c) => {
     const id = c.req.param('id');
     if (!/^[0-9a-f-]{36}$/i.test(id)) throw Object.assign(new Error('Proposta inválida.'), { status: 400 });
-    const { data: proposta } = await admin.from('propostas').select('id, numero, organizacao_id, itens, extras').eq('id', id).maybeSingle();
+    const { data: proposta } = await admin.from('propostas').select('id, numero, organizacao_id, itens, extras, empresa_id').eq('id', id).maybeSingle();
     if (!proposta) throw Object.assign(new Error('Proposta não encontrada.'), { status: 404 });
     const { data: membro } = await admin.from('membros').select('user_id').eq('organizacao_id', proposta.organizacao_id).eq('user_id', c.get('usuario').id).maybeSingle();
     if (!membro) throw Object.assign(new Error('Proposta não encontrada.'), { status: 404 });
@@ -155,7 +155,7 @@ export function ligarPropostaLocal(app, { admin, ambiente = process.env, log = c
       if (antiga) porChave.delete(antiga.chave);
       const chave = `pr_${randomBytes(24).toString('base64url')}`;
       const t = {
-        chave, propostaId: proposta.id, numero: proposta.numero, organizacaoId: proposta.organizacao_id, usuario: c.get('usuario').id,
+        chave, propostaId: proposta.id, numero: proposta.numero, organizacaoId: proposta.organizacao_id, empresaId: proposta.empresa_id, usuario: c.get('usuario').id,
         pregao: pedido.pregao, idCompra, itens: preparado.itens, automatico: !!pedido.automatico, estado: 'aguardando_robo', criadaEm: agora(), atualizadaEm: agora(),
       };
       tarefas.set(proposta.id, t);
@@ -239,6 +239,7 @@ export function ligarPropostaLocal(app, { admin, ambiente = process.env, log = c
       if (autoConfirmar(t, agora())) await registrar(t, 'proposta_local_confirmada', { proposta: t.numero, pregao: t.pregao, automatico: true });
       if (['concluido', 'falhou', 'conferido'].includes(ev.evento)) {
         await registrar(t, ev.evento === 'conferido' ? 'proposta_bll_conferida' : ev.evento === 'concluido' ? 'proposta_local_salva' : 'proposta_local_falhou', { proposta: t.numero, pregao: t.pregao, resultado: t.resultado, erro: t.erro });
+        if (ev.evento === 'concluido' && t.resultado?.ok && t.idCompra) aoSalvar?.({ organizacaoId: t.organizacaoId, empresaId: t.empresaId, link: `https://cnetmobile.estaleiro.serpro.gov.br/comprasnet-web/seguro/fornecedor/disputa?compra=${t.idCompra}`, usuario: t.usuario });
         log.info?.(`Proposta ${t.numero} (robô local): ${ev.evento}.`);
       }
       return c.json({ ok: true, estado: t.estado });
