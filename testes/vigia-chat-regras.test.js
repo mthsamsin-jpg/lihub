@@ -22,6 +22,10 @@ test('conjunto rotulado: nenhuma URGENTE perdida e nenhum nível abaixo do esper
   assert.ok(r.falsos.length <= 8, `alarmes falsos: ${r.falsos.length}`);
 });
 
+test('FIXO: as urgentes que já saíram com nível baixo continuam URGENTE', () => {
+  for (const t of ['Reabertura do item 5: digitem novo valor.', 'Sessão suspensa, mas deixem a habilitação pronta para subir às 15h.', 'Reaberto o item 3 para ajuste de preços pelos interessados.', 'Pode dar um desconto nesse preço?']) assert.equal(nivel(t), 'URGENTE', t);
+});
+
 test('citar a nossa empresa é sempre URGENTE, de qualquer jeito e mesmo com a lista de ignorar', () => {
   for (const t of ['11.222.333/0001-81', 'alfa modelo', 'ALFA  MODELO COMÉRCIO LTDA.', 'fornecedor 12.', 'Fornecedor nº 12', 'Beta Ltda e Alfa Modelo', '11.222.333/0002-62']) assert.equal(nivel(t), 'URGENTE', t);
   assert.equal(nivel('Alfa Modelo, sobre o toner', { ignorar: ['alfa modelo', 'toner'] }), 'URGENTE');

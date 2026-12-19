@@ -1,7 +1,7 @@
 -- =============================================================================
 -- Uso LicitaHub · Vigia do Chat (somente leitura do chat do pregão + avisos)
--- NÃO APLICADO: espera o "pode aplicar" do dono (Ponto de Parada 2).
--- Só cria coisas novas e acrescenta colunas em chat_mensagens (hoje com 0 linhas).
+-- Só cria coisas novas, todas com nome vigia_*. Não altera nenhuma tabela que já existia.
+-- A tarefa que apaga dados nasce DESLIGADA (ver 2026-12-19-tarefas.sql).
 -- Idempotente. Volta atrás com 2026-12-19-vigia-chat-rollback.sql.
 --
 -- Quem acessa: o navegador só LÊ, e só da própria organização (RLS). Toda gravação
@@ -46,26 +46,33 @@ create table if not exists public.vigia_pregoes (
 );
 create index if not exists vigia_pregoes_ref_idx on public.vigia_pregoes (organizacao_id, portal, ref) where situacao = 'vigiando';
 
--- Mensagens: reaproveita a caixa do chat. O vínculo exige a MESMA organização.
-alter table public.chat_mensagens
-  add column if not exists vigia_pregao_id uuid,
-  add column if not exists lote            text check (lote is null or char_length(lote) <= 40),
-  add column if not exists nivel           text check (nivel is null or nivel in ('URGENTE', 'ATENCAO', 'INFORMATIVO')),
-  add column if not exists motivos         text[] not null default '{}',
-  add column if not exists horario_portal  text check (horario_portal is null or char_length(horario_portal) <= 40),
-  add column if not exists lida_em         timestamptz,     -- quando NÓS lemos no portal
-  add column if not exists prazo_em        timestamptz,
-  add column if not exists prazo_texto     text check (prazo_texto is null or char_length(prazo_texto) <= 60);
-alter table public.chat_mensagens drop constraint if exists chat_mensagens_vigia_fk;
-alter table public.chat_mensagens add constraint chat_mensagens_vigia_fk
-  foreign key (vigia_pregao_id, organizacao_id) references public.vigia_pregoes (id, organizacao_id) on delete cascade;
-create index if not exists chat_mensagens_vigia_idx on public.chat_mensagens (vigia_pregao_id, id desc) where vigia_pregao_id is not null;
+-- Mensagens lidas pelo vigia. Tabela só dele: nenhuma tabela que já existia é alterada.
+create table if not exists public.vigia_mensagens (
+  id               bigint generated always as identity primary key,
+  organizacao_id   uuid not null references public.organizacoes (id) on delete cascade,
+  vigia_pregao_id  uuid not null,
+  hash             text not null check (hash ~ '^[0-9a-f]{64}$'),  -- evita gravar a mesma mensagem duas vezes
+  autor            text check (autor is null or char_length(autor) <= 200),
+  lote             text check (lote is null or char_length(lote) <= 40),
+  texto            text not null check (char_length(texto) between 1 and 4000),
+  horario_portal   text check (horario_portal is null or char_length(horario_portal) <= 40),
+  lida_em          timestamptz not null default now(),            -- quando NÓS lemos no portal
+  nivel            text not null check (nivel in ('URGENTE', 'ATENCAO', 'INFORMATIVO')),
+  motivos          text[] not null default '{}',
+  relevante        boolean not null default false,
+  prazo_em         timestamptz,
+  prazo_texto      text check (prazo_texto is null or char_length(prazo_texto) <= 60),
+  alertada_em      timestamptz,
+  unique (vigia_pregao_id, hash),
+  foreign key (vigia_pregao_id, organizacao_id) references public.vigia_pregoes (id, organizacao_id) on delete cascade
+);
+create index if not exists vigia_mensagens_lista_idx on public.vigia_mensagens (vigia_pregao_id, id desc);
 
 create table if not exists public.vigia_avisos (
   id               uuid primary key default gen_random_uuid(),
   organizacao_id   uuid not null references public.organizacoes (id) on delete cascade,
   vigia_pregao_id  uuid not null,
-  mensagem_id      bigint references public.chat_mensagens (id) on delete cascade,
+  mensagem_id      bigint references public.vigia_mensagens (id) on delete cascade,
   tipo             text not null check (tipo in ('mensagem', 'parou', 'sinal')),
   nivel            text not null check (nivel in ('URGENTE', 'ATENCAO')),
   texto            text not null check (char_length(texto) between 1 and 1500),
@@ -110,12 +117,12 @@ create table if not exists public.vigia_sinais (
 do $$
 declare t text;
 begin
-  foreach t in array array['vigia_config', 'vigia_pregoes', 'vigia_avisos', 'vigia_telegram_contatos', 'vigia_telegram_codigos', 'vigia_sinais'] loop
+  foreach t in array array['vigia_config', 'vigia_pregoes', 'vigia_mensagens', 'vigia_avisos', 'vigia_telegram_contatos', 'vigia_telegram_codigos', 'vigia_sinais'] loop
     execute format('alter table public.%I enable row level security', t);
     execute format('revoke all on public.%I from anon, authenticated', t);
     execute format('grant select, insert, update, delete on public.%I to service_role', t);
   end loop;
-  foreach t in array array['vigia_config', 'vigia_pregoes', 'vigia_avisos'] loop
+  foreach t in array array['vigia_config', 'vigia_pregoes', 'vigia_mensagens', 'vigia_avisos'] loop
     execute format('grant select on public.%I to authenticated', t);
     execute format('drop policy if exists %I on public.%I', t || '_membros_leem', t);
     execute format('create policy %I on public.%I for select to authenticated using (public.eh_membro(organizacao_id))', t || '_membros_leem', t);
@@ -181,7 +188,8 @@ do $$
 begin
   if exists (select 1 from pg_extension where extname = 'pg_cron') then
     perform cron.schedule('vigia_chat_sinais', '* * * * *', 'select public.vigia_conferir_sinais()');
-    perform cron.schedule('vigia_chat_limpeza_90d', '30 6 * * *', 'select public.vigia_limpar()');
+    -- Apaga dados: nasce desligada, na mesma transação. Só liga depois da contagem (2026-12-19-tarefas.sql).
+    perform cron.alter_job(cron.schedule('vigia_chat_limpeza_90d', '30 6 * * *', 'select public.vigia_limpar()'), active := false);
   end if;
 end $$;
 

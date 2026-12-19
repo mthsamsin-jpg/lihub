@@ -8,7 +8,7 @@ import { conferir } from '../scripts/vigia-do-vigia.js';
 import { ligarVigiaChat } from '../src/api/vigia-chat.js';
 import { prepararVigiaChat } from '../src/vigia-chat/servidor.js';
 import { configTelegram, criarTelegram } from '../src/vigia-chat/telegram.js';
-import { COMPRA, LINK, lerSql, montarBanco, ROLLBACK } from './apoio/banco-vigia.js';
+import { COMPRA, LINK, lerSql, MIGRACAO, montarBanco, ROLLBACK } from './apoio/banco-vigia.js';
 
 const mudo = { info() {}, aviso() {}, erro() {} };
 let p;
@@ -31,11 +31,11 @@ function montarApi({ ambiente = { VIGIA_CHAT: '1' }, telegram = null, emailPront
 test('isolamento no navegador (RLS): B não vê nada de A e ninguém grava', async () => {
   const { a, b } = p.ids;
   await p.ler([p.msg('Alfa Modelo, favor responder.')]);
-  for (const t of ['vigia_pregoes', 'vigia_avisos', 'vigia_config']) {
+  for (const t of ['vigia_pregoes', 'vigia_mensagens', 'vigia_avisos', 'vigia_config']) {
     assert.ok((await p.como(a.usuario, `select 1 from public.${t} where organizacao_id = $1`, [a.org])).rows.length, `A vê ${t}`);
     assert.equal((await p.como(b.usuario, `select 1 from public.${t} where organizacao_id = $1`, [a.org])).rows.length, 0, `B não vê ${t}`);
   }
-  assert.equal((await p.como(b.usuario, 'select 1 from public.chat_mensagens')).rows.length, 0);
+  assert.equal((await p.como(b.usuario, 'select 1 from public.vigia_mensagens')).rows.length, 0);
   for (const t of ['vigia_telegram_contatos', 'vigia_telegram_codigos', 'vigia_sinais']) await assert.rejects(p.como(a.usuario, `select 1 from public.${t}`), /permission denied/);
   await assert.rejects(p.como(a.usuario, 'update public.vigia_config set ligado = true'), /permission denied/);
   await assert.rejects(p.como(a.usuario, "insert into public.vigia_pregoes (organizacao_id, empresa_id, portal, ref, link) values ($1, $2, 'bll', 'x', 'https://x')", [a.org, a.empresa]), /permission denied/);
@@ -163,9 +163,20 @@ test('Telegram: código de uso único, só conversa particular, 429 respeitado e
 test('LGPD: 90 dias depois de encerrado, some tudo; antes disso, fica', async () => {
   await p.ler([p.msg('Alfa Modelo, responda.')]);
   const encerrar = (dias) => p.db.query(`update public.vigia_pregoes set situacao = 'encerrado', encerrado_em = now() - interval '${dias} days' where id = $1`, [p.pregao.id]);
-  const conta = async () => (await p.db.query('select (select count(*) from public.vigia_pregoes)::int + (select count(*) from public.chat_mensagens)::int + (select count(*) from public.vigia_avisos)::int n')).rows[0].n;
+  const conta = async () => (await p.db.query('select (select count(*) from public.vigia_pregoes)::int + (select count(*) from public.vigia_mensagens)::int + (select count(*) from public.vigia_avisos)::int n')).rows[0].n;
   await encerrar(89); await p.db.query('select public.vigia_limpar()'); assert.equal(await conta(), 3);
   await encerrar(91); await p.db.query('select public.vigia_limpar()'); assert.equal(await conta(), 0);
+});
+
+test('a limpeza só alcança tabelas vigia_*, e a tarefa que apaga nasce desligada', async () => {
+  // Tudo que aponta para as tabelas do vigia, em qualquer nível, também é do vigia.
+  const r = await p.db.query("select conrelid::regclass::text de, confrelid::regclass::text para from pg_constraint where contype = 'f' and confrelid::regclass::text like '%vigia_%'");
+  assert.ok(r.rows.length >= 3);
+  for (const x of r.rows) assert.match(x.de, /^(public\.)?vigia_/);
+  const corpo = (await p.db.query("select prosrc from pg_proc where proname = 'vigia_limpar'")).rows[0].prosrc;
+  const alvos = [...corpo.matchAll(/(?:update|delete from|insert into|truncate)\s+(public\.\w+)/g)].map((m) => m[1]);
+  assert.deepEqual([...new Set(alvos)].sort(), ['public.vigia_pregoes', 'public.vigia_telegram_codigos']);
+  assert.match(await lerSql(MIGRACAO), /alter_job\(cron\.schedule\('vigia_chat_limpeza_90d'.*active := false\)/);
 });
 
 test('migração roda duas vezes; o rollback devolve o banco como era', async () => {

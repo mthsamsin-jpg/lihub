@@ -1,6 +1,6 @@
 # Vigia do Chat: relatório de 19/12/2026
 
-Parado no **Ponto 2**: a migração existe, foi testada num banco local e **não foi aplicada** em produção. Nada foi publicado e `VIGIA_CHAT` não existe no Render (desligado).
+Parado no **Ponto 2**. O dono autorizou a migração com a condição de haver backup. O projeto está no plano gratuito do Supabase, que [não tem backup automático](https://supabase.com/docs/guides/platform/backups). Por isso a migração **não foi aplicada**. Nenhum código do Vigia foi publicado e `VIGIA_CHAT` não existe no Render (desligado).
 
 ## O que está pronto (código, testes e simulador)
 
@@ -38,6 +38,8 @@ Conjunto de 163 mensagens **simuladas**, escritas por nós, em 5 grupos. Cada gr
 | 3 | 16 | 9 |
 | 4 | 14 | 2 |
 | 5 | 14 | 1 |
+
+Medido de novo com o classificador final antes da migração: mesmo resultado. A mensagem do grupo 5 e outras três que já tinham saído com nível baixo viraram teste fixo.
 
 Os grupos 2 e 3 mostraram que lista de palavras não basta. A regra mudou: frase do pregoeiro que o sistema não reconhece como inofensiva vira URGENTE.
 
@@ -82,15 +84,20 @@ Não achar proibição não é o mesmo que ter autorização. Vale perguntar por
 
 ## Migração (Ponto 2)
 
-Arquivo: `supabase/vigia-chat/2026-12-19-vigia-chat.sql`. Volta atrás: `...-rollback.sql`.
+Pasta `supabase/vigia-chat/`:
 
-- Cria 6 tabelas: configuração, pregões vigiados, avisos, contatos do Telegram, códigos do Telegram e sinais.
-- Acrescenta 8 colunas em `chat_mensagens`, que tem 0 linhas em produção.
-- Cria 2 funções e 2 tarefas automáticas: conferir sinais (a cada minuto) e apagar depois de 90 dias (todo dia, 06:30 UTC).
+| Arquivo | Para quê |
+|---|---|
+| `2026-12-19-vigia-chat.sql` | Aplica tudo numa transação única |
+| `2026-12-19-tarefas.sql` | Conta o que seria apagado, liga e desliga a tarefa de apagar |
+| `2026-12-19-tarefas-rollback.sql` | Remove só as 2 tarefas automáticas |
+| `2026-12-19-vigia-chat-rollback.sql` | Remove tudo do Vigia |
+
+- **Mudou depois da primeira versão:** as mensagens ficam em `vigia_mensagens`, e não mais em `chat_mensagens`. São **7 tabelas novas** e **nenhuma tabela existente é alterada**. Motivo: a tarefa de apagar só pode alcançar tabelas do Vigia.
+- **Tarefa que apaga:** `select public.vigia_limpar()`, todo dia às 06:30 UTC. Nasce desligada. Mexe em `vigia_pregoes` e `vigia_telegram_codigos`; pelo vínculo, saem as linhas do pregão em `vigia_mensagens` e `vigia_avisos`. Um teste falha se ela passar a alcançar outra tabela.
+- **Tarefa que confere sinais:** `select public.vigia_conferir_sinais()`, a cada minuto. Não apaga nada.
 - O navegador só lê, e só a própria conta. Contatos e códigos do Telegram ele não vê.
-- Não muda propostas, robô, lances nem sessões. Ninguém fica ligado.
-- Testado em banco local: roda duas vezes sem erro, e o rollback deixa as colunas das tabelas como eram.
-- O rollback apaga os dados do próprio vigia. As tarefas automáticas (`pg_cron`) não existem no banco local, então essa parte só será conferida ao aplicar.
+- Testado em banco local: roda duas vezes sem erro, e o rollback deixa as colunas das tabelas como eram. As tarefas automáticas só podem ser conferidas em produção, porque o banco local não tem `pg_cron`.
 
 ## Como criar o robô do Telegram (feito pelo dono)
 

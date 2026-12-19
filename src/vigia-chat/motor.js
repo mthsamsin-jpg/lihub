@@ -45,11 +45,10 @@ export function criarVigia({ repo, ia = null, agora = Date.now, paradoMs = 60_00
       const prazo = extrairPrazo(m.texto, { base });
       const hash = hashMensagem({ portal: p.portal, ref: p.ref, lote: m.lote, autor: m.autor, texto: m.texto, horarioPortal: m.horarioPortal });
       porHash.set(hash, { m, r, linha: {
-        organizacao_id: p.organizacao_id, vigia_pregao_id: p.id, portal: p.portal,
-        compra_ref: p.id, // duas empresas da mesma conta no mesmo pregão têm caixas separadas
-        fonte: 'robo', autor: m.autor ? semDadosPessoais(m.autor).slice(0, 200) : null, lote: m.lote ? String(m.lote).slice(0, 40) : null,
+        organizacao_id: p.organizacao_id, vigia_pregao_id: p.id, // duas empresas da mesma conta no mesmo pregão têm caixas separadas
+        autor: m.autor ? semDadosPessoais(m.autor).slice(0, 200) : null, lote: m.lote ? String(m.lote).slice(0, 40) : null,
         texto: semDadosPessoais(m.texto).slice(0, 4000), horario_portal: m.horarioPortal ? String(m.horarioPortal).slice(0, 40) : null,
-        enviada_em: base ? base.toISOString() : iso(t), lida_em: iso(t), hash,
+        lida_em: iso(t), hash,
         nivel: r.nivel, motivos: r.motivos, relevante: r.nivel !== 'INFORMATIVO',
         prazo_em: prazo?.em ? prazo.em.toISOString() : null, prazo_texto: prazo?.texto ?? null,
       } });

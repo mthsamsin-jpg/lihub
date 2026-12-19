@@ -25,16 +25,16 @@ export function criarRepoVigia(db) {
     /** Devolve só as novas: a mesma mensagem lida de novo é ignorada pelo banco. */
     async gravarMensagens(linhas) {
       if (!linhas.length) return [];
-      return ok(await db.from('chat_mensagens').upsert(linhas, { onConflict: 'organizacao_id,portal,compra_ref,hash', ignoreDuplicates: true }).select('id, hash'), 'gravar mensagens') || [];
+      return ok(await db.from('vigia_mensagens').upsert(linhas, { onConflict: 'vigia_pregao_id,hash', ignoreDuplicates: true }).select('id, hash'), 'gravar mensagens') || [];
     },
-    async mudarNivel(org, id, nivel, motivos) { ok(await db.from('chat_mensagens').update({ nivel, motivos, relevante: nivel !== 'INFORMATIVO' }).eq('organizacao_id', org).eq('id', id), 'mudar nível'); },
+    async mudarNivel(org, id, nivel, motivos) { ok(await db.from('vigia_mensagens').update({ nivel, motivos, relevante: nivel !== 'INFORMATIVO' }).eq('organizacao_id', org).eq('id', id), 'mudar nível'); },
     async semAviso(org, pregaoId) {
-      const msgs = ok(await db.from('chat_mensagens').select('id, autor, texto, nivel, motivos, horario_portal, prazo_em, prazo_texto').eq('organizacao_id', org).eq('vigia_pregao_id', pregaoId).is('alertada_em', null).eq('relevante', true).order('id', { ascending: true }).limit(200), 'ler mensagens sem aviso') || [];
+      const msgs = ok(await db.from('vigia_mensagens').select('id, autor, texto, nivel, motivos, horario_portal, prazo_em, prazo_texto').eq('organizacao_id', org).eq('vigia_pregao_id', pregaoId).is('alertada_em', null).eq('relevante', true).order('id', { ascending: true }).limit(200), 'ler mensagens sem aviso') || [];
       return msgs;
     },
-    async marcarAvisada(org, id, agora) { ok(await db.from('chat_mensagens').update({ alertada_em: iso(agora) }).eq('organizacao_id', org).eq('id', id), 'anotar aviso'); },
+    async marcarAvisada(org, id, agora) { ok(await db.from('vigia_mensagens').update({ alertada_em: iso(agora) }).eq('organizacao_id', org).eq('id', id), 'anotar aviso'); },
     async mensagens(org, pregaoId, limite = 100) {
-      return ok(await db.from('chat_mensagens').select('id, autor, texto, nivel, motivos, horario_portal, lida_em, prazo_em, prazo_texto').eq('organizacao_id', org).eq('vigia_pregao_id', pregaoId).order('id', { ascending: false }).limit(limite), 'ler mensagens') || [];
+      return ok(await db.from('vigia_mensagens').select('id, autor, texto, nivel, motivos, horario_portal, lida_em, prazo_em, prazo_texto').eq('organizacao_id', org).eq('vigia_pregao_id', pregaoId).order('id', { ascending: false }).limit(limite), 'ler mensagens') || [];
     },
 
     /** Já existe um aberto igual (índice único)? Fica o primeiro. */

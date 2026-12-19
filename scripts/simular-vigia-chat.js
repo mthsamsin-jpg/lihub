@@ -30,7 +30,7 @@ export async function montarPalco() {
     ...b, repo, relogio, telegram, emails, vigia, avisador,
     /** Cada cena começa com um pregão novo e nada enviado. */
     async zerar() {
-      await b.db.exec('delete from public.vigia_avisos; delete from public.chat_mensagens; delete from public.vigia_pregoes;');
+      await b.db.exec('delete from public.vigia_avisos; delete from public.vigia_mensagens; delete from public.vigia_pregoes;');
       telegram.caido = false; telegram.enviadas.length = 0; emails.length = 0; relogio.t = Date.now();
       this.pregao = await repo.criarPregao({ organizacao_id: org, empresa_id: empresa, portal: 'comprasnet', ref: COMPRA, link: LINK, titulo: 'UASG 998887 · 1/2026', numeros: ['12'], criado_por: usuario });
     },
@@ -154,7 +154,7 @@ export const CENAS = [
   ['pregão que o cliente não cadastrou: nada é guardado', async (p) => {
     const r = await p.vigia.receber({ organizacaoId: p.ids.a.org, portal: 'comprasnet', ref: '99999905000012026', naSala: true, bruto: { mensagens: [p.msg('Alfa Modelo, responda.')] } });
     assert.equal(r.ignorado, 'nao_cadastrado');
-    assert.equal((await p.db.query('select count(*)::int n from public.chat_mensagens')).rows[0].n, 0);
+    assert.equal((await p.db.query('select count(*)::int n from public.vigia_mensagens')).rows[0].n, 0);
   }],
 ];
 

@@ -744,5 +744,5 @@ Lê o chat (somente leitura) e avisa por tela, Telegram e e-mail. Relatório: [d
 - Migração `supabase/vigia-chat/2026-12-19-vigia-chat.sql` NÃO aplicada; rollback em `2026-12-19-vigia-chat-rollback.sql`.
 - Conferir: `node scripts/simular-vigia-chat.js`, `node scripts/medir-vigia-chat.js`, `node scripts/prints-vigia-chat.js`.
 
-## Páginas HTML lentas (19/12/2026): corrigido no branch, sem deploy
+## Páginas HTML lentas (19/12/2026): no ar, commit ff79464 (de cerca de 6,3 s para cerca de 0,5 s por página)
 O servidor trocava textos da página, mas mantinha o `content-length` antigo; o navegador esperava bytes inexistentes (cerca de 6 s por página em produção). Correção em `src/api/site.js`. Rollback: reverter o commit.
