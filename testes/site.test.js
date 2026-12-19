@@ -6,6 +6,7 @@ import { mkdtemp, writeFile, mkdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { Hono } from 'hono';
 import { criarApp } from '../src/api/app.js';
 import { ehChaveSecreta, ligarSite } from '../src/api/site.js';
 import { apagarPasta } from '../src/api/repositorio.js';
@@ -115,4 +116,16 @@ test('DELETE /api/conta exclui só a conta de quem está logado', async (t) => {
   assert.equal(r.status, 200);
   assert.deepEqual(await r.json(), { excluida: true });
   assert.deepEqual(excluidos, [USUARIO.id]);
+});
+
+test('página HTML alterada no caminho não anuncia o tamanho antigo (senão o navegador fica esperando)', async (t) => {
+  const pasta = await mkdtemp(join(tmpdir(), 'licitahub-tam-'));
+  t.after(() => rm(pasta, { recursive: true, force: true }));
+  await writeFile(join(pasta, 'index.html'), '<p class="legal__aviso">aviso</p><p>fim <mark class="preencher">[PREENCHER: razão social]</mark></p>');
+  const app = new Hono();
+  ligarSite(app, { pasta, publico: { supabaseUrl: 'https://abc.supabase.co', supabaseChave: PUBLICA }, env: {} });
+  const r = await app.request('/index.html');
+  const bytes = (await r.arrayBuffer()).byteLength;
+  const anunciado = r.headers.get('content-length');
+  assert.ok(anunciado === null || Number(anunciado) === bytes, `anunciou ${anunciado}, enviou ${bytes}`);
 });
