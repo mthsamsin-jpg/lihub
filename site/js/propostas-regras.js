@@ -46,8 +46,26 @@ window.LH = window.LH || {};
     ['exequibilidade', 'Exequibilidade dos preços realinhados',
       'Declaramos que os preços desta proposta realinhada são exequíveis e suficientes para cobrir todos os custos de execução do objeto, inclusive tributos, encargos, frete e demais despesas, e que nos comprometemos a demonstrar a sua exequibilidade sempre que solicitado pela Administração, nos termos do art. 59 da Lei nº 14.133/2021. Confira se o edital traz modelo próprio.', false],
   ];
-  /** Declarações de uma proposta nova. ME/EPP (sob as penas da lei) é sempre marcada à mão. */
-  const declaracoesPadrao = () => DECLARACOES.map(([id, titulo, texto, ativo = true]) => ({ id, titulo, texto, ativo }));
+  // Grupos (aprovados em 21/12/2026). GERAL: texto padrão que qualquer empresa pode assinar.
+  // FATO: afirma algo da empresa que pode não ser verdade; NUNCA é marcada em massa, só uma a uma.
+  const DECL_GERAIS = ['ciencia', 'exigencias', 'custos', 'validade', 'pagamento', 'habilitacao', 'trabalhistas'];
+  const DECL_FATO = ['impeditivo', 'menor', 'reserva', 'meepp', 'exequibilidade'];
+  // Obrigatórias: as 10 primeiras. ME/EPP e exequibilidade dependem do caso.
+  const DECL_OBRIGATORIAS = ['ciencia', 'exigencias', 'custos', 'validade', 'pagamento', 'habilitacao', 'impeditivo', 'menor', 'reserva', 'trabalhistas'];
+  const ehFato = (id) => !DECL_GERAIS.includes(id); // desconhecida = trata como fato (na dúvida, à mão)
+  /** Declarações de uma proposta nova: NADA vem marcado (nem do cadastro da empresa). */
+  const declaracoesPadrao = () => DECLARACOES.map(([id, titulo, texto]) => ({ id, titulo, texto, ativo: false }));
+  /** "Marcar todas": só as GERAIS. As de fato ficam exatamente como estavam. Uma lista nova (1 atualização). */
+  const marcarGerais = (lista) => lista.map((d) => (ehFato(d.id) ? d : { ...d, ativo: true }));
+  /** "Desmarcar todas": todas, inclusive as de fato. */
+  const desmarcarTodas = (lista) => lista.map((d) => ({ ...d, ativo: false }));
+  /** Resumo para o botão: { marcadas, total, pendentes (obrigatórias sem marcar), fatoMarcadas, estado }. */
+  const resumoDeclaracoes = (lista) => {
+    const marcadas = lista.filter((d) => d.ativo).length;
+    const pendentes = lista.filter((d) => DECL_OBRIGATORIAS.includes(d.id) && !d.ativo).map((d) => d.id);
+    return { marcadas, total: lista.length, pendentes, fatoMarcadas: lista.filter((d) => d.ativo && ehFato(d.id)).length,
+      estado: marcadas === 0 ? 'vazio' : marcadas === lista.length ? 'completo' : 'parcial' };
+  };
   /** Declarações da proposta. Numa já salva, o que ela não tinha entra desmarcado. */
   const declaracoesDe = (p) => {
     const salvas = p.extras?.declaracoes;
@@ -55,7 +73,7 @@ window.LH = window.LH || {};
       return declaracoesPadrao().map((d) => ({ ...d, ativo: false, ...(salvas.find((s) => s.id === d.id) || {}) }));
     }
     // Antes das declarações editáveis, o documento só tinha a de custos inclusos.
-    return declaracoesPadrao().map((d) => (p.id ? { ...d, ativo: d.id === 'custos' } : d));
+    return declaracoesPadrao().map((d) => (p.id ? { ...d, ativo: d.id === 'custos' } : d)); // nova: tudo desmarcado
   };
 
   // --- Empresa: cópia dos dados no momento de salvar ---------------------------------
@@ -316,5 +334,5 @@ window.LH = window.LH || {};
     return { itens, ignoradas };
   }
 
-  LH.propostasRegras = { proponenteDoc, mudancaDeProponente, LIMITE_MODELO_COMPRASNET, lerPlanilha, fechamentoPadrao, atualizarFechamento, lerNumero, numeroTexto, itemDoEdital, itemEncerrado, CAMPOS_BANCO, TIPOS_CONTA, TIPOS_PIX, bancoDe, pixValido, pixTexto, pendencias, cpfValido, validadeOk, LEGAIS, textoLegal, declaracoesPadrao, declaracoesDe, snapshotEmpresa, empresaDe, duplicar, totalLinha, totalProposta, proximoNumero };
+  LH.propostasRegras = { proponenteDoc, mudancaDeProponente, LIMITE_MODELO_COMPRASNET, lerPlanilha, fechamentoPadrao, atualizarFechamento, lerNumero, numeroTexto, itemDoEdital, itemEncerrado, CAMPOS_BANCO, TIPOS_CONTA, TIPOS_PIX, bancoDe, pixValido, pixTexto, pendencias, cpfValido, validadeOk, LEGAIS, textoLegal, declaracoesPadrao, declaracoesDe, DECL_GERAIS, DECL_FATO, DECL_OBRIGATORIAS, ehFato, marcarGerais, desmarcarTodas, resumoDeclaracoes, snapshotEmpresa, empresaDe, duplicar, totalLinha, totalProposta, proximoNumero };
 }());

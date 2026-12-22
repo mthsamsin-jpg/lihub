@@ -420,10 +420,26 @@ LH.vistas = LH.vistas || {};
         </section>
 
         <section class="card spot form">
-          <div class="card__titulo"><h2>${icone('arquivoCheck')} <span class="passo-num">4</span> Declarações</h2>
-            <button class="btn btn--pequeno btn--fantasma" type="button" data-acao="decl-padrao">Restaurar textos padrão</button></div>
-          <p class="fraco">Saem completas na proposta. Revise e ajuste cada texto conforme o edital; desmarque a que não se aplica. <b>{validade}</b> e <b>{pagamento}</b> usam os campos acima.</p>
-          <div class="decl-proposta" id="declaracoes"></div>
+          <div class="card__titulo"><h2>${icone('arquivoCheck')} <span class="passo-num">4</span> Declarações</h2></div>
+          <button type="button" class="decl-toggle" id="decl-toggle" data-acao="decl-toggle" aria-expanded="false" aria-controls="decl-bloco" data-estado="vazio">
+            <span class="decl-toggle__icone" aria-hidden="true" data-decl-icone>${icone('info')}</span>
+            <span class="decl-toggle__texto"><b>Declarações</b> <span data-decl-resumo>(0 de 0 marcadas)</span></span>
+            <span class="selo selo--alerta decl-toggle__aviso" data-decl-aviso hidden></span>
+            <span class="decl-toggle__seta" aria-hidden="true">▾</span>
+          </button>
+          <span class="sr-only" aria-live="polite" data-decl-live></span>
+          <div class="decl-bloco" id="decl-bloco" data-aberto="0" inert>
+            <div class="decl-bloco__dentro">
+              <p class="fraco">Saem completas na proposta. Revise e ajuste cada texto conforme o edital. <b>{validade}</b> e <b>{pagamento}</b> usam os campos acima.
+                "Marcar todas" marca só as declarações gerais; as marcadas com <span class="selo selo--alerta">Confirme você mesmo</span> afirmam fatos da empresa e são marcadas uma a uma.</p>
+              <div class="decl-acoes">
+                <button class="btn btn--pequeno" type="button" data-acao="decl-marcar">${icone('check')} Marcar todas</button>
+                <button class="btn btn--pequeno btn--fantasma" type="button" data-acao="decl-desmarcar">Desmarcar todas</button>
+                <button class="btn btn--pequeno btn--fantasma" type="button" data-acao="decl-padrao">Restaurar textos padrão</button>
+              </div>
+              <div class="decl-proposta" id="declaracoes"></div>
+            </div>
+          </div>
         </section>
 
         <section class="card spot form">
@@ -577,6 +593,7 @@ LH.vistas = LH.vistas || {};
        * proposta do portal ser mapeado e validado (os motivos aparecem na janela).
        */
       const enviarAoPortal = async () => {
+        if (!declaracoesOk()) return; // obrigatória sem marcar: abre o bloco e não segue
         const E = LH.dominio?.envioPortal;
         if (!E) return LH.aviso('O módulo de envio ao portal não carregou. Recarregue a página.', 'alerta');
         const real = LH.repo.modo === 'real';
@@ -960,14 +977,80 @@ LH.vistas = LH.vistas || {};
       LH.ao(raiz, 'input', '#declaracoes textarea', (e, t) => crescer(t));
       const aoRedimensionar = () => { if (!raiz.isConnected) return window.removeEventListener('resize', aoRedimensionar); raiz.querySelectorAll('#declaracoes textarea').forEach(crescer); };
       window.addEventListener('resize', aoRedimensionar);
-      // Declarações: uma linha por declaração, com o texto completo editável.
+      // Declarações: uma linha por declaração, com o texto completo editável. Desenhadas UMA vez por
+      // proposta (o bloco recolhido só esconde); marcar/desmarcar todas mexe só nas caixas, sem redesenhar.
+      const lerDeclaracoesTela = () => [...raiz.querySelectorAll('#declaracoes [data-decl]')].map((d) => ({ id: d.dataset.decl, ativo: d.querySelector('input[type=checkbox]').checked }));
+      const chaveDecl = () => `lh:decl-aberto:${atual?.id || 'nova'}`;
+      let declConfirmouMarcar = false; // aviso do "Marcar todas": 1ª vez em cada proposta
+      const abrirDeclaracoes = (abrir, lembrar = true) => {
+        const bloco = raiz.querySelector('#decl-bloco');
+        const botao = raiz.querySelector('#decl-toggle');
+        bloco.dataset.aberto = abrir ? '1' : '0';
+        bloco.inert = !abrir;
+        botao.setAttribute('aria-expanded', String(abrir));
+        if (abrir) raiz.querySelectorAll('#declaracoes textarea').forEach(crescer); // só mede quando aparece
+        if (lembrar) try { localStorage.setItem(chaveDecl(), abrir ? '1' : '0'); } catch { /* sem armazenamento: tudo bem */ }
+      };
+      const atualizarResumoDecl = () => {
+        const r = regras.resumoDeclaracoes(lerDeclaracoesTela());
+        const botao = raiz.querySelector('#decl-toggle');
+        botao.dataset.estado = r.estado;
+        const texto = `(${r.marcadas} de ${r.total} marcadas)`;
+        botao.querySelector('[data-decl-resumo]').textContent = texto;
+        botao.querySelector('[data-decl-icone]').innerHTML = icone(r.pendentes.length ? 'alerta' : r.estado === 'vazio' ? 'info' : 'check');
+        const aviso = botao.querySelector('[data-decl-aviso]');
+        aviso.hidden = !r.pendentes.length;
+        aviso.textContent = r.pendentes.length ? `${r.pendentes.length} obrigatória${r.pendentes.length > 1 ? 's' : ''} sem marcar` : '';
+        raiz.querySelector('[data-decl-live]').textContent = `Declarações ${texto}${r.pendentes.length ? `, ${aviso.textContent}` : ''}.`;
+        return r;
+      };
       const desenharDeclaracoes = (lista) => {
-        raiz.querySelector('#declaracoes').innerHTML = lista.map((d) => `
-          <div class="decl-proposta__item" data-decl="${esc(d.id)}" data-titulo="${esc(d.titulo)}">
-            <label class="campo--check"><input type="checkbox" ${d.ativo ? 'checked' : ''}><span><b>${esc(d.titulo)}</b></span></label>
+        raiz.querySelector('#declaracoes').innerHTML = lista.map((d) => {
+          const fato = regras.ehFato(d.id);
+          const obrig = regras.DECL_OBRIGATORIAS.includes(d.id);
+          return `
+          <div class="decl-proposta__item${fato ? ' decl-proposta__item--fato' : ''}" data-decl="${esc(d.id)}" data-titulo="${esc(d.titulo)}">
+            <label class="campo--check decl-proposta__marca"><input type="checkbox" ${d.ativo ? 'checked' : ''}${fato ? ' data-decl-fato' : ''}><span><b>${esc(d.titulo)}</b>${obrig ? '&nbsp;<span class="fraco">(obrigatória)</span>' : ''}</span></label>
+            ${fato ? '<span class="selo selo--alerta decl-proposta__selo">Confirme você mesmo</span>' : ''}
             <textarea rows="2" maxlength="2000" aria-label="${esc(d.titulo)}">${esc(d.texto)}</textarea>
-          </div>`).join('');
-        raiz.querySelectorAll('#declaracoes textarea').forEach(crescer);
+          </div>`;
+        }).join('');
+        declConfirmouMarcar = false;
+        let aberto = false;
+        try { aberto = localStorage.getItem(chaveDecl()) === '1'; } catch { /* nada */ }
+        abrirDeclaracoes(aberto, false);
+        atualizarResumoDecl();
+      };
+      // Um ouvinte só (delegação) para todas as caixas.
+      LH.ao(raiz, 'change', '#declaracoes input[type=checkbox]', (e, t) => { t.closest('[data-decl]')?.classList.remove('decl-proposta__item--pendente'); atualizarResumoDecl(); });
+      /** Marca/desmarca nas caixas, de uma vez, conforme a lista nova (sem redesenhar). */
+      const aplicarDeclaracoes = (lista) => {
+        const porId = new Map(lista.map((d) => [d.id, d.ativo]));
+        raiz.querySelectorAll('#declaracoes [data-decl]').forEach((el) => { const c = el.querySelector('input[type=checkbox]'); const v = porId.get(el.dataset.decl); if (typeof v === 'boolean' && c.checked !== v) c.checked = v; });
+        sujo = true;
+        atualizarResumoDecl();
+      };
+      const marcarTodasDecl = async () => {
+        if (!declConfirmouMarcar && !(await LH.confirmar('Marcar as declarações gerais', 'Você está declarando, em nome da empresa, que estas afirmações são verdadeiras. Confirme que revisou.', 'Confirmar'))) return;
+        declConfirmouMarcar = true;
+        aplicarDeclaracoes(regras.marcarGerais(lerDeclaracoesTela()));
+      };
+      const desmarcarTodasDecl = async () => {
+        const r = regras.resumoDeclaracoes(lerDeclaracoesTela());
+        if (r.fatoMarcadas && !(await LH.confirmar('Desmarcar todas', `Isso desmarca também ${r.fatoMarcadas} declaração(ões) que você confirmou uma a uma (fatos da empresa). Desmarcar todas?`, 'Desmarcar todas', true))) return;
+        aplicarDeclaracoes(regras.desmarcarTodas(lerDeclaracoesTela()));
+      };
+      /** Antes de salvar/gerar/enviar: obrigatória sem marcar -> abre o bloco, rola até a 1ª e destaca. Devolve true se pode seguir. */
+      const declaracoesOk = () => {
+        const r = atualizarResumoDecl();
+        if (!r.pendentes.length) return true;
+        abrirDeclaracoes(true);
+        raiz.querySelectorAll('#declaracoes [data-decl]').forEach((el) => el.classList.toggle('decl-proposta__item--pendente', r.pendentes.includes(el.dataset.decl)));
+        const primeira = raiz.querySelector(`#declaracoes [data-decl="${r.pendentes[0]}"]`);
+        primeira?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'center' });
+        primeira?.querySelector('input[type=checkbox]')?.focus({ preventScroll: true });
+        LH.aviso(`Marque as declarações obrigatórias (${r.pendentes.length} pendente${r.pendentes.length > 1 ? 's' : ''}). Nada foi salvo.`, 'alerta');
+        return false;
       };
       // Banco: com "cadastro", os campos mostram os dados da empresa (só leitura).
       const lerBanco = () => ({ ...Object.fromEntries(CAMPOS_BANCO.map((k) => [k, form[k].value.trim()])), ...(form.pixTipo.value ? {} : { pix: '' }) });
@@ -1192,7 +1275,7 @@ LH.vistas = LH.vistas || {};
             // Veio de Resultados > "Gerar proposta realinhada": itens ganhos com o preço final.
             LH.propostaPendente = null;
             adicionarItens(pendente.itens);
-            desenharDeclaracoes(declaracoesPadrao().map((d) => (d.id === 'exequibilidade' ? { ...d, ativo: true } : d)));
+            desenharDeclaracoes(declaracoesPadrao()); // nada marcado sozinho (nem a exequibilidade: é fato da empresa)
             if (!form.observacoes.value.trim()) form.observacoes.value = pendente.realinhada.observacao || '';
             const avisos = pendente.realinhada.avisos || [];
             raiz.querySelector('#realinhada-avisos')?.remove();
@@ -1283,7 +1366,11 @@ LH.vistas = LH.vistas || {};
           LH.catalogosUI?.dossie({ itens: d.itens, titulo: `Proposta ${numero || ''}`.trim(), objeto: d.licitacao?.objeto || '' });
         }
         if (acao === 'buscar-licitacao') buscarCodigo();
-        if (acao === 'decl-padrao') desenharDeclaracoes(declaracoesPadrao());
+        // Restaurar só troca os TEXTOS; as marcações ficam como estão.
+        if (acao === 'decl-padrao') { const marcadas = new Map(lerDeclaracoesTela().map((d) => [d.id, d.ativo])); desenharDeclaracoes(declaracoesPadrao().map((d) => ({ ...d, ativo: !!marcadas.get(d.id) }))); abrirDeclaracoes(true); }
+        if (acao === 'decl-toggle') abrirDeclaracoes(raiz.querySelector('#decl-bloco').dataset.aberto !== '1');
+        if (acao === 'decl-marcar') marcarTodasDecl();
+        if (acao === 'decl-desmarcar') desmarcarTodasDecl();
 
         if (acao === 'importar') importar();
         if (acao === 'planilha') abrirPlanilha();
@@ -1298,6 +1385,7 @@ LH.vistas = LH.vistas || {};
       };
       const gerar = umaVez(async (acao) => {
         if (aindaNao() || !form.reportValidity()) return;
+        if (!declaracoesOk()) return;
         await conferirCadastro();
         const proposta = ler();
         if (!validadeValida(proposta)) return;
@@ -1321,6 +1409,7 @@ LH.vistas = LH.vistas || {};
       form.addEventListener('submit', (e) => { e.preventDefault(); salvar(); });
       const salvar = umaVez(async () => {
         if (aindaNao()) return;
+        if (!declaracoesOk()) return;
         await conferirCadastro();
         const proposta = ler();
         if (!validadeValida(proposta)) return;

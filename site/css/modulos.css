@@ -1438,6 +1438,37 @@ li.item--termo { box-shadow: inset 3px 0 0 #facc15; border-radius: 8px; }
 .decl-proposta { display: grid; gap: 10px; }
 .decl-proposta__item { display: grid; gap: 6px; padding: 10px 12px; border: 1px solid var(--borda, rgba(148, 163, 184, 0.25)); border-radius: 10px; }
 .decl-proposta__item textarea { min-height: 64px; }
+/* Declarações: botão que abre/fecha o bloco (resumo vivo) */
+.decl-toggle { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 10px 14px; text-align: left;
+  border: 1px solid var(--card-borda); border-radius: var(--raio-sm); background: rgba(255, 255, 255, 0.04); color: var(--texto); cursor: pointer;
+  transition: background var(--transicao), border-color var(--transicao); }
+.decl-toggle:hover { border-color: rgba(56, 189, 248, 0.45); background: rgba(56, 189, 248, 0.08); }
+.decl-toggle__icone { display: inline-flex; color: var(--texto-2); }
+.decl-toggle__icone svg { width: 20px; height: 20px; }
+.decl-toggle[data-estado="parcial"] .decl-toggle__icone { color: var(--info); }
+.decl-toggle[data-estado="completo"] .decl-toggle__icone { color: var(--sucesso); }
+.decl-toggle:has(.decl-toggle__aviso:not([hidden])) .decl-toggle__icone { color: var(--alerta); }
+.decl-toggle__texto { flex: 1 1 auto; min-width: 0; }
+.decl-toggle__aviso { flex: 0 0 auto; }
+.decl-toggle__seta { flex: 0 0 auto; color: var(--texto-2); transition: transform var(--transicao); }
+.decl-toggle[aria-expanded="true"] .decl-toggle__seta { transform: rotate(180deg); }
+/* Abre/fecha suave sem pulo (0fr -> 1fr); fechado = inert (fora do teclado e do leitor de tela). */
+.decl-bloco { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows var(--transicao), opacity var(--transicao); }
+.decl-bloco[data-aberto="1"] { grid-template-rows: 1fr; opacity: 1; }
+.decl-bloco__dentro { overflow: hidden; min-height: 0; display: grid; gap: 12px; }
+.decl-bloco[data-aberto="1"] .decl-bloco__dentro { padding-top: 12px; }
+.decl-acoes { display: flex; flex-wrap: wrap; gap: 8px; }
+.decl-proposta__item--fato { border-color: rgba(251, 146, 60, 0.35); }
+.decl-proposta__selo { justify-self: start; }
+.decl-proposta__item--pendente { border-color: var(--alerta); box-shadow: 0 0 0 2px rgba(251, 146, 60, 0.25); }
+@media (prefers-reduced-motion: reduce) { .decl-bloco, .decl-toggle__seta, .decl-toggle { transition: none; } }
+@media (max-width: 560px) {
+  .decl-toggle { flex-wrap: wrap; }
+  .decl-toggle__aviso { order: 3; flex-basis: 100%; justify-content: center; }
+  .decl-acoes { flex-direction: column; }
+  .decl-acoes .btn { width: 100%; min-height: 44px; }
+  .decl-proposta__marca { min-height: 44px; }
+}
 .logo-empresa { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; margin-top: 6px; }
 .logo-empresa__previa { width: 200px; height: 80px; display: grid; place-items: center; border: 1px dashed rgba(148, 163, 184, 0.4); border-radius: 10px; background: #fff; overflow: hidden; }
 .logo-empresa__previa img { max-width: 100%; max-height: 100%; object-fit: contain; }
