@@ -621,7 +621,7 @@ LH.vistas = LH.vistas || {};
                   <small class="fraco">Escolha você (é uma declaração da empresa; nada vem marcado).${meCadastro == null ? '' : ` No cadastro, o porte é ${meCadastro ? 'ME/EPP' : 'Demais'}.`}</small>
                 </fieldset>
                 <label class="campo--check"><input type="checkbox" data-envio-declaracao> <span>Declaro que a empresa <b>cumpre os requisitos de habilitação</b> e que a proposta está em <b>conformidade com o edital</b> (a BLL pede essa declaração ao salvar).</span></label>
-                <p class="fraco">Os documentos obrigatórios são puxados da <b>biblioteca da empresa na BLL</b>. Se faltar algum, nada é salvo e a lista aparece aqui.</p>
+                <p class="fraco">Antes de preencher os itens, o robô confere os documentos que o edital exige na BLL. Faltando ou vencido, nada é preenchido nem salvo e a lista aparece aqui. Vence em até 3 dias: aviso.</p>
                 <p><button type="button" class="btn" data-envio-conferir>${icone('busca')} Conferir na BLL (sem enviar nada)</button></p>
                 <div data-envio-conferencia aria-live="polite"></div>
                 <input type="hidden" data-envio-confirmacao value="${esc(atual?.numero || '')}">
@@ -648,6 +648,7 @@ LH.vistas = LH.vistas || {};
             const y = Math.round((ev.clientY - r.top) * (Number(img.dataset.altura) / r.height));
             LH.nuvem.api(`/api/propostas/${atual.id}/envio-clique`, { metodo: 'POST', corpo: { x, y } }).catch((e) => LH.aviso(e.message, 'alerta'));
           }
+          if (ev.target.closest('[data-envio-sem-documentos]')) { jan.dataset.semDocumentos = '1'; executar(jan); return; }
           if (ev.target.closest('[data-copiar-detalhes]')) { const t = ev.target.closest('details')?.querySelector('textarea'); if (t) { navigator.clipboard?.writeText(t.value); LH.aviso('Detalhes copiados.', 'sucesso'); } }
         });
         const janelaEnvio = document.querySelector('.modal-fundo:last-of-type');
@@ -676,8 +677,17 @@ LH.vistas = LH.vistas || {};
             ${(preparado.avisos || []).map((a) => `<p class="fraco">${icone('info')} ${esc(a)}</p>`).join('')}
             <div class="tabela-rolagem envio-conferencia"><table class="tabela"><thead><tr><th>Item</th><th>Campo</th><th>Enviado</th><th>No portal</th><th>Conferência</th></tr></thead><tbody>${linhas}</tbody></table></div>`;
         };
+        // "Documentos da proposta": status de cada documento (ok / falta / vencido / vence logo), lido da BLL.
+        const SIT_DOC = { ok: ['ok', 'selo--sucesso'], vence_hoje: ['VENCE HOJE: pode vencer antes da habilitação', 'selo--perigo'], vence_logo: ['vence logo', 'selo--alerta'], vencido: ['vencido', 'selo--perigo'], falta: ['falta', 'selo--perigo'], sem_validade: ['sem validade legível', 'selo--perigo'], fora_da_tela: ['não aparece na proposta', 'selo--perigo'], opcional_ausente: ['opcional, sem arquivo', ''] };
+        const documentosHtml = (itens) => (itens?.length ? `<h4>Documentos da proposta</h4>
+            <div class="tabela-rolagem"><table class="tabela" data-documentos-proposta><thead><tr><th>Documento</th><th>Obrigatório</th><th>Arquivo</th><th>Expira em</th><th>Situação</th></tr></thead><tbody>${itens.map((i) => {
+              const [t, c] = SIT_DOC[i.situacao] || [i.situacao, 'selo--alerta'];
+              return `<tr data-situacao="${esc(i.situacao)}"><td>${esc(i.nome)}</td><td>${i.obrigatorio ? 'sim' : 'não'}</td><td>${esc(i.arquivo || '-')}</td><td>${esc(i.expira || '-')}</td><td><span class="selo ${c}">${esc(t)}</span></td></tr>`;
+            }).join('')}</tbody></table></div>` : '');
         // Falha do envio real: frase simples + "Ver detalhes" (copiável) + foto da tela do servidor.
         const falhaHtml = (d) => `<div class="nota nota--alerta">${icone('alerta')} <div><b>${esc(d.erro)}</b>
+            ${documentosHtml(d.documentos)}
+            ${d.codigo === 'sem_documentos_confirmar' ? '<p><button type="button" class="btn btn--primario" data-envio-sem-documentos>Confirmo: este edital não exige documentos</button></p><p class="fraco">O clique fica registrado (quem, quando e qual proposta). Sem ele, o robô não segue.</p>' : ''}
             ${d.depoisDoSalvar ? '<p>O robô chegou a clicar em <b>Salvar</b> na BLL. Confira a proposta no portal antes de tentar de novo: ele <b>não</b> repete o envio sozinho.</p>' : '<p>Nada foi salvo na BLL.</p>'}
             <details><summary>Ver detalhes</summary><textarea readonly rows="6" style="width:100%">${esc(d.detalhes || '')}</textarea>
             <button type="button" class="btn btn--pequeno" data-copiar-detalhes>Copiar</button>
@@ -701,6 +711,7 @@ LH.vistas = LH.vistas || {};
           const defeitos = comDefeitos ? { casasDecimais: 0, cortarMarca: 10 } : undefined;
           const botao = janela.querySelector('.btn--primario');
           botao.disabled = true;
+          const semDocumentos = janela.dataset.semDocumentos === '1';
           caixa.innerHTML = LH.carregando(janela.querySelector('[name="envio-modo"]:checked')?.value === 'real' ? 'Entrando na BLL e salvando a proposta (pode levar até 2 minutos)...' : 'Enviando ao portal simulado...');
           try {
             if (!real) {
@@ -715,13 +726,14 @@ LH.vistas = LH.vistas || {};
             const corpo = modo === 'real'
               ? { portal: 'bll', modo, confirmacao: janela.querySelector('[data-envio-confirmacao]')?.value || '', link_processo: janela.querySelector('[data-envio-link]')?.value || '',
                 declaracao: !!janela.querySelector('[data-envio-declaracao]')?.checked,
+                ...(janela.dataset.semDocumentos === '1' ? { sem_documentos_confirmado: true } : {}),
               ...(janela.querySelector('[name="envio-me"]:checked') ? { me: janela.querySelector('[name="envio-me"]:checked').value === 'sim' } : {}) }
               : { portal: 'bll', modo, ...(defeitos ? { defeitos } : {}) };
             // Envio real: mostra a etapa ao vivo (login, abrir processo, ..., aguardando a BLL, conferir).
             let andamento = null;
             if (modo === 'real') {
-              const ETAPAS_TELA = ['login', 'abrir processo', 'localizar lote', 'preencher', 'anexar documentos', 'salvar', 'responder declaração', 'aguardando a BLL', 'conferir'];
-              const NOMES = { login: 'Entrando na BLL', 'abrir processo': 'Abrindo o processo', 'localizar lote': 'Localizando o lote', preencher: 'Preenchendo', 'anexar documentos': 'Anexando os documentos da biblioteca', salvar: 'Salvando', 'responder declaração': 'Respondendo a declaração', 'aguardando a BLL': 'Aguardando a BLL', conferir: 'Conferindo o que ficou gravado' };
+              const ETAPAS_TELA = ['login', 'documentos do edital', 'abrir processo', 'localizar lote', 'anexar documentos', 'preencher', 'salvar', 'responder declaração', 'aguardando a BLL', 'conferir'];
+              const NOMES = { login: 'Entrando na BLL', 'abrir processo': 'Abrindo o processo', 'localizar lote': 'Localizando o lote', preencher: 'Preenchendo', 'documentos do edital': 'Lendo os documentos exigidos no edital', 'anexar documentos': 'Conferindo os documentos da proposta', salvar: 'Salvando', 'responder declaração': 'Respondendo a declaração', 'aguardando a BLL': 'Aguardando a BLL', conferir: 'Conferindo o que ficou gravado' };
               const desenhar = (a) => {
                 const atualIdx = ETAPAS_TELA.indexOf(a?.etapa);
                 caixa.innerHTML = `<div class="envio-etapas" role="status" aria-live="polite"><b>${esc(NOMES[a?.etapa] || 'Abrindo o navegador do robô')}...</b>${a?.segundos != null ? ` <span class="fraco">${a.segundos} s</span>` : ''}<ol>${ETAPAS_TELA.map((k, n) => `<li class="${n < atualIdx ? 'feito' : n === atualIdx ? 'agora' : ''}">${n < atualIdx ? '✓' : n === atualIdx ? '▸' : '·'} ${esc(NOMES[k])}</li>`).join('')}</ol></div>`;
@@ -742,13 +754,13 @@ LH.vistas = LH.vistas || {};
             let r;
             try { r = await LH.nuvem.api(`/api/propostas/${atual.id}/enviar`, { metodo: 'POST', corpo, limiteMs: modo === 'real' ? 300_000 : 60_000 }); } finally { clearInterval(andamento); andamento = null; }
             const okReal = r.situacao === 'salva_conferida' || r.situacao === 'salva_pela_releitura';
-            caixa.innerHTML = (r.modo === 'real' ? `<p class="${okReal ? 'nota' : 'nota nota--alerta'}">${icone(okReal ? 'check' : 'alerta')} <span><b>${esc(r.titulo || 'Proposta salva na BLL.')}</b>${r.salvaEm ? ` Proposta Salva às ${esc(new Date(r.salvaEm).toLocaleTimeString('pt-BR', { timeZone: 'America/Sao_Paulo' }))}.` : ''} ${esc(r.processo || '')}${r.documentos?.anexados?.length ? `<br>Documentos anexados da biblioteca: ${esc(r.documentos.anexados.join('; '))}.` : ''} · Enquadramento gravado: ${r.me ? 'ME/EPP' : 'outro'}${r.meOk ? '' : ' <b>(diferente do pedido: confira no portal)</b>'}${(r.substituicao || []).map((s) => `<br>${esc(s.texto)}`).join('')}</span></p>` : '') + resultadoHtml(r.preparado, r.conferencia, r.modo === 'real')
+            caixa.innerHTML = (r.modo === 'real' ? `<p class="${okReal ? 'nota' : 'nota nota--alerta'}">${icone(okReal ? 'check' : 'alerta')} <span><b>${esc(r.titulo || 'Proposta salva na BLL.')}</b>${r.salvaEm ? ` Proposta Salva às ${esc(new Date(r.salvaEm).toLocaleTimeString('pt-BR', { timeZone: 'America/Sao_Paulo' }))}.` : ''} ${esc(r.processo || '')}${r.documentos?.anexados?.length ? `<br>Documentos anexados: ${esc(r.documentos.anexados.join('; '))}.` : ''}${(r.documentos?.avisos || []).map((a) => `<br><b>Atenção:</b> ${esc(a)}.`).join('')} · Enquadramento gravado: ${r.me ? 'ME/EPP' : 'outro'}${r.meOk ? '' : ' <b>(diferente do pedido: confira no portal)</b>'}${(r.substituicao || []).map((s) => `<br>${esc(s.texto)}`).join('')}</span></p>` + documentosHtml(r.documentos?.itens) : '') + resultadoHtml(r.preparado, r.conferencia, r.modo === 'real')
               + (r.modo === 'real' && okReal ? `<p><button type="button" class="btn btn--primario" data-envio-lista>${icone('enviar')} Pôr este pregão na lista do Robô</button></p>` : '');
           } catch (erro) {
             caixa.innerHTML = erro.dados?.etapa !== undefined && erro.dados?.erro ? falhaHtml(erro.dados) : erro.dados?.bloqueios ? resultadoHtml({ bloqueios: erro.dados.bloqueios })
               : erro.dados?.motivos ? `<div class="nota nota--alerta">${icone('cadeado')} <div><b>Envio real bloqueado:</b><ul>${erro.dados.motivos.map((m) => `<li>${esc(m)}</li>`).join('')}</ul></div></div>`
                 : LH.erroHtml(erro);
-          } finally { botao.disabled = false; }
+          } finally { botao.disabled = false; if (semDocumentos) delete janela.dataset.semDocumentos; } // vale só para este envio
         };
       };
 

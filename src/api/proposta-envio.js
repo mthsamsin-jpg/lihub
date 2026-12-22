@@ -85,7 +85,7 @@ export function ligarEnvioProposta(app, {
   // Erro para a tela: frase simples + etapa + detalhe técnico (botão "Ver detalhes") + foto da tela.
   const ETAPAS = {
     abrir: 'abrir o navegador', login: 'entrar na BLL', 'abrir processo': 'abrir o processo', 'localizar lote': 'localizar o lote', preencher: 'preencher a proposta',
-    'anexar documentos': 'anexar os documentos da biblioteca', salvar: 'salvar', 'responder declaração': 'responder a declaração', 'aguardando a BLL': 'aguardar a BLL', confirmar: 'confirmar o salvamento', conferir: 'conferir o que ficou gravado',
+    'documentos do edital': 'ler os documentos exigidos no edital', 'anexar documentos': 'conferir os documentos da proposta', salvar: 'salvar', 'responder declaração': 'responder a declaração', 'aguardando a BLL': 'aguardar a BLL', confirmar: 'confirmar o salvamento', conferir: 'conferir o que ficou gravado',
   };
   // Andamento ao vivo do envio real (a tela pergunta a cada 1,5 s): proposta -> { robo, inicio }.
   const andamentos = new Map();
@@ -95,6 +95,7 @@ export function ligarEnvioProposta(app, {
       erro: `Parou na etapa "${ETAPAS[etapa] || etapa || 'desconhecida'}": ${e?.message || 'erro'}${e?.depoisDoSalvar && !/NÃO reenvie/.test(e?.message || '') ? ' NÃO reenvie: confira a proposta na BLL.' : ''}`,
       codigo: e?.codigo || 'proposta', etapa,
       depoisDoSalvar: !!e?.depoisDoSalvar,
+      documentos: e?.documentos || null,
       detalhes: String(e?.detalhes || e?.stack || e?.message || '').slice(0, 4000),
       captura: e?.captura || null,
     };
@@ -200,6 +201,11 @@ export function ligarEnvioProposta(app, {
       if (aberto.erro) return c.json(aberto.erro, 409);
       const { robo } = aberto;
       robo.captchaHumano = true; // captcha: a pessoa resolve pela tela do LicitaHub (o robô nunca contorna)
+      // "Confirmo: este edital não exige documentos": só vale com o clique da pessoa, registrado (quem, quando, qual proposta).
+      if (pedido.sem_documentos_confirmado === true) {
+        await registrar(usuario, proposta.organizacao_id, 'proposta_sem_documentos_confirmado', { proposta: proposta.numero, portal: pedido.portal, confirmadoEm: new Date().toISOString() });
+        robo.semDocumentosConfirmado = true;
+      }
       await registrar(usuario, proposta.organizacao_id, 'proposta_envio_real_inicio', { proposta: proposta.numero, portal: pedido.portal, itens: preparado.itens.length, me });
       andamentos.set(id, { robo, usuario, inicio: Date.now() });
       let r = null;

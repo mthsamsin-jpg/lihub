@@ -1,15 +1,15 @@
-<!-- Tabela de documentos da proposta da BLL. Cabeçalho e ids REAIS (tela de proposta gravada em 03/12/2026:
-     #DocumentModal, #tableDocumentsAttached, colunas Documento | Nome do arquivo | Upload em | Expira em | Obrigatório).
-     As LINHAS são sintéticas, no formato que o código da própria BLL lê (input ServerFileName e idProcessDocument):
-     aquele processo não pedia documentos, então nenhuma linha real foi gravada. Sem dados pessoais. -->
+<!-- Tabela de documentos da proposta da BLL. ESTRUTURA REAL (leitura de 21/12/2026, proposta salva à mão):
+     #DocumentModal > #tableDocumentsAttached, colunas Documento | Nome do arquivo | Upload em | Expira em | Obrigatório,
+     linhas com id numérico, inputs fkParticipantDocument / idProcessDocument / ServerFileName, "SIM"/"NÃO".
+     Nomes dos documentos = os do edital real; ARQUIVOS e DATAS são de teste (sem dados pessoais). Hoje dos testes: 21/12/2026. -->
 <div class="modal fade" id="DocumentModal" role="dialog">
   <table id="tableDocumentsAttached" class="table table-hover table-bordered table-data">
     <thead><tr><th>Documento</th><th>Nome do arquivo</th><th>Upload em</th><th>Expira em</th><th>Obrigatório</th><th class="tablebutton"></th><th class="tablebutton"></th></tr></thead>
     <tbody>
-      <tr id="doc1"><td>CARTÃO CNPJ</td><td><input name="Documents[0].ServerFileName" value="CARTAO.pdf"><input id="Documents_0__idProcessDocument" name="Documents[0].idProcessDocument" value="11"></td><td>01/12/2026</td><td></td><td>Sim</td><td></td><td></td></tr>
-      <tr id="doc2"><td>CND FEDERAL</td><td><input name="Documents[1].ServerFileName" value=""><input id="Documents_1__idProcessDocument" name="Documents[1].idProcessDocument" value="12"></td><td></td><td></td><td>Sim</td><td></td><td></td></tr>
-      <tr id="doc3"><td>CERTIDÃO TCE-SP</td><td><input name="Documents[2].ServerFileName" value=""><input id="Documents_2__idProcessDocument" name="Documents[2].idProcessDocument" value="13"></td><td></td><td></td><td>Sim</td><td></td><td></td></tr>
-      <tr id="doc4"><td>CATÁLOGO</td><td><input name="Documents[3].ServerFileName" value=""><input id="Documents_3__idProcessDocument" name="Documents[3].idProcessDocument" value="14"></td><td></td><td></td><td>Não</td><td></td><td></td></tr>
+      <tr id="11"><td>Cadastro de CNPJ</td><td><input name="document[0].fkParticipantDocument" value="1"><input name="document[0].idProcessDocument" value="11"><input name="DocumentModel.ProposalDocuments[0].ServerFileName" value="cartao.pdf">cartao.pdf</td><td>20/12/2026 08:15</td><td>31/01/2027</td><td>SIM</td><td></td><td></td></tr>
+      <tr id="14"><td>Certidão conjunta de débitos relativos a Tributos Federais</td><td><input name="document[1].fkParticipantDocument" value=""><input name="document[1].idProcessDocument" value="14"><input name="DocumentModel.ProposalDocuments[1].ServerFileName" value=""></td><td></td><td></td><td>SIM</td><td></td><td></td></tr>
+      <tr id="10510"><td>Certidão Negativa de Impedimento de Licitação (TCE/SP)</td><td><input name="document[2].fkParticipantDocument" value=""><input name="document[2].idProcessDocument" value="10510"><input name="DocumentModel.ProposalDocuments[2].ServerFileName" value=""></td><td></td><td></td><td>SIM</td><td></td><td></td></tr>
+      <tr id="45"><td>Outros documentos</td><td><input name="document[3].fkParticipantDocument" value=""><input name="document[3].idProcessDocument" value="45"><input name="DocumentModel.ProposalDocuments[3].ServerFileName" value=""></td><td></td><td></td><td>NÃO</td><td></td><td></td></tr>
     </tbody>
   </table>
 </div>
