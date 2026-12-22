@@ -735,4 +735,14 @@ Flags novas (padrão seguro) e rollback:
 - Migração `supabase/conformidade/2026-12-14-consentimentos.sql` NÃO aplicada; rollback no fim do arquivo.
 - Termos versão `2026-12-14`: quem já tem conta aceita de novo no próximo login (nunca com robô ativo). Rollback: voltar `VERSAO_TERMOS_ATUAL` em src/api/app.js.
 - Páginas: /privacidade /termos /cookies /exclusao-de-dados /cancelamento. Regerar: `node scripts/gerar-paginas-legais.js`. Prints: `node scripts/prints-conformidade.js`.
->>>>>>> 6d73ba9 (Conformidade legal: páginas LGPD/CDC/Meta, rodapé, banner de cookies, aceites com IP, arrependimento 7 dias, Meus dados CSV, cabeçalhos de segurança)
+
+## Vigia do Chat (19/12/2026): código só no branch `feat/vigia-chat`, sem deploy; migração aplicada
+Lê o chat (somente leitura) e avisa por tela, Telegram e e-mail. Relatório: [docs/vigia-chat/RELATORIO.md](../vigia-chat/RELATORIO.md).
+- `VIGIA_CHAT` (padrão desligado: sem rotas, relógios ou consultas). Além dela, cada organização precisa de `vigia_config.ligado = true`. Rollback: `VIGIA_CHAT=0`.
+- `VIGIA_CHAT_IA` (padrão desligado). Rollback: apagar.
+- `TELEGRAM_BOT_TOKEN` e `TELEGRAM_BOT_NOME` (sem elas, Telegram = "pendente"). Rollback: apagar.
+- Migração `supabase/vigia-chat/2026-12-19-vigia-chat.sql` APLICADA em 19/12/2026 (7 tabelas novas, vazias). Tarefa de apagar desligada até haver backup (plano Pro). Rollback: `2026-12-19-vigia-chat-rollback.sql`.
+- Conferir: `node scripts/simular-vigia-chat.js`, `node scripts/medir-vigia-chat.js`, `node scripts/prints-vigia-chat.js`.
+
+## Páginas HTML lentas (19/12/2026): no ar, commit ff79464 (de cerca de 6,3 s para cerca de 0,5 s por página)
+O servidor trocava textos da página, mas mantinha o `content-length` antigo; o navegador esperava bytes inexistentes (cerca de 6 s por página em produção). Correção em `src/api/site.js`. Rollback: reverter o commit.

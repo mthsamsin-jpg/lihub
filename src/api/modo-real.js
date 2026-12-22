@@ -72,7 +72,7 @@ const PedidoLanceManual = z.object({
  * @param {ReturnType<import('../cofre.js').criarCofre>|null} deps.cofre
  * @param {ReturnType<import('../../worker/gerenciador.js').criarGerenciador>|null} deps.gerenciador
  */
-export function ligarModoReal(app, { admin, cofre, gerenciador, navegadorDisponivel = async () => false }) {
+export function ligarModoReal(app, { admin, cofre, gerenciador, navegadorDisponivel = async () => false, aoLerSala = null }) {
   const responderErro = (c, e) => {
     if (e instanceof ErroModoReal) return c.json({ erro: e.message, codigo: e.codigo }, e.status);
     if (e instanceof ErroCofre) return c.json({ erro: e.message, codigo: e.codigo }, e.codigo === 'sem_chave' ? 503 : 400);
@@ -263,8 +263,10 @@ export function ligarModoReal(app, { admin, cofre, gerenciador, navegadorDisponi
   });
   app.post('/api/robo-local/leitura', bodyLimit({ maxSize: 32 * 1024, onError: (c) => c.json({ erro: 'Leitura grande demais.' }, 413) }), async (c) => {
     try {
-      const { adaptador } = ponte(c);
-      adaptador.receber(await lerJson(c, LeituraLocal));
+      const { adaptador, sessao } = ponte(c);
+      const leitura = await lerJson(c, LeituraLocal);
+      adaptador.receber(leitura);
+      aoLerSala?.(sessao, leitura); // Vigia do Chat: só lê a cópia; não espera e nunca derruba a leitura do robô
       return c.json({ ok: true, ...(adaptador.portal === 'bll' ? { parar: !!adaptador.pararPedido, lanceBll: bllLanceServidor() } : {}) });
     } catch (e) { return responderErro(c, e); }
   });

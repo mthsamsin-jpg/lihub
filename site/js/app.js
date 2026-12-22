@@ -46,6 +46,7 @@ window.LH = window.LH || {};
     { etapa: 7, rotulo: 'Disputa', icone: 'chat', filhos: [
       { id: 'comprasnet', rotulo: 'Cadastro Comprasnet' },
       { id: 'chat', rotulo: 'Monitoramento de Chat' },
+      { id: 'vigia-chat', rotulo: 'Vigia do Chat', tag: 'Novo', oculto: true },
     ] },
     { rotulo: 'Meu Perfil', icone: 'usuario', filhos: [
       { id: 'perfil', rotulo: 'Dados da conta e assinatura' },
@@ -79,7 +80,7 @@ window.LH = window.LH || {};
           ${marca}<span class="menu__texto">${rotulo}</span>${icone('setaBaixo', 'menu__seta')}
         </button>
         <div class="menu__sub" id="sub-${i}"><ul>${item.filhos.map((f, j) => `
-          <li><a class="menu__link" href="#/${f.id}" data-rota="${f.id}">${item.etapa ? `<span class="menu__subnum">${item.etapa}.${j + 1}</span>` : ''}<span class="menu__texto">${nome(f)}</span>${tag(f.tag)}</a></li>`).join('')}
+          <li${f.oculto ? ` hidden data-oculto="${f.id}"` : ''}><a class="menu__link" href="#/${f.id}" data-rota="${f.id}">${item.etapa ? `<span class="menu__subnum">${item.etapa}.${j + 1}</span>` : ''}<span class="menu__texto">${nome(f)}</span>${tag(f.tag)}</a></li>`).join('')}
         </ul></div>
       </li>`;
     }).join('')}</ul>`;
@@ -318,6 +319,12 @@ window.LH = window.LH || {};
     return null;
   }
 
+  /** Vigia do Chat: o item do menu só aparece quando está ligado no servidor E nesta conta. */
+  function mostrarVigia() {
+    if (!window.LH_CONFIG?.vigiaChat || !real() || !LH.nuvem.ctx) return;
+    LH.nuvem.api(`/api/vigia/${LH.nuvem.ctx.organizacao.id}`).then(() => { menu.querySelector('[data-oculto="vigia-chat"]')?.removeAttribute('hidden'); }).catch(() => {});
+  }
+
   /** Mostra o sistema (depois do login, ou direto na demonstração). */
   LH.iniciarApp = () => {
     appIniciado = true;
@@ -326,6 +333,7 @@ window.LH = window.LH || {};
     if (destino) history.replaceState(null, '', `#/${destino}`);
     else if (!location.hash || location.hash === '#') history.replaceState(null, '', '#/home');
     navegar();
+    mostrarVigia();
     pedirNovoAceiteSePreciso();
   };
 

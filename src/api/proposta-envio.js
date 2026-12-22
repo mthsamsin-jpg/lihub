@@ -54,7 +54,7 @@ export function motivosBloqueioReal(portal, { ambiente = process.env } = {}) {
  */
 export function ligarEnvioProposta(app, {
   admin, ambiente = process.env, cofre = null, fabricaAdaptador = null, carregarPlaywright = () => import('playwright'),
-  headless = true, executavel = null, log = console,
+  headless = true, executavel = null, log = console, aoSalvar = null,
 }) {
   const registrar = async (usuario, organizacaoId, acao, depois) => {
     // Histórico append-only; sem a tabela (ainda não criada), não atrapalha o envio.
@@ -238,6 +238,7 @@ export function ligarEnvioProposta(app, {
           return { lote: a.lote, anterior: a, substituiu: !!novo, texto: novo ? `Substituiu a proposta que já existia no lote ${a.lote}.` : `A proposta que já existia no lote ${a.lote} continua lá (não foi substituída).` };
         });
         await registrar(usuario, proposta.organizacao_id, 'proposta_enviada_real', { proposta: proposta.numero, portal: pedido.portal, ok, situacao, resposta: r.resposta, itens: preparado.itens.length, processo: r.cabecalho });
+        aoSalvar?.({ organizacaoId: proposta.organizacao_id, empresaId: proposta.empresa_id, link, usuario }); // Vigia do Chat
         return c.json({ modo: 'real', portal: pedido.portal, situacao, titulo, processo: r.cabecalho, salvaEm: r.salvaEm || null, documentos: r.documentos || null, anterior: r.anterior || [], substituicao, me: robo.meGravado, meOk, preparado, lidos, conferencia });
       } catch (e) {
         if (r && !e.depoisDoSalvar) e.depoisDoSalvar = true; // a falha veio na conferência, depois do Salvar

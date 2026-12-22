@@ -40,6 +40,7 @@ import { descobrirRetro, dentroDaJanela, termosRetro } from './mercado/retro.js'
 import { avisarRadares, enviadorDoAmbiente } from './radar/avisos.js';
 import { canaisDoAmbiente as canaisDeEmail, enviarEmail } from '../worker/notificacoes.js';
 import { lerEditaisAutomaticamente } from './ia/leitura-automatica.js';
+import { prepararVigiaChat } from './vigia-chat/servidor.js';
 
 const log = criarLog('servidor');
 
@@ -121,18 +122,20 @@ const gerenciadorReal = cofre ? criarGerenciador({
   limiteInicial: config.roboReal.limiteInicial, sessoesMinimas: config.roboReal.sessoesIniciais,
   lancesLocais: process.env.ROBO_LOCAL_LANCES === 'permitir', // desligado por padrão
 }) : null;
+// Vigia do Chat (VIGIA_CHAT=1 e "ligado" na organização). Desligado: null, e nada abaixo muda.
+const vigiaChat = prepararVigiaChat(app, { admin, log: criarLog('vigia-chat') });
 ligarModoReal(app, {
-  admin, cofre, gerenciador: gerenciadorReal,
+  admin, cofre, gerenciador: gerenciadorReal, aoLerSala: vigiaChat?.aoLerSala,
   navegadorDisponivel: async () => { try { await import('playwright'); return true; } catch { return false; } },
 });
 // Envio da proposta ao portal (Fase 2 · Parte 9): simulação liberada; real bloqueado até validar.
 ligarEnvioProposta(app, {
-  admin, cofre, fabricaAdaptador: criarAdaptador, headless: config.roboReal.headless, executavel: config.roboReal.executavel, log: criarLog('proposta-envio'),
+  admin, cofre, fabricaAdaptador: criarAdaptador, headless: config.roboReal.headless, executavel: config.roboReal.executavel, log: criarLog('proposta-envio'), aoSalvar: vigiaChat?.aoSalvarProposta,
 });
 // 5c: PDF da proposta direto (sem diálogo de impressão), atrás de PROPOSTA_PDF_DIRETO=1.
 ligarPdfProposta(app, { executavel: config.roboReal.executavel });
 // Compras.gov.br: proposta preenchida pelo robô local (PC do usuário), salva só após a confirmação.
-ligarPropostaLocal(app, { admin, log: criarLog('proposta-local') });
+ligarPropostaLocal(app, { admin, log: criarLog('proposta-local'), aoSalvar: vigiaChat?.aoSalvarProposta });
 
 // Durabilidade (Fase 4): no boot, sessões que ficaram "ativas" no banco são fantasmas
 // (o processo que as tocava morreu no reinício). Reconcilia: marca erro e libera o item.
@@ -233,7 +236,7 @@ app.post('/api/admin/coleta', async (c) => {
   return c.json({ iniciada: true, ...situacaoColeta() }, 202);
 });
 
-ligarSite(app, { publico: { supabaseUrl: config.supabase.url, supabaseChave: config.supabase.chavePublica, siteUrl: config.site.url, assinatura: configCiclo() },
+ligarSite(app, { publico: { supabaseUrl: config.supabase.url, supabaseChave: config.supabase.chavePublica, siteUrl: config.site.url, assinatura: configCiclo(), vigiaChat: !!vigiaChat },
   registrarCookies: async (r) => { const { error } = await admin.from('consentimentos_cookies').insert(r); if (error) throw error; } });
 
 // No Render (variável RENDER=true), localhost nos links é sempre engano.

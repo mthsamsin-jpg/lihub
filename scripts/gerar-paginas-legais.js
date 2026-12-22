@@ -56,6 +56,8 @@ export const PAGINAS = [
     <tr><td>Nome, e-mail, senha (guardada cifrada pelo provedor de login)</td><td>Criar e proteger sua conta</td><td>Execução de contrato (inciso V)</td></tr>
     <tr><td>Dados da empresa licitante (razão social, CNPJ, endereço, responsáveis, documentos)</td><td>Montar propostas, conferir habilitação, acompanhar pregões</td><td>Execução de contrato (V)</td></tr>
     <tr><td>Editais, propostas, lances e resultados</td><td>Funcionamento da plataforma e do robô</td><td>Execução de contrato (V)</td></tr>
+    <tr><td>Vigia do Chat (só se estiver ligado na sua conta): mensagens do chat dos pregões que você cadastrou, com autor, texto e horário</td><td>Avisar você quando o pregoeiro citar a sua empresa ou pedir algo com prazo. Só lemos; nunca respondemos no chat. CPF, e-mail e telefone que aparecerem são trocados por um marcador antes de guardar</td><td>Execução de contrato (V)</td></tr>
+    <tr><td>Contatos para os avisos do Vigia do Chat (e-mail e número da conversa do Telegram, se você conectar)</td><td>Enviar os avisos</td><td>Execução de contrato (V)</td></tr>
     <tr><td>Dados de pagamento (processados pelo Mercado Pago; não guardamos número de cartão)</td><td>Cobrar a assinatura</td><td>Execução de contrato (V) e obrigação legal (II)</td></tr>
     <tr><td>Registros de acesso (data, hora, IP)</td><td>Segurança e guarda exigida pelo Marco Civil (art. 15)</td><td>Obrigação legal (II)</td></tr>
     <tr><td>Registros de aceite (termos, cookies, envio de proposta)</td><td>Provar o seu consentimento</td><td>Obrigação legal (II) e exercício de direitos (VI)</td></tr>
@@ -68,6 +70,7 @@ export const PAGINAS = [
     <li><b>Render</b> — hospedagem do site e da API (fora do Brasil).</li>
     <li><b>Mercado Pago</b> — pagamentos.</li>
     <li><b>Google (Gemini)</b> e <b>Anthropic (Claude)</b> — IA para ler editais e sugerir textos. Enviamos o conteúdo do edital e o que for necessário para a resposta; evitamos enviar dados pessoais.</li>
+    <li><b>Telegram</b> e <b>Resend</b> (e-mail) — entregam os avisos do Vigia do Chat nos contatos que você conectar. O aviso leva o texto da mensagem do chat e o link do pregão.</li>
     <li><b>Portais de compras públicas</b> (BLL, Compras.gov.br e outros) — quando você manda o robô agir, ele usa o <b>seu</b> navegador, no <b>seu</b> computador, com o <b>seu</b> login.</li>
     <li>Autoridades, quando a lei ou uma ordem judicial exigir.</li>
   </ul>
@@ -79,6 +82,7 @@ export const PAGINAS = [
     <li>Registros de acesso: 6 meses (Marco Civil, art. 15).</li>
     <li>Dados fiscais e de cobrança: 5 anos (legislação tributária).</li>
     <li>Registros de aceite (termos, privacidade, cookies: versão, data, IP): 5 anos, mesmo depois de excluir a conta. Na exclusão eles são <b>desvinculados</b> da conta: ficam sem nome, sem e-mail e sem ligação com você, só como prova de que o aceite aconteceu.</li>
+    <li>Mensagens, prazos e avisos do Vigia do Chat: até 90 dias depois que o pregão é encerrado na sua lista. Depois são apagados automaticamente. Um pregão esquecido, sem leitura por 180 dias, é encerrado sozinho.</li>
     <li>Registros de ações do robô: 5 anos, para defesa em processos.</li>
     <li>Depois disso, apagamos ou tornamos anônimos.</li>
   </ul>

@@ -54,6 +54,8 @@ export const LeituraLocal = z.object({
     texto: z.string().trim().min(1).max(1000),
     hora: z.string().trim().max(40).nullable().default(null),
   })).max(20).default([]),
+  // Vigia do Chat: true = abriu o chat nesta leitura; false = tentou e não conseguiu; ausente = robô que não informa.
+  chatLido: z.boolean().nullable().optional(),
   aviso: z.string().trim().max(300).nullable().default(null), // ex.: "a sessão do gov.br expirou"
   // Situação do PC: esperando o login no gov.br, logado (fora da sala) ou na sala.
   conexao: z.enum(['sem_login', 'logado', 'na_sala']).nullable().default(null),
