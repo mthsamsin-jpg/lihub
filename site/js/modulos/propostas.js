@@ -631,6 +631,7 @@ LH.vistas = LH.vistas || {};
             const y = Math.round((ev.clientY - r.top) * (Number(img.dataset.altura) / r.height));
             LH.nuvem.api(`/api/propostas/${atual.id}/envio-clique`, { metodo: 'POST', corpo: { x, y } }).catch((e) => LH.aviso(e.message, 'alerta'));
           }
+          if (ev.target.closest('[data-envio-sem-documentos]')) { jan.dataset.semDocumentos = '1'; executar(jan); return; }
           if (ev.target.closest('[data-copiar-detalhes]')) { const t = ev.target.closest('details')?.querySelector('textarea'); if (t) { navigator.clipboard?.writeText(t.value); LH.aviso('Detalhes copiados.', 'sucesso'); } }
         });
         const janelaEnvio = document.querySelector('.modal-fundo:last-of-type');
@@ -660,7 +661,7 @@ LH.vistas = LH.vistas || {};
             <div class="tabela-rolagem envio-conferencia"><table class="tabela"><thead><tr><th>Item</th><th>Campo</th><th>Enviado</th><th>No portal</th><th>Conferência</th></tr></thead><tbody>${linhas}</tbody></table></div>`;
         };
         // "Documentos da proposta": status de cada documento (ok / falta / vencido / vence logo), lido da BLL.
-        const SIT_DOC = { ok: ['ok', 'selo--sucesso'], vence_logo: ['vence logo', 'selo--alerta'], vencido: ['vencido', 'selo--perigo'], falta: ['falta', 'selo--perigo'], sem_validade: ['sem validade legível', 'selo--perigo'], fora_da_tela: ['não aparece na proposta', 'selo--perigo'], opcional_ausente: ['opcional, sem arquivo', ''] };
+        const SIT_DOC = { ok: ['ok', 'selo--sucesso'], vence_hoje: ['VENCE HOJE: pode vencer antes da habilitação', 'selo--perigo'], vence_logo: ['vence logo', 'selo--alerta'], vencido: ['vencido', 'selo--perigo'], falta: ['falta', 'selo--perigo'], sem_validade: ['sem validade legível', 'selo--perigo'], fora_da_tela: ['não aparece na proposta', 'selo--perigo'], opcional_ausente: ['opcional, sem arquivo', ''] };
         const documentosHtml = (itens) => (itens?.length ? `<h4>Documentos da proposta</h4>
             <div class="tabela-rolagem"><table class="tabela" data-documentos-proposta><thead><tr><th>Documento</th><th>Obrigatório</th><th>Arquivo</th><th>Expira em</th><th>Situação</th></tr></thead><tbody>${itens.map((i) => {
               const [t, c] = SIT_DOC[i.situacao] || [i.situacao, 'selo--alerta'];
@@ -669,6 +670,7 @@ LH.vistas = LH.vistas || {};
         // Falha do envio real: frase simples + "Ver detalhes" (copiável) + foto da tela do servidor.
         const falhaHtml = (d) => `<div class="nota nota--alerta">${icone('alerta')} <div><b>${esc(d.erro)}</b>
             ${documentosHtml(d.documentos)}
+            ${d.codigo === 'sem_documentos_confirmar' ? '<p><button type="button" class="btn btn--primario" data-envio-sem-documentos>Confirmo: este edital não exige documentos</button></p><p class="fraco">O clique fica registrado (quem, quando e qual proposta). Sem ele, o robô não segue.</p>' : ''}
             ${d.depoisDoSalvar ? '<p>O robô chegou a clicar em <b>Salvar</b> na BLL. Confira a proposta no portal antes de tentar de novo: ele <b>não</b> repete o envio sozinho.</p>' : '<p>Nada foi salvo na BLL.</p>'}
             <details><summary>Ver detalhes</summary><textarea readonly rows="6" style="width:100%">${esc(d.detalhes || '')}</textarea>
             <button type="button" class="btn btn--pequeno" data-copiar-detalhes>Copiar</button>
@@ -692,6 +694,7 @@ LH.vistas = LH.vistas || {};
           const defeitos = comDefeitos ? { casasDecimais: 0, cortarMarca: 10 } : undefined;
           const botao = janela.querySelector('.btn--primario');
           botao.disabled = true;
+          const semDocumentos = janela.dataset.semDocumentos === '1';
           caixa.innerHTML = LH.carregando(janela.querySelector('[name="envio-modo"]:checked')?.value === 'real' ? 'Entrando na BLL e salvando a proposta (pode levar até 2 minutos)...' : 'Enviando ao portal simulado...');
           try {
             if (!real) {
@@ -706,6 +709,7 @@ LH.vistas = LH.vistas || {};
             const corpo = modo === 'real'
               ? { portal: 'bll', modo, confirmacao: janela.querySelector('[data-envio-confirmacao]')?.value || '', link_processo: janela.querySelector('[data-envio-link]')?.value || '',
                 declaracao: !!janela.querySelector('[data-envio-declaracao]')?.checked,
+                ...(janela.dataset.semDocumentos === '1' ? { sem_documentos_confirmado: true } : {}),
               ...(janela.querySelector('[name="envio-me"]:checked') ? { me: janela.querySelector('[name="envio-me"]:checked').value === 'sim' } : {}) }
               : { portal: 'bll', modo, ...(defeitos ? { defeitos } : {}) };
             // Envio real: mostra a etapa ao vivo (login, abrir processo, ..., aguardando a BLL, conferir).
@@ -739,7 +743,7 @@ LH.vistas = LH.vistas || {};
             caixa.innerHTML = erro.dados?.etapa !== undefined && erro.dados?.erro ? falhaHtml(erro.dados) : erro.dados?.bloqueios ? resultadoHtml({ bloqueios: erro.dados.bloqueios })
               : erro.dados?.motivos ? `<div class="nota nota--alerta">${icone('cadeado')} <div><b>Envio real bloqueado:</b><ul>${erro.dados.motivos.map((m) => `<li>${esc(m)}</li>`).join('')}</ul></div></div>`
                 : LH.erroHtml(erro);
-          } finally { botao.disabled = false; }
+          } finally { botao.disabled = false; if (semDocumentos) delete janela.dataset.semDocumentos; } // vale só para este envio
         };
       };
 

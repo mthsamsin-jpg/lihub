@@ -878,6 +878,13 @@ export class BllAdapter extends AdaptadorPorSeletores {
       if (agora() >= fim) break;
       await dormir(this.olharMs ?? OLHAR_MS);
     }
+    // Lista LIDA e vazia: o edital pode mesmo não exigir nada, mas só a PESSOA confirma (clique registrado).
+    if (Array.isArray(lidos) && !lidos.length && this.semDocumentosConfirmado === true) return [];
+    if (Array.isArray(lidos) && !lidos.length) {
+      const e = new ErroAdaptador('A aba "Documentos" deste edital não lista nenhum documento. Confira no edital e, se for isso mesmo, clique em "Confirmo: este edital não exige documentos". Nada foi preenchido nem salvo.', 'sem_documentos_confirmar', JSON.stringify({ veio: lidos }));
+      e.documentos = [];
+      throw e;
+    }
     if (!Array.isArray(lidos) || !lidos.length) {
       throw new ErroAdaptador(`A lista de documentos exigidos do edital veio ${lidos == null ? 'ilegível (tabela Documento | Obrigatório não encontrada)' : 'vazia'}. Confira a aba "Documentos" do processo na BLL. Nada foi preenchido nem salvo.`, 'documentos_ilegiveis', JSON.stringify({ veio: lidos }));
     }
@@ -904,6 +911,11 @@ export class BllAdapter extends AdaptadorPorSeletores {
       e.documentos = sit?.itens ?? null;
       return e;
     };
+    // Sem nenhum documento no edital E na proposta: só segue com a confirmação explícita da pessoa.
+    if (Array.isArray(docs) && !docs.length && Array.isArray(exigidos) && !exigidos.length && this.semDocumentosConfirmado === true) {
+      this.log?.aviso?.('BLL: seguindo sem documentos (a pessoa confirmou que o edital não exige).');
+      return { anexados: [], faltando: [], itens: [], avisos: [], semDocumentosConfirmado: true };
+    }
     if (!Array.isArray(docs) || !docs.length) {
       throw parar(`A tabela de documentos da proposta veio ${Array.isArray(docs) ? 'vazia' : 'ilegível'} (o edital exige ${exigidos?.length ?? '?'}). Nada foi preenchido nem salvo.`, 'documentos_ilegiveis', situacaoDocumentos({ exigidos, naProposta: [], hoje }));
     }
@@ -932,7 +944,8 @@ export class BllAdapter extends AdaptadorPorSeletores {
       const vencido = sit.bloqueios.every((i) => i.situacao === 'vencido');
       throw parar(`Documentos com problema: ${sit.bloqueios.map((i) => `${i.nome} (${TEXTO_SITUACAO[i.situacao]}${i.expira ? `, expira em ${i.expira}` : ''})`).join('; ')}. Atualize na BLL e tente de novo. Nada foi preenchido nem salvo.`, vencido ? 'documentos_vencidos' : 'documentos_faltando', sit);
     }
-    for (const a of sit.avisos) this.log?.aviso?.(`BLL: ${a.nome} vence em ${a.expira} (${a.dias} dia(s)).`);
-    return { anexados, faltando: [], itens: sit.itens, avisos: sit.avisos.map((a) => `${a.nome} vence em ${a.expira}`) };
+    const aviso = (a) => (a.situacao === 'vence_hoje' ? `${a.nome} vence HOJE (${a.expira}): pode vencer antes da habilitação` : `${a.nome} vence em ${a.expira}`);
+    for (const a of sit.avisos) this.log?.aviso?.(`BLL: ${aviso(a)}.`);
+    return { anexados, faltando: [], itens: sit.itens, avisos: sit.avisos.map(aviso) };
   }
 }

@@ -201,6 +201,11 @@ export function ligarEnvioProposta(app, {
       if (aberto.erro) return c.json(aberto.erro, 409);
       const { robo } = aberto;
       robo.captchaHumano = true; // captcha: a pessoa resolve pela tela do LicitaHub (o robô nunca contorna)
+      // "Confirmo: este edital não exige documentos": só vale com o clique da pessoa, registrado (quem, quando, qual proposta).
+      if (pedido.sem_documentos_confirmado === true) {
+        await registrar(usuario, proposta.organizacao_id, 'proposta_sem_documentos_confirmado', { proposta: proposta.numero, portal: pedido.portal, confirmadoEm: new Date().toISOString() });
+        robo.semDocumentosConfirmado = true;
+      }
       await registrar(usuario, proposta.organizacao_id, 'proposta_envio_real_inicio', { proposta: proposta.numero, portal: pedido.portal, itens: preparado.itens.length, me });
       andamentos.set(id, { robo, usuario, inicio: Date.now() });
       let r = null;

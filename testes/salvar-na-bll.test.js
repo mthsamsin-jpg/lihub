@@ -191,7 +191,7 @@ test('Salvar na BLL: opcional ausente não bloqueia; vence em até 3 dias = avis
 test('validade: vencido bloqueia, hoje ainda vale (aviso), 3 dias avisa, 4 dias ok', () => {
   const sit = (expira) => situacaoDocumentos({ exigidos: [{ nome: 'X', obrigatorio: true }], naProposta: [{ id: '1', nome: 'X', arquivo: 'x.pdf', expira, obrigatorio: true }], hoje: HOJE() }).itens[0].situacao;
   assert.equal(sit('20/12/2026'), 'vencido');
-  assert.equal(sit('21/12/2026'), 'vence_logo');
+  assert.equal(sit('21/12/2026'), 'vence_hoje', 'vence hoje ainda vale');
   assert.equal(sit('24/12/2026'), 'vence_logo');
   assert.equal(sit('25/12/2026'), 'ok');
   assert.equal(sit(''), 'sem_validade');
@@ -247,4 +247,56 @@ test('Salvar na BLL: o caminho do botão não tem código de lance (servidor e t
   const trecho = tela.slice(tela.indexOf('const enviarAoPortal'), tela.indexOf('const enviarComprasLocal'));
   assert.ok(trecho.includes("'Salvar na BLL'"));
   assert.doesNotMatch(trecho, /\/api\/robo|lance-manual|PerformBid|placeBid/);
+});
+
+// ---- Edital SEM documentos: só segue com o clique "Confirmo: este edital não exige documentos" ----
+test('sem documentos no edital e SEM o clique -> o robô NUNCA segue (nenhum item, nenhum Salvar)', async () => {
+  for (const docs of [[], null]) {
+    const p = paginaFalsa({ exigidos: [], docs });
+    const a = adaptador(p);
+    for (const v of [undefined, false, 'true', 1]) {
+      a.semDocumentosConfirmado = v;
+      await assert.rejects(a.cadastrarProposta({ itens: [ITEM], linkProcesso: LINK, me: true }), (e) => e.codigo === 'sem_documentos_confirmar' && /Confirmo: este edital não exige documentos/.test(e.message));
+    }
+    assert.ok(!p.cliques.includes(sp.salvar));
+    assert.ok(!digitou(p), `preencheu item: ${p.cliques}`);
+  }
+});
+
+test('sem documentos no edital COM o clique -> segue e salva', async () => {
+  const p = paginaFalsa({ exigidos: [], docs: [] });
+  const a = adaptador(p);
+  a.semDocumentosConfirmado = true;
+  const r = await a.cadastrarProposta({ itens: [ITEM], linkProcesso: LINK, me: true });
+  assert.equal(r.resposta, 'salva');
+  assert.equal(r.documentos.semDocumentosConfirmado, true);
+});
+
+test('clique não libera quando o edital EXIGE documentos ou a lista é ilegível', async () => {
+  for (const opc of [{ exigidos: [{ nome: 'CND', obrigatorio: true }], docs: [] }, { exigidos: null }, { exigidos: [], docs: [{ id: 'd1', nome: 'CND', arquivo: '', expira: '', obrigatorio: true }] }]) {
+    const p = paginaFalsa(opc);
+    const a = adaptador(p);
+    a.semDocumentosConfirmado = true;
+    await assert.rejects(a.cadastrarProposta({ itens: [ITEM], linkProcesso: LINK, me: true }), (e) => ['documentos_ilegiveis', 'anexo_pendente'].includes(e.codigo));
+    assert.ok(!p.cliques.includes(sp.salvar));
+    assert.ok(!digitou(p));
+  }
+});
+
+test('vence hoje: segue com aviso bem visível', async () => {
+  const p = paginaFalsa({ docs: [{ ...DOC_OK, expira: '21/12/2026' }] });
+  const r = await adaptador(p).cadastrarProposta({ itens: [ITEM], linkProcesso: LINK, me: true });
+  assert.equal(r.resposta, 'salva');
+  assert.deepEqual(r.documentos.avisos, ['CND vence HOJE (21/12/2026): pode vencer antes da habilitação']);
+});
+
+test('servidor: confirmação só com o campo exato do clique, e fica registrada (quem, quando, qual proposta)', () => {
+  const servidor = readFileSync(new URL('../src/api/proposta-envio.js', import.meta.url), 'utf8');
+  assert.match(servidor, /pedido\.sem_documentos_confirmado === true/);
+  const i = servidor.indexOf("'proposta_sem_documentos_confirmado'");
+  assert.ok(i > 0 && servidor.indexOf('robo.semDocumentosConfirmado = true') > i, 'registra ANTES de liberar o robô');
+  assert.match(servidor.slice(i - 120, i + 200), /registrar\(usuario, proposta\.organizacao_id, 'proposta_sem_documentos_confirmado', \{ proposta: proposta\.numero[^}]*confirmadoEm/);
+  const tela = readFileSync(new URL('../site/js/modulos/propostas.js', import.meta.url), 'utf8');
+  assert.match(tela, /Confirmo: este edital não exige documentos/);
+  assert.match(tela, /delete janela\.dataset\.semDocumentos/, 'o clique vale só para um envio');
 });

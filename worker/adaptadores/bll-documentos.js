@@ -36,7 +36,7 @@ const diaDe = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
  *  exigidos:   [{ nome, obrigatorio }] (aba Documentos do edital)
  *  naProposta: [{ id, nome, arquivo, expira, obrigatorio }] (tabela #tableDocumentsAttached)
  * Devolve { itens: [{ nome, obrigatorio, arquivo, expira, situacao, dias }], bloqueios, avisos }.
- * situacao: ok | vence_logo | vencido | falta | sem_validade | opcional_ausente | fora_da_tela
+ * situacao: ok | vence_hoje | vence_logo | vencido | falta | sem_validade | opcional_ausente | fora_da_tela
  * Vencido = "Expira em" antes de hoje (vale até o fim do dia). Vence em até 3 dias = aviso.
  */
 export function situacaoDocumentos({ exigidos, naProposta, hoje = new Date(), avisoDias = AVISO_DIAS }) {
@@ -55,16 +55,17 @@ export function situacaoDocumentos({ exigidos, naProposta, hoje = new Date(), av
     if (!exp) return { ...base0, situacao: obrigatorio ? 'sem_validade' : 'ok' };
     const dias = Math.round((exp - base) / 86_400_000);
     if (dias < 0) return { ...base0, dias, situacao: obrigatorio ? 'vencido' : 'ok' };
+    if (dias === 0) return { ...base0, dias, situacao: 'vence_hoje' }; // ainda vale hoje, mas pode vencer antes da habilitação
     return { ...base0, dias, situacao: dias <= avisoDias ? 'vence_logo' : 'ok' };
   });
   const bloqueios = itens.filter((i) => ['falta', 'vencido', 'fora_da_tela', 'sem_validade'].includes(i.situacao));
-  const avisos = itens.filter((i) => i.situacao === 'vence_logo');
+  const avisos = itens.filter((i) => i.situacao === 'vence_logo' || i.situacao === 'vence_hoje');
   return { itens, bloqueios, avisos };
 }
 
 /** Frase para a tela, por situação. */
 export const TEXTO_SITUACAO = {
-  ok: 'ok', vence_logo: 'vence logo', vencido: 'vencido', falta: 'falta',
+  ok: 'ok', vence_hoje: 'vence hoje, pode vencer antes da habilitação', vence_logo: 'vence logo', vencido: 'vencido', falta: 'falta',
   sem_validade: 'sem data de validade legível', opcional_ausente: 'opcional, sem arquivo', fora_da_tela: 'não aparece na tela da proposta',
 };
 
