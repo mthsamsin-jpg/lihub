@@ -5,13 +5,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { BllAdapter, documentosNaPagina, respostaDoSalvarNaPagina } from '../worker/adaptadores/BllAdapter.js';
+import { exigidosDoEditalNaPagina, situacaoDocumentos, DOCUMENTOS_POR_PORTAL } from '../worker/adaptadores/bll-documentos.js';
 import { SELETORES } from '../worker/adaptadores/seletores.js';
 
 const sd = SELETORES.bll.proposta.documentos;
 const HTML = readFileSync(new URL('./fixtures/bll-documentos-proposta.html', import.meta.url), 'utf8');
 // Biblioteca SIMULADA: a função da página preenche só os documentos que "existem" na biblioteca.
 const biblioteca = (tem) => `<script>window.AddLastDocuments = function () { setTimeout(function () {
-  ${JSON.stringify(tem)}.forEach(function (id) { var i = document.querySelector('#' + id + " input[name*='ServerFileName']"); if (i) i.value = id + '.pdf'; });
+  ${JSON.stringify(tem)}.forEach(function (id) { var i = document.querySelector('[id="' + id + '"] input[name*=ServerFileName]'); if (i) { i.value = id + '.pdf'; i.closest('tr').cells[3].textContent = '31/01/2027'; } });
 }, 300); };</script>`;
 
 let chromium = null;
@@ -37,38 +38,67 @@ async function comPagina(extra, fn) {
   } finally { await navegador.close(); }
 }
 
-test('documentos: lê a tabela real (vazio = sem arquivo; "Não" = opcional)', { skip: !navegadorOk && "sem navegador" }, async () => {
+const HOJE = () => new Date(2026, 11, 21); // 21/12/2026
+const EXIGIDOS_HTML = readFileSync(new URL('./fixtures/bll-documentos-exigidos.html', import.meta.url), 'utf8');
+
+test('documentos: lê a tabela real da proposta (arquivo, "Expira em", SIM/NÃO)', { skip: !navegadorOk && "sem navegador" }, async () => {
   await comPagina('', async (_a, p) => {
     const docs = await p.evaluate(documentosNaPagina, sd);
-    assert.deepEqual(docs.map((d) => [d.nome, !!d.arquivo, d.obrigatorio]), [
-      ['CARTÃO CNPJ', true, true], ['CND FEDERAL', false, true], ['CERTIDÃO TCE-SP', false, true], ['CATÁLOGO', false, false]]);
+    assert.deepEqual(docs.map((d) => [d.id, !!d.arquivo, d.expira, d.obrigatorio]), [
+      ['11', true, '31/01/2027', true], ['14', false, '', true], ['10510', false, '', true], ['45', false, '', false]]);
   });
 });
 
-test('documentos: puxa da biblioteca pela função da BLL e segue (opcional vazio não bloqueia)', { skip: !navegadorOk && "sem navegador" }, async () => {
-  await comPagina(biblioteca(['doc2', 'doc3']), async (a) => {
-    const r = await a.anexarDocumentosDaBiblioteca();
-    assert.deepEqual(r.faltando, []);
-    assert.deepEqual(r.anexados, ['CND FEDERAL', 'CERTIDÃO TCE-SP']);
+test('documentos: lê a aba "Documentos" do edital (estrutura real, janela com id aleatório)', { skip: !navegadorOk && "sem navegador" }, async () => {
+  const navegador = await chromium.launch(navegadorOk);
+  try {
+    const p = await navegador.newPage();
+    await p.setContent(EXIGIDOS_HTML);
+    await p.locator(sd.botaoExigidos).click();
+    const lidos = await p.evaluate(exigidosDoEditalNaPagina);
+    assert.equal(lidos.length, 5);
+    assert.deepEqual(lidos.filter((d) => d.obrigatorio).map((d) => d.nome), ['Cadastro de CNPJ', 'Certidão conjunta de débitos relativos a Tributos Federais', 'Certidão Negativa de Impedimento de Licitação (TCE/SP)']);
+    await p.setContent('<table><tr><th>Outra</th><th>Coisa</th></tr></table>');
+    assert.equal(await p.evaluate(exigidosDoEditalNaPagina), null, 'tabela diferente = ilegível');
+  } finally { await navegador.close(); }
+});
+
+const EXIGIDOS = [
+  { nome: 'Cadastro de CNPJ', obrigatorio: true },
+  { nome: 'Certidão conjunta de débitos relativos a Tributos Federais', obrigatorio: true },
+  { nome: 'Certidão Negativa de Impedimento de Licitação (TCE/SP)', obrigatorio: true },
+  { nome: 'Outros documentos', obrigatorio: false },
+];
+
+test('documentos (anexo PENDENTE): obrigatório sem arquivo -> para e NÃO chama o anexo sem permissão', { skip: !navegadorOk && "sem navegador" }, async () => {
+  await comPagina(biblioteca(['14', '10510']) + '<script>window.chamado=0;var f=window.AddLastDocuments;window.AddLastDocuments=function(){window.chamado++;f();};</script>', async (a, p) => {
+    a.hoje = HOJE;
+    await assert.rejects(a.prepararDocumentos(EXIGIDOS), (e) => e.codigo === 'anexo_pendente' && /PENDENTE/.test(e.message) && /Tributos Federais/.test(e.message) && !/Outros documentos/.test(e.message));
+    assert.equal(await p.evaluate(() => window.chamado), 0);
   });
 });
 
-test('documentos: falta obrigatório na biblioteca -> lista QUAL e para (nada salvo)', { skip: !navegadorOk && "sem navegador" }, async () => {
-  await comPagina(biblioteca(['doc2']), async (a) => {
-    await assert.rejects(a.anexarDocumentosDaBiblioteca(), (e) => e.codigo === 'documentos_faltando' && /CERTIDÃO TCE-SP/.test(e.message) && !/CND FEDERAL/.test(e.message) && !/CATÁLOGO/.test(e.message) && /Nada foi salvo/.test(e.message));
+test('documentos (anexo liberado para o teste real): anexa, relê e segue; opcional ausente não bloqueia', { skip: !navegadorOk && "sem navegador" }, async () => {
+  await comPagina(biblioteca(['14', '10510']), async (a) => {
+    a.hoje = HOJE; a.permitirAnexoPendente = true;
+    const r = await a.prepararDocumentos(EXIGIDOS);
+    assert.deepEqual(r.anexados.length, 2);
+    assert.equal(r.itens.find((i) => i.nome === 'Outros documentos').situacao, 'opcional_ausente');
   });
 });
 
-test('documentos: página sem a função da biblioteca -> lista o que falta e para', { skip: !navegadorOk && "sem navegador" }, async () => {
-  await comPagina('', async (a) => {
-    await assert.rejects(a.anexarDocumentosDaBiblioteca(), (e) => e.codigo === 'documentos_faltando' && /CND FEDERAL; CERTIDÃO TCE-SP/.test(e.message));
+test('documentos: anexo não trouxe um obrigatório -> lista QUAL e para', { skip: !navegadorOk && "sem navegador" }, async () => {
+  await comPagina(biblioteca(['14']), async (a) => {
+    a.hoje = HOJE; a.permitirAnexoPendente = true;
+    await assert.rejects(a.prepararDocumentos(EXIGIDOS), (e) => e.codigo === 'documentos_faltando' && /TCE\/SP\) \(falta/.test(e.message) && !/Tributos Federais/.test(e.message) && /Nada foi preenchido nem salvo/.test(e.message));
   });
 });
 
 // ---- Fluxo completo com página falsa: ordem, captcha e "nunca dá lance" ----
 const sp = SELETORES.bll.proposta;
 const ITEM = { numero: '1', lote: '2', valorTexto: '5,94', marca: 'COPOPLAST', modelo: 'COPO 180 ML' };
-function paginaFalsa({ docs = [], captchaVezes = 0, respostas = [{ tipo: 'confirmar' }, { tipo: 'salva' }] } = {}) {
+const DOC_OK = { id: 'd1', nome: 'CND', arquivo: 'cnd.pdf', expira: '31/01/2027', obrigatorio: true };
+function paginaFalsa({ docs = [DOC_OK], exigidos = [{ nome: 'CND', obrigatorio: true }], captchaVezes = 0, respostas = [{ tipo: 'confirmar' }, { tipo: 'salva' }] } = {}) {
   const cliques = [];
   let captcha = captchaVezes;
   const valores = { [sp.valor]: '5,9400', [sp.marca]: ITEM.marca, [sp.modelo]: ITEM.modelo };
@@ -77,7 +107,7 @@ function paginaFalsa({ docs = [], captchaVezes = 0, respostas = [{ tipo: 'confir
       first: () => l, nth: () => l, locator: (s) => loc(s),
       filter: () => ({ ...l, count: async () => (/recaptcha|hcaptcha|turnstile/.test(sel) && captcha > 0 ? 1 : 0) }),
       click: async () => { cliques.push(sel); }, check: async () => { cliques.push(`check ${sel}`); },
-      press: async () => {}, pressSequentially: async () => {}, blur: async () => {},
+      press: async () => {}, pressSequentially: async () => { cliques.push(`digitou ${sel}`); }, blur: async () => {},
       inputValue: async () => valores[sel] ?? '', waitFor: async () => {}, count: async () => 0,
       innerText: async () => (sel === 'body' ? 'PROMOTOR: PIRASSUNUNGA' : ''),
     };
@@ -91,6 +121,7 @@ function paginaFalsa({ docs = [], captchaVezes = 0, respostas = [{ tipo: 'confir
     evaluate: async (fn, arg) => {
       if (fn === respostaDoSalvarNaPagina) return respostas.length ? respostas.shift() : null;
       if (fn === documentosNaPagina) return docs;
+      if (fn === exigidosDoEditalNaPagina) return exigidos;
       if (typeof arg === 'string') { cliques.push(`função da página ${arg}`); return true; }
       return arg && arg.linhaItem ? { me: null, linhas: [{ id: 'batchItemProp2', lote: '2', valor: '', marca: '', modelo: '' }] } : undefined;
     },
@@ -98,7 +129,7 @@ function paginaFalsa({ docs = [], captchaVezes = 0, respostas = [{ tipo: 'confir
 }
 function adaptador(p) {
   const a = new BllAdapter({ credencial: { login: 'x', senha: '1' }, log: { info() {}, aviso() {}, erro() {} } });
-  a.pagina = p; a.agoraMs = 0; a.relogio = () => a.agoraMs; a.dormir = async (ms) => { a.agoraMs += ms; };
+  a.pagina = p; a.hoje = HOJE; a.agoraMs = 0; a.relogio = () => a.agoraMs; a.dormir = async (ms) => { a.agoraMs += ms; };
   a.placeBid = async () => { throw new Error('LANCE CHAMADO'); };
   a.placeBidAgora = async () => { throw new Error('LANCE CHAMADO'); };
   return a;
@@ -106,7 +137,7 @@ function adaptador(p) {
 const seletoresDeLance = Object.values(SELETORES.bll.lance).filter((v) => typeof v === 'string');
 
 test('Salvar na BLL: preenche, puxa documentos, salva UMA vez e devolve o horário; nunca toca em lance', async () => {
-  const p = paginaFalsa({ docs: [{ id: 'd1', nome: 'CND', arquivo: 'cnd.pdf', obrigatorio: true }] });
+  const p = paginaFalsa();
   const r = await adaptador(p).cadastrarProposta({ itens: [ITEM], linkProcesso: 'https://bllcompras.com/Process/ProcessView?param1=x', me: true });
   assert.equal(r.resposta, 'salva');
   assert.ok(!Number.isNaN(Date.parse(r.salvaEm)));
@@ -114,11 +145,64 @@ test('Salvar na BLL: preenche, puxa documentos, salva UMA vez e devolve o horár
   assert.ok(!p.cliques.some((c) => seletoresDeLance.includes(c) || /Bid|Lance|lance/.test(c)), `clicou em lance: ${p.cliques}`);
 });
 
-test('Salvar na BLL: documento obrigatório faltando -> NÃO clica Salvar', async () => {
-  const p = paginaFalsa({ docs: [{ id: 'd1', nome: 'CND FEDERAL', arquivo: '', obrigatorio: true }] });
-  await assert.rejects(adaptador(p).cadastrarProposta({ itens: [ITEM], linkProcesso: 'https://bllcompras.com/Process/ProcessView?param1=x', me: true }), (e) => e.codigo === 'documentos_faltando' && e.depoisDoSalvar === false);
-  assert.ok(!p.cliques.includes(sp.salvar));
-  assert.ok(p.cliques.includes(`função da página ${sd.puxarDaBiblioteca}`), 'tentou puxar da biblioteca');
+const LINK = 'https://bllcompras.com/Process/ProcessView?param1=x';
+const digitou = (p) => p.cliques.some((c) => c.startsWith('digitou ') || c.startsWith('check '));
+
+test('ORDEM: o fluxo NUNCA preenche item antes de os documentos estarem conferidos/anexados', async () => {
+  const p = paginaFalsa();
+  const ordem = [];
+  const a = adaptador(p);
+  const orig = a.prepararDocumentos.bind(a);
+  a.prepararDocumentos = async (x) => { ordem.push(`documentos (itens já tocados? ${digitou(p)})`); const r = await orig(x); ordem.push('documentos ok'); return r; };
+  await a.cadastrarProposta({ itens: [ITEM], linkProcesso: LINK, me: true });
+  assert.deepEqual(ordem, ['documentos (itens já tocados? false)', 'documentos ok']);
+  const iDoc = p.cliques.indexOf(sd.botaoExigidos);
+  const iPrimeiroItem = p.cliques.findIndex((c) => c.startsWith('check ') || c.startsWith('digitou '));
+  assert.ok(iDoc >= 0 && iPrimeiroItem > iDoc, `ordem errada: ${p.cliques}`);
+  assert.ok(p.cliques.indexOf(sp.salvar) > iPrimeiroItem);
+  assert.equal(DOCUMENTOS_POR_PORTAL.bll.documentosAntesDaProposta, true);
+});
+
+for (const [nome, opc, codigo] of [
+  ['documento obrigatório faltando', { docs: [{ id: 'd1', nome: 'CND', arquivo: '', expira: '', obrigatorio: true }] }, 'anexo_pendente'],
+  ['documento vencido', { docs: [{ id: 'd1', nome: 'CND', arquivo: 'cnd.pdf', expira: '20/12/2026', obrigatorio: true }] }, 'documentos_vencidos'],
+  ['tabela de documentos vazia', { docs: [] }, 'documentos_ilegiveis'],
+  ['tabela de documentos ilegível', { docs: null }, 'documentos_ilegiveis'],
+  ['lista do edital ilegível', { exigidos: null }, 'documentos_ilegiveis'],
+  ['exigido pelo edital mas fora da tela da proposta', { exigidos: [{ nome: 'CND', obrigatorio: true }, { nome: 'FGTS', obrigatorio: true }] }, 'documentos_faltando'],
+]) {
+  test(`Salvar na BLL: ${nome} -> para ANTES de preencher qualquer item e NÃO clica Salvar`, async () => {
+    const p = paginaFalsa(opc);
+    await assert.rejects(adaptador(p).cadastrarProposta({ itens: [ITEM], linkProcesso: LINK, me: true }), (e) => e.codigo === codigo && e.depoisDoSalvar === false && /Nada foi preenchido nem salvo/.test(e.message));
+    assert.ok(!p.cliques.includes(sp.salvar));
+    assert.ok(!digitou(p), `preencheu item: ${p.cliques}`);
+    assert.ok(!p.cliques.some((c) => c.startsWith('função da página')), 'anexo PENDENTE não pode rodar sem permissão');
+  });
+}
+
+test('Salvar na BLL: opcional ausente não bloqueia; vence em até 3 dias = aviso e segue', async () => {
+  const p = paginaFalsa({ docs: [{ ...DOC_OK, expira: '23/12/2026' }], exigidos: [{ nome: 'CND', obrigatorio: true }, { nome: 'Outros documentos', obrigatorio: false }] });
+  const r = await adaptador(p).cadastrarProposta({ itens: [ITEM], linkProcesso: LINK, me: true });
+  assert.equal(r.resposta, 'salva');
+  assert.deepEqual(r.documentos.avisos, ['CND vence em 23/12/2026']);
+  assert.equal(r.documentos.itens.find((i) => i.nome === 'Outros documentos').situacao, 'opcional_ausente');
+});
+
+test('validade: vencido bloqueia, hoje ainda vale (aviso), 3 dias avisa, 4 dias ok', () => {
+  const sit = (expira) => situacaoDocumentos({ exigidos: [{ nome: 'X', obrigatorio: true }], naProposta: [{ id: '1', nome: 'X', arquivo: 'x.pdf', expira, obrigatorio: true }], hoje: HOJE() }).itens[0].situacao;
+  assert.equal(sit('20/12/2026'), 'vencido');
+  assert.equal(sit('21/12/2026'), 'vence_logo');
+  assert.equal(sit('24/12/2026'), 'vence_logo');
+  assert.equal(sit('25/12/2026'), 'ok');
+  assert.equal(sit(''), 'sem_validade');
+  assert.equal(sit('31/02/2027'), 'sem_validade');
+});
+
+test('a lista de obrigatórios vem do EDITAL (nada fixo) e compara nomes sem acento/caixa', () => {
+  const r = situacaoDocumentos({ exigidos: [{ nome: 'Certidão  FGTS', obrigatorio: true }], naProposta: [{ id: '1', nome: 'certidao fgts', arquivo: 'f.pdf', expira: '01/02/2027', obrigatorio: true }], hoje: HOJE() });
+  assert.deepEqual(r.bloqueios, []);
+  const fonte = readFileSync(new URL('../worker/adaptadores/bll-documentos.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(fonte, /CNDT|FGTS|Cadastro de CNPJ/, 'sem lista fixa de documentos no código');
 });
 
 test('Salvar na BLL: captcha -> espera a PESSOA clicar (o robô não contorna) e segue', async () => {

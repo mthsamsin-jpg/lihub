@@ -11,6 +11,7 @@
 import { ErroAdaptador } from './base.js';
 import { AdaptadorPorSeletores, criarDiferenciador, lerFase, lerReais, reaisParaCampo } from './playwright.js';
 import { SELETORES } from './seletores.js';
+import { DOCUMENTOS_POR_PORTAL, situacaoDocumentos, exigidosDoEditalNaPagina, AnexadorUltimosDocumentosBll, TEXTO_SITUACAO } from './bll-documentos.js';
 import { cnpjNaPagina } from '../fases.js';
 import { bllServidor, MSG_BLL_SERVIDOR } from '../bll-flags.js';
 import { lerDadosLote, intervaloEfetivo, faseBll, ConfirmaEncerramento, pareceLogout, MSG_LOGOUT, FilaAcoes, precisaF5DeFase } from '../bll-sala.js';
@@ -149,7 +150,7 @@ export function documentosNaPagina(s) {
     const obrig = tds[s.colunaObrigatorio] ?? '';
     const marcado = tr.querySelectorAll('td')[s.colunaObrigatorio]?.querySelector('input[type="checkbox"]');
     const obrigatorio = marcado ? !!marcado.checked : !/^(n[aã]o|false|-)?$/i.test(obrig) || obrig === '';
-    return { id: tr.id, nome: tds[0] || tr.id, arquivo, obrigatorio };
+    return { id: tr.id, nome: tds[0] || tr.id, arquivo, expira: s.colunaExpira != null ? (tds[s.colunaExpira] || '') : '', obrigatorio };
   });
 }
 
@@ -716,12 +717,19 @@ export class BllAdapter extends AdaptadorPorSeletores {
     const p = this.pagina;
     let salvou = false;
     try {
+      // ORDEM (configuração por portal; na BLL é provado que sem os obrigatórios ela recusa o Salvar):
+      // 1) o que o EDITAL exige  2) abrir a proposta  3) conferir/anexar documentos  4) só então itens.
+      const antes = DOCUMENTOS_POR_PORTAL.bll?.documentosAntesDaProposta === true;
+      if (!antes) throw new ErroAdaptador('Ordem dos documentos da BLL não configurada. Nada foi preenchido nem salvo.', 'documentos_ilegiveis');
+      const exigidos = antes ? await this.lerExigidosDoEdital(linkProcesso) : null;
       const atual = await this.abrirProposta(linkProcesso);
       this.etapa = 'localizar lote';
       const porLote = new Map(atual.linhas.map((l) => [l.lote, l.id]));
       const loteDe = (i) => String(i.lote ?? i.numero);
       const faltando = itens.filter((i) => !porLote.has(loteDe(i)));
       if (faltando.length) throw new ErroAdaptador(`Lote(s) ${faltando.map(loteDe).join(', ')} não existem neste processo da BLL. Nada foi salvo.`, 'proposta');
+      // Documentos ANTES de qualquer item (mesmo com os campos liberados).
+      const documentos = antes ? await this.prepararDocumentos(exigidos) : null;
       this.etapa = 'preencher';
       await p.locator(me ? sp.me : sp.naoMe).check();
       const pedidos = new Set(itens.map((i) => porLote.get(loteDe(i))));
@@ -740,7 +748,6 @@ export class BllAdapter extends AdaptadorPorSeletores {
           throw new ErroAdaptador(`Lote ${loteDe(it)}: o campo ficou diferente do pedido (${JSON.stringify(ficou)}). Nada foi salvo.`, 'proposta');
         }
       }
-      const documentos = await this.anexarDocumentosDaBiblioteca();
       await this.pararSeCaptcha();
       // A partir daqui NADA é repetido automaticamente (risco de duplicar).
       this.etapa = 'salvar';
@@ -847,37 +854,85 @@ export class BllAdapter extends AdaptadorPorSeletores {
   }
 
   /**
-   * DOCUMENTOS DA PROPOSTA (tabela real #tableDocumentsAttached, HTML de 03/12/2026): cada linha
-   * é um documento pedido pelo processo; o campo ServerFileName vazio = sem arquivo. A própria BLL
-   * tem a função AddLastDocuments() (mesma página), que puxa da BIBLIOTECA da empresa o último
-   * documento válido de cada linha vazia. O robô chama essa função, relê e, se faltar documento
-   * OBRIGATÓRIO, lista quais e PARA (nada é salvo). Nunca envia arquivo do computador.
+   * O que o EDITAL exige (aba "Documentos" do processo, vista em 21/12/2026). Abre o processo,
+   * clica "Documentos exigidos no processo" (só leitura) e lê Documento | Obrigatório.
+   * Não achou a tabela ou veio vazia = PARA, mostrando o que veio. Nunca usa lista fixa.
    */
-  async anexarDocumentosDaBiblioteca() {
+  async lerExigidosDoEdital(linkProcesso) {
+    const sp = this.sel.proposta;
+    this.etapa = 'documentos do edital';
+    let url;
+    try { url = sp.urlProcesso(linkProcesso); } catch (e) { throw new ErroAdaptador(e.message, 'proposta'); }
+    await this.irPara(url, sp.documentos.botaoExigidos).catch(() => {
+      throw new ErroAdaptador('Não achei a aba "Documentos" do processo na BLL. Nada foi preenchido nem salvo.', 'documentos_ilegiveis');
+    });
+    await this.fecharAvisos?.();
+    await this.pagina.locator(sp.documentos.botaoExigidos).first().click();
+    const dormir = this.dormir || ((ms) => new Promise((r) => { setTimeout(r, ms); }));
+    const agora = this.relogio || Date.now;
+    const fim = agora() + (this.documentosMs ?? 30_000);
+    let lidos = null;
+    for (;;) {
+      lidos = await this.pagina.evaluate(exigidosDoEditalNaPagina).catch(() => null);
+      if (Array.isArray(lidos) && lidos.length) break;
+      if (agora() >= fim) break;
+      await dormir(this.olharMs ?? OLHAR_MS);
+    }
+    if (!Array.isArray(lidos) || !lidos.length) {
+      throw new ErroAdaptador(`A lista de documentos exigidos do edital veio ${lidos == null ? 'ilegível (tabela Documento | Obrigatório não encontrada)' : 'vazia'}. Confira a aba "Documentos" do processo na BLL. Nada foi preenchido nem salvo.`, 'documentos_ilegiveis', JSON.stringify({ veio: lidos }));
+    }
+    return lidos;
+  }
+
+  /**
+   * DOCUMENTOS DA PROPOSTA, antes dos itens. Lê #tableDocumentsAttached (com "Expira em"), cruza
+   * com o que o edital exige e:
+   *  - tabela vazia/ilegível -> PARA mostrando o que veio;
+   *  - obrigatório sem arquivo -> usa o anexador (PENDENTE: só com permitirAnexoPendente) e relê;
+   *  - falta, vencido, sem validade ou fora da tela -> lista e PARA (nada preenchido nem salvo);
+   *  - vence em até 3 dias -> segue com aviso.
+   */
+  async prepararDocumentos(exigidos) {
     const sd = this.sel.proposta.documentos;
     const p = this.pagina;
     this.etapa = 'anexar documentos';
-    const ler = async () => { const r = await p.evaluate(documentosNaPagina, sd).catch(() => null); return Array.isArray(r) ? r : []; };
+    const hoje = this.hoje ? this.hoje() : new Date();
+    const ler = async () => p.evaluate(documentosNaPagina, sd).catch(() => null);
     let docs = await ler();
-    if (!docs.length) return { anexados: [], faltando: [] };
+    const parar = (msg, codigo, sit) => {
+      const e = new ErroAdaptador(msg, codigo, JSON.stringify({ documentos: sit?.itens ?? null, veio: Array.isArray(docs) ? docs.length : docs }));
+      e.documentos = sit?.itens ?? null;
+      return e;
+    };
+    if (!Array.isArray(docs) || !docs.length) {
+      throw parar(`A tabela de documentos da proposta veio ${Array.isArray(docs) ? 'vazia' : 'ilegível'} (o edital exige ${exigidos?.length ?? '?'}). Nada foi preenchido nem salvo.`, 'documentos_ilegiveis', situacaoDocumentos({ exigidos, naProposta: [], hoje }));
+    }
     const vazios = docs.filter((d) => !d.arquivo);
-    if (vazios.length) {
-      const chamou = await p.evaluate((fn) => { if (typeof window[fn] !== 'function') return false; window[fn](); return true; }, sd.puxarDaBiblioteca).catch(() => false);
+    let anexados = [];
+    if (vazios.some((d) => d.obrigatorio) || situacaoDocumentos({ exigidos, naProposta: docs, hoje }).itens.some((i) => i.situacao === 'falta')) {
+      const anexador = this.anexador || new AnexadorUltimosDocumentosBll(sd.puxarDaBiblioteca);
+      if (anexador.pendente && !this.permitirAnexoPendente) {
+        const sit = situacaoDocumentos({ exigidos, naProposta: docs, hoje });
+        throw parar(`Faltam documentos obrigatórios anexados: ${sit.bloqueios.map((i) => i.nome).join('; ')}. O anexo automático ainda está PENDENTE de teste real: anexe na BLL e tente de novo. Nada foi preenchido nem salvo.`, 'anexo_pendente', sit);
+      }
+      const chamou = await anexador.anexar(this, vazios);
       if (chamou) {
         const dormir = this.dormir || ((ms) => new Promise((r) => { setTimeout(r, ms); }));
         const agora = this.relogio || Date.now;
         const fim = agora() + (this.documentosMs ?? 30_000);
         do {
           await dormir(this.olharMs ?? OLHAR_MS);
-          docs = await ler();
+          docs = (await ler()) || docs;
         } while (docs.some((d) => !d.arquivo && d.obrigatorio) && agora() < fim);
       }
+      anexados = docs.filter((d) => d.arquivo && vazios.some((v) => v.id === d.id)).map((d) => d.nome);
     }
-    const faltando = docs.filter((d) => !d.arquivo && d.obrigatorio).map((d) => d.nome);
-    const anexados = docs.filter((d) => d.arquivo && vazios.some((v) => v.id === d.id)).map((d) => d.nome);
-    if (faltando.length) {
-      throw new ErroAdaptador(`Faltam documentos obrigatórios na biblioteca da BLL: ${faltando.join('; ')}. Envie esses documentos para a biblioteca da empresa na BLL e tente de novo. Nada foi salvo.`, 'documentos_faltando');
+    const sit = situacaoDocumentos({ exigidos, naProposta: docs, hoje });
+    if (sit.bloqueios.length) {
+      const vencido = sit.bloqueios.every((i) => i.situacao === 'vencido');
+      throw parar(`Documentos com problema: ${sit.bloqueios.map((i) => `${i.nome} (${TEXTO_SITUACAO[i.situacao]}${i.expira ? `, expira em ${i.expira}` : ''})`).join('; ')}. Atualize na BLL e tente de novo. Nada foi preenchido nem salvo.`, vencido ? 'documentos_vencidos' : 'documentos_faltando', sit);
     }
-    return { anexados, faltando };
+    for (const a of sit.avisos) this.log?.aviso?.(`BLL: ${a.nome} vence em ${a.expira} (${a.dias} dia(s)).`);
+    return { anexados, faltando: [], itens: sit.itens, avisos: sit.avisos.map((a) => `${a.nome} vence em ${a.expira}`) };
   }
 }

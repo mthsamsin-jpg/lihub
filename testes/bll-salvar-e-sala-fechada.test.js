@@ -4,7 +4,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { BllAdapter, respostaDoSalvarNaPagina, salaAindaFechada } from '../worker/adaptadores/BllAdapter.js';
+import { BllAdapter, respostaDoSalvarNaPagina, salaAindaFechada, documentosNaPagina } from '../worker/adaptadores/BllAdapter.js';
+import { exigidosDoEditalNaPagina } from '../worker/adaptadores/bll-documentos.js';
 import { SELETORES } from '../worker/adaptadores/seletores.js';
 
 const sp = SELETORES.bll.proposta;
@@ -33,6 +34,9 @@ function paginaProposta(respostas) {
     // A cada olhada (1 s) a BLL "mostra" a próxima resposta da lista; acabou a lista = nada na tela.
     evaluate: async (fn, arg) => {
       if (fn === respostaDoSalvarNaPagina) return respostas.length ? respostas.shift() : null;
+      // Documentos em ordem (21/12): o edital exige 1 e ele já está anexado e válido.
+      if (fn === exigidosDoEditalNaPagina) return [{ nome: 'CND', obrigatorio: true }];
+      if (fn === documentosNaPagina) return [{ id: 'd1', nome: 'CND', arquivo: 'cnd.pdf', expira: '31/12/2099', obrigatorio: true }];
       return arg && arg.linhaItem ? { me: null, linhas: [{ id: 'batchItemProp2', lote: '2', valor: '', marca: '', modelo: '' }] } : undefined;
     },
   };

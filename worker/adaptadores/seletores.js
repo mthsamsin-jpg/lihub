@@ -189,7 +189,14 @@ export const SELETORES = {
       // Documentos da proposta (HTML real 03/12/2026: modal #DocumentModal, tabela #tableDocumentsAttached,
       // campo ServerFileName por linha e a função da página AddLastDocuments() = puxa da biblioteca).
       // Linhas com documento nunca foram gravadas (aquele processo não pedia): "Obrigatório" ambíguo = obrigatório.
-      documentos: { linha: '#tableDocumentsAttached tbody tr', arquivo: "input[name*='ServerFileName']", colunaArquivo: 1, colunaObrigatorio: 4, puxarDaBiblioteca: 'AddLastDocuments' },
+      // 21/12/2026 (leitura real, proposta salva à mão): linhas com id, "Expira em" na 4ª coluna, "SIM"/"NÃO".
+      // A aba "Documentos" do PROCESSO (botão abaixo) lista o que o edital exige; a janela tem id aleatório.
+      documentos: { linha: '#tableDocumentsAttached tbody tr', arquivo: "input[name*='ServerFileName']", colunaArquivo: 1, colunaExpira: 3, colunaObrigatorio: 4, puxarDaBiblioteca: 'AddLastDocuments', botaoExigidos: 'button[title="Documentos exigidos no processo"]' },
+      urlProcesso: (link) => {
+        const u = new URL(String(link || ''), 'https://bllcompras.com');
+        if (u.hostname !== 'bllcompras.com' || !u.searchParams.get('param1')) throw new Error('Link do processo da BLL inválido.');
+        return `https://bllcompras.com/Process/ProcessView?param1=${encodeURIComponent(u.searchParams.get('param1'))}`;
+      },
       // Link do processo (ProcessView ou Proposal, o param1 é o mesmo) -> tela de proposta.
       url: (link) => {
         const u = new URL(String(link || ''), 'https://bllcompras.com');
