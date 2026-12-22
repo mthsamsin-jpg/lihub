@@ -16,7 +16,7 @@ test('proposta nova: ME/EPP desmarcada para qualquer porte ou regime', () => {
   for (const porte of ['MEI', 'ME', 'EPP', 'Demais']) {
     const lista = r.declaracoesDe({ empresaId: 'e', extras: { empresa: { id: 'e', razao: 'X', porte, regime: 'Simples Nacional' } } });
     assert.ok(!ativas(lista).includes('meepp'), porte);
-    assert.equal(ativas(lista).length, 10);
+    assert.equal(ativas(lista).length, 0, 'proposta nova: NADA marcado (nem do cadastro da empresa)');
   }
 });
 
@@ -231,4 +231,72 @@ test('5c: proponente do documento — pessoa física sai com nome e CPF (nunca r
   assert.equal(r.proponenteDoc({ extras: {} }, { razao: 'Empresa X' }, {}).titulo, 'Empresa X');
   const p = { licitacao: {}, itens: [{ numero: 1, descricao: 'x', quantidade: 1, unitario: 1 }], extras: { pessoa_fisica: true } };
   assert.ok(!r.pendencias(p, { empresa: {}, banco: {}, fim: {} }).some((x) => /Razão social|CNPJ|Empresa proponente/.test(x.campo)));
+});
+
+// ---- Declarações: grupos, Marcar/Desmarcar todas e resumo (21/12/2026) ----
+test('estado inicial: proposta nova sempre vazia (qualquer empresa, porte ou dado do cadastro)', () => {
+  for (const extras of [{}, { empresa: { id: 'e', porte: 'ME', regime: 'Simples Nacional' } }, { empresa: { porte: 'EPP' }, declaracoes: undefined }]) {
+    igual(ativas(r.declaracoesDe({ extras })), []);
+  }
+  igual(ativas(r.declaracoesPadrao()), []);
+  assert.equal(r.resumoDeclaracoes(r.declaracoesPadrao()).estado, 'vazio');
+});
+
+test('grupos aprovados: 7 gerais, 5 de fato, todas classificadas, nenhuma nos dois', () => {
+  const ids = r.declaracoesPadrao().map((d) => d.id);
+  igual([...r.DECL_GERAIS], ['ciencia', 'exigencias', 'custos', 'validade', 'pagamento', 'habilitacao', 'trabalhistas']);
+  igual([...r.DECL_FATO], ['impeditivo', 'menor', 'reserva', 'meepp', 'exequibilidade']);
+  igual([...ids].sort(), [...r.DECL_GERAIS, ...r.DECL_FATO].sort());
+  assert.ok(!r.DECL_GERAIS.some((id) => r.DECL_FATO.includes(id)));
+  assert.equal(r.DECL_OBRIGATORIAS.length, 10);
+  assert.ok(!r.DECL_OBRIGATORIAS.includes('meepp') && !r.DECL_OBRIGATORIAS.includes('exequibilidade'));
+  assert.equal(r.ehFato('desconhecida'), true, 'na dúvida, à mão');
+});
+
+test('PROVA: "Marcar todas" NUNCA marca declaração do grupo "depende de fato" (todas as combinações)', () => {
+  const base = r.declaracoesPadrao();
+  const fato = r.DECL_FATO;
+  for (let m = 0; m < 1 << fato.length; m += 1) { // cada combinação de fatos marcados à mão antes
+    const antes = base.map((d) => ({ ...d, ativo: fato.includes(d.id) ? !!(m & (1 << fato.indexOf(d.id))) : false }));
+    const depois = r.marcarGerais(antes);
+    for (const d of depois) {
+      if (fato.includes(d.id)) assert.equal(d.ativo, antes.find((x) => x.id === d.id).ativo, `${d.id} mudou (combinação ${m})`);
+      else assert.equal(d.ativo, true, d.id);
+    }
+  }
+  // Aplicado várias vezes, continua sem tocar nos fatos.
+  igual(ativas(r.marcarGerais(r.marcarGerais(base))), [...r.DECL_GERAIS].filter((id) => base.some((d) => d.id === id)));
+});
+
+test('Marcar todas não muda texto nem a lista original (uma lista nova, de uma vez)', () => {
+  const antes = r.declaracoesPadrao();
+  const depois = r.marcarGerais(antes);
+  assert.notEqual(depois, antes);
+  igual(ativas(antes), []);
+  igual(depois.map((d) => d.texto), JSON.parse(JSON.stringify(antes.map((d) => d.texto))));
+});
+
+test('Desmarcar todas: desmarca tudo, inclusive as de fato', () => {
+  const tudo = r.declaracoesPadrao().map((d) => ({ ...d, ativo: true }));
+  igual(ativas(r.desmarcarTodas(tudo)), []);
+});
+
+test('contador e estados: vazio, parcial, completo; pendentes = obrigatórias sem marcar; fatos marcados', () => {
+  const base = r.declaracoesPadrao();
+  let s = r.resumoDeclaracoes(base);
+  assert.deepEqual([s.marcadas, s.total, s.pendentes.length, s.estado], [0, 12, 10, 'vazio']);
+  s = r.resumoDeclaracoes(r.marcarGerais(base));
+  assert.deepEqual([s.marcadas, s.estado, s.fatoMarcadas], [7, 'parcial', 0]);
+  igual([...s.pendentes], ['impeditivo', 'menor', 'reserva']);
+  const obrig = base.map((d) => ({ ...d, ativo: r.DECL_OBRIGATORIAS.includes(d.id) }));
+  s = r.resumoDeclaracoes(obrig);
+  assert.deepEqual([s.pendentes.length, s.fatoMarcadas, s.estado], [0, 3, 'parcial']);
+  s = r.resumoDeclaracoes(base.map((d) => ({ ...d, ativo: true })));
+  assert.deepEqual([s.marcadas, s.estado], [12, 'completo']);
+});
+
+test('compatibilidade: proposta antiga abre IDÊNTICA (marcação e texto gravados)', () => {
+  const salvas = r.declaracoesPadrao().map((d, i) => ({ id: d.id, titulo: d.titulo, texto: `gravado ${i}`, ativo: i % 2 === 0 }));
+  const lista = r.declaracoesDe({ id: 'p9', extras: { declaracoes: salvas } });
+  igual(lista.map((d) => [d.id, d.ativo, d.texto]), JSON.parse(JSON.stringify(salvas.map((d) => [d.id, d.ativo, d.texto]))));
 });
